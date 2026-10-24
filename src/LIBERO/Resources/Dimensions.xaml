@@ -1,0 +1,29 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <!-- Kích thước, bo góc, khoảng cách (theo prototype) -->
+
+    <!-- Chiều cao control -->
+    <sys:Double x:Key="ControlHeight">52</sys:Double>
+    <sys:Double x:Key="ButtonHeight">40</sys:Double>
+    <sys:Double x:Key="ButtonHeightSmall">32</sys:Double>
+    <sys:Double x:Key="IconButtonSize">40</sys:Double>
+
+    <!-- Khung ứng dụng (dùng ở Giai đoạn 2) -->
+    <sys:Double x:Key="TopBarHeight">72</sys:Double>
+    <sys:Double x:Key="SidebarWidth">252</sys:Double>
+    <sys:Double x:Key="SidebarCollapsedWidth">76</sys:Double>
+
+    <!-- Bo góc -->
+    <CornerRadius x:Key="RadiusSm">4</CornerRadius>
+    <CornerRadius x:Key="RadiusMd">8</CornerRadius>
+    <CornerRadius x:Key="RadiusLg">12</CornerRadius>
+    <CornerRadius x:Key="RadiusXl">16</CornerRadius>
+
+    <!-- Khoảng cách -->
+    <Thickness x:Key="PagePadding">28</Thickness>
+    <Thickness x:Key="CardPadding">20</Thickness>
+    <sys:Double x:Key="GapMd">16</sys:Double>
+
+</ResourceDictionary>

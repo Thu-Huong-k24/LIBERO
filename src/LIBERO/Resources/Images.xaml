@@ -1,0 +1,25 @@
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+        Ảnh thương hiệu (PNG, build action = Resource, khai báo trong LIBERO.csproj).
+        Tạo bởi tools/extract_prototype_assets.py (tùy chọn images) từ prototype HTML.
+    -->
+
+    <!-- Mascot -->
+    <BitmapImage x:Key="Img.MascotReading" UriSource="pack://application:,,,/Assets/Images/Mascot/mascot-reading.png" />
+    <BitmapImage x:Key="Img.MascotHappy" UriSource="pack://application:,,,/Assets/Images/Mascot/mascot-happy.png" />
+    <BitmapImage x:Key="Img.MascotFocus" UriSource="pack://application:,,,/Assets/Images/Mascot/mascot-focus.png" />
+    <BitmapImage x:Key="Img.MascotWink" UriSource="pack://application:,,,/Assets/Images/Mascot/mascot-wink.png" />
+    <BitmapImage x:Key="Img.MascotExplore" UriSource="pack://application:,,,/Assets/Images/Mascot/mascot-explore.png" />
+
+    <!-- Banner slogan -->
+    <BitmapImage x:Key="Img.SloganBanner" UriSource="pack://application:,,,/Assets/Images/Banners/slogan-banner.png" />
+
+    <!-- Icon nền trang trí (Giai đoạn 2) -->
+    <BitmapImage x:Key="Img.DecorBook" UriSource="pack://application:,,,/Assets/Images/Decor/icon-book.png" />
+    <BitmapImage x:Key="Img.DecorBooks" UriSource="pack://application:,,,/Assets/Images/Decor/icon-books-stack.png" />
+    <BitmapImage x:Key="Img.DecorApple" UriSource="pack://application:,,,/Assets/Images/Decor/icon-apple.png" />
+    <BitmapImage x:Key="Img.DecorMagnifier" UriSource="pack://application:,,,/Assets/Images/Decor/icon-magnifier.png" />
+
+</ResourceDictionary>

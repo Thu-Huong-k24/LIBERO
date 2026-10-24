@@ -1,0 +1,59 @@
+<UserControl x:Class="LIBERO.Views.Shell.ToastView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:LIBERO.Controls"
+             xmlns:models="clr-namespace:LIBERO.Models">
+
+    <!-- Thông báo nhanh. DataContext: ToastViewModel. Vạch màu bên trái theo loại. -->
+    <Border MinWidth="320"
+            MaxWidth="450"
+            Padding="13,13,16,13"
+            Background="{DynamicResource SurfaceBrush}"
+            BorderBrush="{DynamicResource ControlBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="10"
+            Effect="{DynamicResource PopupShadow}">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Width="6" CornerRadius="3" Margin="0,0,14,0">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static models:ToastKind.Success}">
+                                <Setter Property="Background" Value="{DynamicResource SuccessBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static models:ToastKind.Danger}">
+                                <Setter Property="Background" Value="{DynamicResource DangerBrush}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static models:ToastKind.Warning}">
+                                <Setter Property="Background" Value="{DynamicResource WarningBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+            </Border>
+
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Message}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0" />
+            </StackPanel>
+
+            <Button Grid.Column="2"
+                    Style="{StaticResource IconButton}"
+                    Width="32"
+                    Height="32"
+                    Margin="14,0,0,0"
+                    VerticalAlignment="Top"
+                    ToolTip="Đóng"
+                    Command="{Binding CloseCommand}">
+                <controls:Icon Kind="x" Width="16" Height="16" />
+            </Button>
+        </Grid>
+    </Border>
+</UserControl>

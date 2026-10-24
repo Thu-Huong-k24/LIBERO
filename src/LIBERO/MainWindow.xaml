@@ -1,0 +1,79 @@
+<Window x:Class="LIBERO.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:LIBERO.Controls"
+        xmlns:shell="clr-namespace:LIBERO.Views.Shell"
+        Title="LIBERO - Hệ thống quản lý thư viện"
+        Style="{StaticResource AppWindow}"
+        Width="1366"
+        Height="820"
+        MinWidth="1000"
+        MinHeight="650"
+        WindowStartupLocation="CenterScreen">
+
+    <!-- DataContext: ShellViewModel (gán trong App.xaml.cs) -->
+    <Window.InputBindings>
+        <KeyBinding Key="Escape" Command="{Binding EscapeCommand}" />
+    </Window.InputBindings>
+
+    <Grid>
+
+        <!-- Khung chính: sidebar | (thanh trên + nội dung) -->
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <shell:SidebarView Grid.Column="0" />
+
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <shell:TopBarView Grid.Row="0" />
+
+                <ScrollViewer x:Name="PageScroll"
+                              Grid.Row="1"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <Grid Margin="{StaticResource PagePadding}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MaxWidth="1240" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+
+                            <!-- Nút quay lại: chỉ hiện khi có trang trước trong ngăn xếp điều hướng -->
+                            <Button Style="{StaticResource BackButton}"
+                                    HorizontalAlignment="Left"
+                                    Margin="0,0,0,16"
+                                    AutomationProperties.Name="Quay lại"
+                                    Command="{Binding GoBackCommand}"
+                                    Visibility="{Binding CanGoBack, Converter={StaticResource BoolToVis}}">
+                                <controls:Icon Kind="left" Width="20" Height="20" />
+                            </Button>
+
+                            <!-- Nội dung trang hiện tại (DataTemplate theo ViewModel) -->
+                            <ContentControl Content="{Binding CurrentPage}" IsTabStop="False" />
+
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+
+        <!-- Các lớp phủ (từ dưới lên trên) -->
+        <shell:UserMenuView />
+        <shell:NotificationDrawerView DataContext="{Binding Notifications}" />
+        <ContentControl Content="{Binding Toasts.CurrentToast}"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Margin="0,84,20,0"
+                        IsTabStop="False" />
+        <shell:DialogOverlayView />
+
+    </Grid>
+</Window>

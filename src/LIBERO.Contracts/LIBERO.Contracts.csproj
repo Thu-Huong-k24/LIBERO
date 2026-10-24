@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>LIBERO.Contracts</RootNamespace>
+    <AssemblyName>LIBERO.Contracts</AssemblyName>
+    <Version>2.1.0</Version>
+  </PropertyGroup>
+
+  <!--
+    Thư viện DTO dùng chung cho LIBERO (WPF), LIBERO.Api và test.
+    Cố ý KHÔNG có PackageReference / ProjectReference nào:
+    chỉ dùng BCL (System.Text.Json.Serialization, System.ComponentModel.DataAnnotations).
+  -->
+
+</Project>

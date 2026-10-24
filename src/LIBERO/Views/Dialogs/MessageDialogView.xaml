@@ -1,0 +1,42 @@
+<UserControl x:Class="LIBERO.Views.Dialogs.MessageDialogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:LIBERO.Controls">
+
+    <!-- Hộp thoại thông tin chỉ có nút Đóng. DataContext: MessageDialogViewModel -->
+    <Border Width="440"
+            Padding="26"
+            Background="{DynamicResource SurfaceBrush}"
+            BorderBrush="{DynamicResource ControlBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="16"
+            Effect="{DynamicResource PopupShadow}">
+        <StackPanel>
+
+            <Grid Margin="0,0,0,16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button Grid.Column="0" Style="{StaticResource BackButton}" Command="{Binding BackCommand}">
+                    <controls:Icon Kind="left" Width="20" Height="20" />
+                </Button>
+                <TextBlock Grid.Column="1"
+                           Text="{Binding Title}"
+                           Style="{StaticResource SectionTitle}"
+                           Margin="12,0,0,0"
+                           VerticalAlignment="Center"
+                           TextWrapping="Wrap" />
+            </Grid>
+
+            <TextBlock Text="{Binding Message}" Style="{StaticResource BodyText}" />
+
+            <Button Style="{StaticResource PrimaryButton}"
+                    Content="{Binding CloseText}"
+                    Command="{Binding CloseCommand}"
+                    HorizontalAlignment="Right"
+                    Margin="0,22,0,0" />
+
+        </StackPanel>
+    </Border>
+</UserControl>

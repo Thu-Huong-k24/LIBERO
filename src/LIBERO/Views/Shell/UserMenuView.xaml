@@ -1,0 +1,78 @@
+<UserControl x:Class="LIBERO.Views.Shell.UserMenuView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:LIBERO.Controls">
+
+    <!-- Lớp phủ menu tài khoản. DataContext: ShellViewModel -->
+    <Grid Visibility="{Binding IsUserMenuOpen, Converter={StaticResource BoolToVis}}">
+
+        <!-- Nhấn ra ngoài để đóng -->
+        <Button Style="{StaticResource ClickAwayButton}" Command="{Binding CloseUserMenuCommand}" />
+
+        <Border Width="240"
+                Margin="0,66,20,0"
+                Padding="8"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource ControlBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="10"
+                Effect="{DynamicResource PopupShadow}">
+            <StackPanel>
+
+                <Button Style="{StaticResource MenuItemButton}" Command="{Binding ProfileCommand}">
+                    <StackPanel Orientation="Horizontal">
+                        <controls:Icon Kind="user" Width="18" Height="18" />
+                        <TextBlock Text="Hồ sơ cá nhân" Margin="10,0,0,0" />
+                    </StackPanel>
+                </Button>
+
+                <!-- Đổi vai trò demo (chỉ khi IsDemoMode = true; KHÔNG phải xác thực) -->
+                <StackPanel Visibility="{Binding IsDemoMode, Converter={StaticResource BoolToVis}}">
+                    <Border Height="1" Margin="0,6" Background="{DynamicResource LineBrush}" />
+                    <TextBlock Text="Xem với vai trò (demo)"
+                               Style="{StaticResource Muted}"
+                               FontSize="11"
+                               Margin="12,4,0,2" />
+                    <ItemsControl ItemsSource="{Binding DemoRoles}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource MenuItemButton}"
+                                        HorizontalContentAlignment="Stretch"
+                                        Command="{Binding DataContext.SwitchRoleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding Role}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <controls:Icon Grid.Column="0" Kind="users" Width="18" Height="18" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Title}" Margin="10,0,0,0" />
+                                        <controls:Icon Grid.Column="2"
+                                                       Kind="check"
+                                                       Width="16"
+                                                       Height="16"
+                                                       Foreground="{DynamicResource SuccessBrush}"
+                                                       Visibility="{Binding IsCurrent, Converter={StaticResource BoolToVis}}" />
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <Border Height="1" Margin="0,6" Background="{DynamicResource LineBrush}" />
+
+                <Button Style="{StaticResource MenuItemButton}" Command="{Binding LogoutCommand}">
+                    <StackPanel Orientation="Horizontal">
+                        <controls:Icon Kind="logout" Width="18" Height="18" />
+                        <TextBlock Text="Đăng xuất" Margin="10,0,0,0" />
+                    </StackPanel>
+                </Button>
+
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

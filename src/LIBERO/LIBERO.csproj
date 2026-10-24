@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>LIBERO</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Card, DialogHost, PopupBox và theme nền Material Design (quyết định mục 2) -->
+    <PackageReference Include="MaterialDesignThemes" Version="5.1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Ảnh thương hiệu và font nhúng vào exe (truy cập bằng pack URI) -->
+    <Resource Include="Assets\Images\**\*.png" />
+    <Resource Include="Assets\Fonts\**\*.ttf" />
+    <Resource Include="Assets\Fonts\**\*.otf" />
+  </ItemGroup>
+
+</Project>

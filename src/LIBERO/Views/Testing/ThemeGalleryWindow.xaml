@@ -1,0 +1,264 @@
+<Window x:Class="LIBERO.Views.Testing.ThemeGalleryWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+        xmlns:controls="clr-namespace:LIBERO.Controls"
+        xmlns:helpers="clr-namespace:LIBERO.Helpers"
+        Title="LIBERO - Kiểm tra giao diện (Giai đoạn 1)"
+        Style="{StaticResource AppWindow}"
+        Width="1280"
+        Height="820"
+        MinWidth="1000"
+        MinHeight="650"
+        WindowStartupLocation="CenterScreen">
+
+    <DockPanel>
+
+        <!-- Thanh trên: tiêu đề + đổi sáng/tối -->
+        <Border DockPanel.Dock="Top"
+                Height="72"
+                Padding="28,0"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource LineBrush}"
+                BorderThickness="0,0,0,1">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding ThemeLabel}"
+                               Style="{StaticResource Muted}"
+                               VerticalAlignment="Center"
+                               Margin="0,0,16,0" />
+                    <Button Style="{StaticResource GoldButton}" Command="{Binding ToggleThemeCommand}">
+                        <StackPanel Orientation="Horizontal">
+                            <controls:Icon Kind="moon" Margin="0,0,8,0" />
+                            <TextBlock Text="Đổi sáng / tối" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Kiểm tra giao diện LIBERO" Style="{StaticResource PageTitle}" />
+                    <TextBlock Text="Giai đoạn 1: theme, typography, style nền tảng"
+                               Style="{StaticResource Muted}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="28">
+
+                <!-- 1. Bảng màu -->
+                <md:Card Style="{StaticResource AppCard}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="1. Bảng màu (đổi theo theme)" Style="{StaticResource SectionTitle}" Margin="0,0,0,14" />
+                        <WrapPanel x:Name="SwatchPanel" />
+                    </StackPanel>
+                </md:Card>
+
+                <!-- 2. Typography -->
+                <md:Card Style="{StaticResource AppCard}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="2. Typography" Style="{StaticResource SectionTitle}" Margin="0,0,0,14" />
+                        <TextBlock Text="PageTitle - Tìm cuốn sách bạn cần" Style="{StaticResource PageTitle}" />
+                        <TextBlock Text="PageSubtitle - Phân quyền và khóa / mở khóa tài khoản." Style="{StaticResource PageSubtitle}" />
+                        <TextBlock Text="SectionTitle - Sách mới nhập" Style="{StaticResource SectionTitle}" />
+                        <TextBlock Text="BodyText - Giáo trình tham khảo cho sinh viên và giảng viên, trình bày rõ ràng kèm ví dụ minh họa và bài tập cuối chương."
+                                   Style="{StaticResource BodyText}" Margin="0,8,0,0" />
+                        <TextBlock Text="Muted - Hiển thị 1–4 / 8" Style="{StaticResource Muted}" Margin="0,8,0,0" />
+                        <TextBlock Text="Label - ISBN" Style="{StaticResource Label}" Margin="0,8,0,0" />
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="12.480" Style="{StaticResource StatValue}" Margin="0,0,32,0" />
+                            <TextBlock Text="2.650.000 ₫" Style="{StaticResource KpiValue}" />
+                        </StackPanel>
+                        <TextBlock Text="QuoteText - Những cuốn sách mở ra cả một thế giới mới." Style="{StaticResource QuoteText}" Margin="0,8,0,0" />
+                    </StackPanel>
+                </md:Card>
+
+                <!-- 3. Nút bấm -->
+                <md:Card Style="{StaticResource AppCard}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="3. Nút bấm (rê chuột, nhấn, Tab để kiểm tra hiệu ứng)" Style="{StaticResource SectionTitle}" Margin="0,0,0,14" />
+                        <WrapPanel>
+                            <Button Content="Primary" Style="{StaticResource PrimaryButton}" Margin="0,0,12,12" />
+                            <Button Content="Gold" Style="{StaticResource GoldButton}" Margin="0,0,12,12" />
+                            <Button Content="Outline" Style="{StaticResource OutlineButton}" Margin="0,0,12,12" />
+                            <Button Content="Danger" Style="{StaticResource DangerButton}" Margin="0,0,12,12" />
+                            <Button Content="Disabled" Style="{StaticResource PrimaryButton}" IsEnabled="False" Margin="0,0,12,12" />
+                            <Button Style="{StaticResource PrimaryButton}" Margin="0,0,12,12">
+                                <StackPanel Orientation="Horizontal">
+                                    <controls:Icon Kind="plus" Margin="0,0,8,0" />
+                                    <TextBlock Text="Thêm sách mới" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </WrapPanel>
+                        <WrapPanel>
+                            <Button Content="Primary nhỏ" Style="{StaticResource PrimaryButtonSmall}" Margin="0,0,12,12" />
+                            <Button Content="Outline nhỏ" Style="{StaticResource OutlineButtonSmall}" Margin="0,0,12,12" />
+                            <Button Content="Danger nhỏ" Style="{StaticResource DangerButtonSmall}" Margin="0,0,12,12" />
+                            <Button Style="{StaticResource IconButton}" Margin="0,0,12,12" ToolTip="Thông báo">
+                                <controls:Icon Kind="bell" />
+                            </Button>
+                            <Button Style="{StaticResource IconButton}" Margin="0,0,12,12" ToolTip="Sửa">
+                                <controls:Icon Kind="pencil" />
+                            </Button>
+                            <Button Style="{StaticResource BackButton}" Margin="0,0,12,12">
+                                <controls:Icon Kind="left" />
+                            </Button>
+                        </WrapPanel>
+                    </StackPanel>
+                </md:Card>
+
+                <!-- 4. Ô nhập liệu -->
+                <md:Card Style="{StaticResource AppCard}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="4. Ô nhập liệu (hover / focus: viền xanh olive)" Style="{StaticResource SectionTitle}" Margin="0,0,0,14" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="16" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Từ khóa" Style="{StaticResource Label}" />
+                                <TextBox Style="{StaticResource AppTextBox}"
+                                         helpers:InputAssist.Hint="Tên sách, tác giả, ISBN" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Mật khẩu" Style="{StaticResource Label}" />
+                                <PasswordBox Style="{StaticResource AppPasswordBox}" Password="12345678" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="Trạng thái" Style="{StaticResource Label}" />
+                                <ComboBox Style="{StaticResource AppComboBox}"
+                                          ItemsSource="{Binding StatusFilters}"
+                                          helpers:InputAssist.Hint="Chọn trạng thái" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock Text="Mô tả" Style="{StaticResource Label}" Margin="0,14,0,3" />
+                        <TextBox Style="{StaticResource AppTextArea}"
+                                 helpers:InputAssist.Hint="Tóm tắt nội dung sách" />
+                        <CheckBox Content="Ghi nhớ đăng nhập (CheckBox mặc định MaterialDesign)" IsChecked="True" Margin="0,14,0,0" />
+                    </StackPanel>
+                </md:Card>
+
+                <!-- 5. Badge -->
+                <md:Card Style="{StaticResource AppCard}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="5. Badge trạng thái" Style="{StaticResource SectionTitle}" Margin="0,0,0,14" />
+                        <WrapPanel>
+                            <Border Style="{StaticResource BadgeSuccess}" Margin="0,0,12,0"><TextBlock Text="Sẵn sàng" /></Border>
+                            <Border Style="{StaticResource BadgeWarning}" Margin="0,0,12,0"><TextBlock Text="Còn ít" /></Border>
+                            <Border Style="{StaticResource BadgeDanger}" Margin="0,0,12,0"><TextBlock Text="Hết sách" /></Border>
+                            <Border Style="{StaticResource BadgeInfo}" Margin="0,0,12,0"><TextBlock Text="Đang mượn" /></Border>
+                        </WrapPanel>
+                    </StackPanel>
+                </md:Card>
+
+                <!-- 6. Bảng dữ liệu -->
+                <md:Card Style="{StaticResource AppCardFlush}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="6. Bảng dữ liệu (tiêu đề đậm, căn giữa, kẻ ngang)"
+                                   Style="{StaticResource SectionTitle}" Margin="20,20,20,12" />
+                        <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding SampleBooks}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Tên sách" Binding="{Binding Title}" Width="2*"
+                                                    ElementStyle="{StaticResource CenteredCellText}" />
+                                <DataGridTextColumn Header="Tác giả" Binding="{Binding Author}" Width="*"
+                                                    ElementStyle="{StaticResource CenteredCellText}" />
+                                <DataGridTextColumn Header="Bản sao" Binding="{Binding Copies}" Width="100"
+                                                    ElementStyle="{StaticResource CenteredCellText}" />
+                                <DataGridTemplateColumn Header="Trạng thái" Width="160">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Border HorizontalAlignment="Center">
+                                                <Border.Style>
+                                                    <Style TargetType="Border" BasedOn="{StaticResource BadgeSuccess}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Status}" Value="Còn ít">
+                                                                <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}" />
+                                                                <Setter Property="TextElement.Foreground" Value="{DynamicResource WarningBrush}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Status}" Value="Hết sách">
+                                                                <Setter Property="Background" Value="{DynamicResource DangerSoftBrush}" />
+                                                                <Setter Property="TextElement.Foreground" Value="{DynamicResource DangerBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="{Binding Status}" />
+                                            </Border>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </md:Card>
+
+                <!-- 7. Icon -->
+                <md:Card Style="{StaticResource AppCard}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="7. Bộ icon (43 icon từ prototype)" Style="{StaticResource SectionTitle}" Margin="0,0,0,14" />
+                        <ItemsControl ItemsSource="{Binding IconKeys}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Width="92" Margin="0,0,8,12">
+                                        <controls:Icon Kind="{Binding}"
+                                                       Width="28"
+                                                       Height="28"
+                                                       HorizontalAlignment="Center"
+                                                       Foreground="{DynamicResource AccentBrush}" />
+                                        <TextBlock Text="{Binding}"
+                                                   Style="{StaticResource Muted}"
+                                                   FontSize="11"
+                                                   TextAlignment="Center"
+                                                   Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </md:Card>
+
+                <!-- 8. Hình ảnh -->
+                <md:Card Style="{StaticResource AppCard}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="8. Hình ảnh thương hiệu (PNG chuyển từ WebP)" Style="{StaticResource SectionTitle}" Margin="0,0,0,14" />
+                        <WrapPanel VerticalAlignment="Bottom">
+                            <Image Source="{StaticResource Img.MascotReading}" Height="190" Margin="0,0,20,12" />
+                            <Image Source="{StaticResource Img.MascotHappy}" Height="110" Margin="0,0,20,12" />
+                            <Image Source="{StaticResource Img.MascotFocus}" Height="110" Margin="0,0,20,12" />
+                            <Image Source="{StaticResource Img.MascotWink}" Height="110" Margin="0,0,20,12" />
+                            <Image Source="{StaticResource Img.MascotExplore}" Height="140" Margin="0,0,20,12" />
+                        </WrapPanel>
+                        <WrapPanel>
+                            <Image Source="{StaticResource Img.DecorBook}" Height="48" Margin="0,0,16,12" />
+                            <Image Source="{StaticResource Img.DecorBooks}" Height="48" Margin="0,0,16,12" />
+                            <Image Source="{StaticResource Img.DecorApple}" Height="48" Margin="0,0,16,12" />
+                            <Image Source="{StaticResource Img.DecorMagnifier}" Height="48" Margin="0,0,16,12" />
+                        </WrapPanel>
+                        <Image Source="{StaticResource Img.SloganBanner}" MaxHeight="260" Stretch="Uniform" HorizontalAlignment="Left" />
+                        <TextBlock Style="{StaticResource Muted}" Margin="0,8,0,0"
+                                   Text="Icon nền trang trí sẽ có bản riêng cho chế độ tối ở Giai đoạn 2." />
+                    </StackPanel>
+                </md:Card>
+
+                <!-- 9. Gradient + trạng thái demo -->
+                <Border Style="{StaticResource HeroPanel}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="HeroPanel + HeroGradient" Style="{StaticResource HeroTitle}" />
+                        <TextBlock Text="Khối hero dùng gradient theo theme; chữ trắng." Style="{StaticResource HeroText}" Margin="0,6,0,0" />
+                        <TextBlock Text="{Binding DemoModeText}" Style="{StaticResource HeroText}" Margin="0,12,0,0" />
+                    </StackPanel>
+                </Border>
+
+            </StackPanel>
+        </ScrollViewer>
+
+    </DockPanel>
+</Window>

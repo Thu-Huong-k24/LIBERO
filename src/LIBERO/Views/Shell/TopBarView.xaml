@@ -1,0 +1,149 @@
+<UserControl x:Class="LIBERO.Views.Shell.TopBarView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:LIBERO.Controls"
+             xmlns:helpers="clr-namespace:LIBERO.Helpers">
+
+    <!-- DataContext: ShellViewModel -->
+    <Border Height="72"
+            Padding="20,0"
+            Background="{DynamicResource SurfaceBrush}"
+            BorderBrush="{DynamicResource LineBrush}"
+            BorderThickness="0,0,0,1">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" MaxWidth="520" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Thu gọn / mở sidebar -->
+            <Button Grid.Column="0"
+                    Style="{StaticResource IconButton}"
+                    VerticalAlignment="Center"
+                    ToolTip="Thu gọn / mở menu"
+                    AutomationProperties.Name="Thu gọn hoặc mở menu"
+                    Command="{Binding ToggleSidebarCommand}">
+                <controls:Icon Kind="menu" Width="24" Height="24" />
+            </Button>
+
+            <!-- Ô lọc theo màn hình đang mở -->
+            <Border Grid.Column="2" Padding="14,0" VerticalAlignment="Center">
+                <Border.Style>
+                    <Style TargetType="Border" BasedOn="{StaticResource TopSearchPill}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding CanSearch}" Value="False">
+                                <Setter Property="Opacity" Value="0.6" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <controls:Icon Grid.Column="0"
+                                   Kind="search"
+                                   Width="20"
+                                   Height="20"
+                                   Margin="0,0,10,0"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextMutedBrush}" />
+                    <TextBox Grid.Column="1"
+                             Style="{StaticResource TopSearchTextBox}"
+                             AutomationProperties.Name="Lọc nội dung màn hình đang mở"
+                             helpers:InputAssist.Hint="{Binding SearchPlaceholder}"
+                             IsEnabled="{Binding CanSearch}"
+                             Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}">
+                        <TextBox.InputBindings>
+                            <KeyBinding Key="Escape" Command="{Binding ClearSearchCommand}" />
+                        </TextBox.InputBindings>
+                    </TextBox>
+                    <Button Grid.Column="2"
+                            Style="{StaticResource IconButton}"
+                            Width="28"
+                            Height="28"
+                            BorderThickness="0"
+                            ToolTip="Xóa nội dung lọc"
+                            Visibility="{Binding HasSearchText, Converter={StaticResource BoolToVis}}"
+                            Command="{Binding ClearSearchCommand}">
+                        <controls:Icon Kind="x" Width="14" Height="14" />
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!-- Bên phải: công tắc sáng/tối, thông báo, tài khoản -->
+            <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+
+                <controls:ThemeToggle Margin="0,0,12,0"
+                                      AutomationProperties.Name="Chế độ sáng hoặc tối"
+                                      IsChecked="{Binding IsDarkTheme, Mode=OneWay}"
+                                      Command="{Binding ToggleThemeCommand}" />
+
+                <Grid Margin="0,0,8,0">
+                    <Button Style="{StaticResource IconButton}"
+                            ToolTip="Thông báo"
+                            AutomationProperties.Name="Thông báo"
+                            Command="{Binding OpenNotificationsCommand}">
+                        <controls:Icon Kind="bell" Width="24" Height="24" />
+                    </Button>
+                    <Border MinWidth="16"
+                            Height="16"
+                            Margin="0,2,0,0"
+                            Padding="4,0"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Top"
+                            CornerRadius="8"
+                            IsHitTestVisible="False"
+                            Visibility="{Binding Notifications.HasUnread, Converter={StaticResource BoolToVis}}">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource GoldBrush}" />
+                                <Setter Property="TextElement.Foreground" Value="{DynamicResource OnGoldBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Notifications.HasCriticalUnread}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource DangerBrush}" />
+                                        <Setter Property="TextElement.Foreground" Value="White" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Text="{Binding Notifications.UnreadCount}"
+                                   FontSize="11"
+                                   FontWeight="Bold"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                    </Border>
+                </Grid>
+
+                <Button Style="{StaticResource UserMenuButton}"
+                        AutomationProperties.Name="Menu tài khoản"
+                        Command="{Binding ToggleUserMenuCommand}">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="36" Height="36" CornerRadius="18" Background="{DynamicResource AccentBrush}">
+                            <TextBlock Text="{Binding Initials}"
+                                       Foreground="White"
+                                       FontWeight="SemiBold"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Margin="10,0,6,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding RoleDisplayName}" Style="{StaticResource Muted}" FontSize="11" />
+                        </StackPanel>
+                        <controls:Icon Kind="down"
+                                       Width="16"
+                                       Height="16"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextMutedBrush}" />
+                    </StackPanel>
+                </Button>
+
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

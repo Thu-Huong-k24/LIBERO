@@ -1,0 +1,20 @@
+<UserControl x:Class="LIBERO.Views.Shell.DialogOverlayView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Lớp phủ hộp thoại: nền mờ + hộp thoại ở giữa. DataContext: ShellViewModel -->
+    <Grid Visibility="{Binding Dialogs.ActiveDialog, Converter={StaticResource NullToVis}}">
+
+        <!-- Nhấn ra ngoài = hủy (EscapeCommand đóng hộp thoại đang mở trước tiên) -->
+        <Button Style="{StaticResource ClickAwayButton}"
+                Background="{DynamicResource ScrimBrush}"
+                Command="{Binding EscapeCommand}" />
+
+        <!-- Nội dung: DataTemplate theo loại hộp thoại (Resources/DataTemplates.xaml) -->
+        <ContentControl Content="{Binding Dialogs.ActiveDialog}"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Margin="16"
+                        IsTabStop="False" />
+    </Grid>
+</UserControl>

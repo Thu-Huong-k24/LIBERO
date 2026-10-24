@@ -1,0 +1,88 @@
+<UserControl x:Class="LIBERO.Views.Shell.SidebarView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:LIBERO.Controls"
+             xmlns:vm="clr-namespace:LIBERO.ViewModels.Shell">
+
+    <!-- DataContext: ShellViewModel -->
+    <UserControl.Resources>
+
+        <!-- Tiêu đề nhóm (ẩn khi sidebar thu gọn) -->
+        <DataTemplate DataType="{x:Type vm:NavGroupHeaderViewModel}">
+            <TextBlock Text="{Binding Title}"
+                       Foreground="{DynamicResource GoldBrush}"
+                       FontSize="12"
+                       Margin="24,20,0,6"
+                       Visibility="{Binding DataContext.IsSidebarExpanded, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}" />
+        </DataTemplate>
+
+        <!-- Mục điều hướng -->
+        <DataTemplate DataType="{x:Type vm:NavItemViewModel}">
+            <Button ToolTip="{Binding Title}"
+                    Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    CommandParameter="{Binding Route}">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource NavItemButton}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource NavSelectedBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+                <StackPanel Orientation="Horizontal">
+                    <controls:Icon Kind="{Binding Icon}" Width="22" Height="22" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Title}"
+                               Margin="14,0,0,0"
+                               VerticalAlignment="Center"
+                               Visibility="{Binding DataContext.IsSidebarExpanded, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+            </Button>
+        </DataTemplate>
+
+    </UserControl.Resources>
+
+    <Border Style="{StaticResource SidebarPanel}">
+        <DockPanel>
+
+            <!-- Thương hiệu -->
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Height="64" Margin="21,0,0,0">
+                <Border Width="34" Height="34" CornerRadius="8" Background="#FFF5E6" VerticalAlignment="Center">
+                    <Image Source="{StaticResource Img.MascotFocus}" Width="30" Height="30" Stretch="Uniform" />
+                </Border>
+                <StackPanel Margin="12,0,0,0"
+                            VerticalAlignment="Center"
+                            Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="LIBERO"
+                               FontFamily="{StaticResource HeadingFontFamily}"
+                               FontSize="18"
+                               FontWeight="Bold"
+                               Foreground="White" />
+                    <TextBlock Text="Academic portal" FontSize="11" Foreground="{DynamicResource GoldBrush}" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Đăng xuất -->
+            <Button DockPanel.Dock="Bottom"
+                    Style="{StaticResource NavItemButton}"
+                    Margin="10,0,10,16"
+                    ToolTip="Đăng xuất"
+                    Command="{Binding LogoutCommand}">
+                <StackPanel Orientation="Horizontal">
+                    <controls:Icon Kind="logout" Width="22" Height="22" VerticalAlignment="Center" />
+                    <TextBlock Text="Đăng xuất"
+                               Margin="14,0,0,0"
+                               VerticalAlignment="Center"
+                               Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+            </Button>
+
+            <!-- Điều hướng -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,8,0,0">
+                <ItemsControl ItemsSource="{Binding NavItems}" />
+            </ScrollViewer>
+
+        </DockPanel>
+    </Border>
+</UserControl>

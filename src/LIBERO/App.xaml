@@ -1,0 +1,45 @@
+<Application x:Class="LIBERO.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes">
+    <!-- Không dùng StartupUri: App.xaml.cs dựng dịch vụ rồi mở MainWindow (khung ứng dụng). -->
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+
+                <!-- 1. Theme nền MaterialDesign (ThemeService đổi sáng/tối + màu chủ đạo lúc chạy) -->
+                <md:BundledTheme BaseTheme="Light" PrimaryColor="Brown" SecondaryColor="Amber" />
+
+                <!-- 2. Style mặc định MaterialDesign 3 -->
+                <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesign3.Defaults.xaml" />
+
+                <!-- 3. Bảng màu LIBERO. ThemeService thay mục này khi đổi sáng/tối
+                        (tìm theo tên "Themes/Colors." - đừng đổi tên đường dẫn) -->
+                <ResourceDictionary Source="Resources/Themes/Colors.Light.xaml" />
+
+                <!-- 4. Kích thước, font, icon, ảnh, converter -->
+                <ResourceDictionary Source="Resources/Dimensions.xaml" />
+                <ResourceDictionary Source="Resources/Typography.xaml" />
+                <ResourceDictionary Source="Resources/Icons.xaml" />
+                <ResourceDictionary Source="Resources/Images.xaml" />
+                <ResourceDictionary Source="Resources/Converters.xaml" />
+
+                <!-- 5. Style control -->
+                <ResourceDictionary Source="Resources/Styles/Window.xaml" />
+                <ResourceDictionary Source="Resources/Styles/Icon.xaml" />
+                <ResourceDictionary Source="Resources/Styles/Cards.xaml" />
+                <ResourceDictionary Source="Resources/Styles/Badges.xaml" />
+                <ResourceDictionary Source="Resources/Styles/Buttons.xaml" />
+                <ResourceDictionary Source="Resources/Styles/Inputs.xaml" />
+                <ResourceDictionary Source="Resources/Styles/Tables.xaml" />
+                <ResourceDictionary Source="Resources/Styles/Tabs.xaml" />
+                <ResourceDictionary Source="Resources/Styles/ThemeToggle.xaml" />
+                <ResourceDictionary Source="Resources/Styles/Navigation.xaml" />
+
+                <!-- 6. ViewModel -> View -->
+                <ResourceDictionary Source="Resources/DataTemplates.xaml" />
+
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

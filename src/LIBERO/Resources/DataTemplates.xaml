@@ -1,0 +1,33 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:pagesVm="clr-namespace:LIBERO.ViewModels.Pages"
+                    xmlns:dialogsVm="clr-namespace:LIBERO.ViewModels.Dialogs"
+                    xmlns:shellVm="clr-namespace:LIBERO.ViewModels.Shell"
+                    xmlns:pages="clr-namespace:LIBERO.Views.Pages"
+                    xmlns:dialogs="clr-namespace:LIBERO.Views.Dialogs"
+                    xmlns:shell="clr-namespace:LIBERO.Views.Shell">
+
+    <!--
+        ViewModel-first: mỗi ViewModel được ánh xạ tới View tương ứng.
+        Các giai đoạn sau thêm DataTemplate cho từng ViewModel màn hình thật tại đây.
+    -->
+
+    <!-- Trang -->
+    <DataTemplate DataType="{x:Type pagesVm:PlaceholderPageViewModel}">
+        <pages:PlaceholderView />
+    </DataTemplate>
+
+    <!-- Hộp thoại -->
+    <DataTemplate DataType="{x:Type dialogsVm:ConfirmDialogViewModel}">
+        <dialogs:ConfirmDialogView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type dialogsVm:MessageDialogViewModel}">
+        <dialogs:MessageDialogView />
+    </DataTemplate>
+
+    <!-- Toast -->
+    <DataTemplate DataType="{x:Type shellVm:ToastViewModel}">
+        <shell:ToastView />
+    </DataTemplate>
+
+</ResourceDictionary>

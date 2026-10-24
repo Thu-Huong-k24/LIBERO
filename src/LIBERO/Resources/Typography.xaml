@@ -1,0 +1,103 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+        ===================== CẤU HÌNH FONT (đổi tại đây) =====================
+        Prototype dùng Lora cho tiêu đề. Hiện dùng Georgia làm dự phòng.
+
+        Khi đã có file Lora (xem Assets/Fonts/README.md), chỉ cần THAY dòng
+        HeadingFontFamily bên dưới bằng:
+
+            <FontFamily x:Key="HeadingFontFamily">/LIBERO;component/Assets/Fonts/#Lora, Georgia</FontFamily>
+
+        Các style bên dưới chỉ tham chiếu khóa HeadingFontFamily / BodyFontFamily,
+        nên không phải sửa gì khác.
+    -->
+    <FontFamily x:Key="HeadingFontFamily">Georgia</FontFamily>
+    <FontFamily x:Key="BodyFontFamily">Segoe UI</FontFamily>
+
+    <!-- ============ TYPOGRAPHY (khớp prototype) ============ -->
+
+    <!-- h1: 26 / Bold / màu Primary (tối: vàng) -->
+    <Style x:Key="PageTitle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource HeadingFontFamily}" />
+        <Setter Property="FontSize" Value="26" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{DynamicResource PageTitleBrush}" />
+    </Style>
+
+    <Style x:Key="PageSubtitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+        <Setter Property="Margin" Value="0,2,0,20" />
+    </Style>
+
+    <!-- h2: 18 / Bold / màu chữ thường -->
+    <Style x:Key="SectionTitle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource HeadingFontFamily}" />
+        <Setter Property="FontSize" Value="18" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+
+    <Style x:Key="Muted" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+    </Style>
+
+    <Style x:Key="Label" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+        <Setter Property="Margin" Value="0,0,0,3" />
+    </Style>
+
+    <!-- Đoạn văn: 14, cao dòng 21 (1.5) -->
+    <Style x:Key="BodyText" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="LineHeight" Value="21" />
+        <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+
+    <!-- Số liệu thẻ thống kê: 30 / Bold -->
+    <Style x:Key="StatValue" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource HeadingFontFamily}" />
+        <Setter Property="FontSize" Value="30" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+
+    <!-- KPI báo cáo: 32 / Bold -->
+    <Style x:Key="KpiValue" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource HeadingFontFamily}" />
+        <Setter Property="FontSize" Value="32" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" />
+    </Style>
+
+    <!-- Hero: tiêu đề 30 trắng, mô tả 14 -->
+    <Style x:Key="HeroTitle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource HeadingFontFamily}" />
+        <Setter Property="FontSize" Value="30" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="White" />
+    </Style>
+
+    <Style x:Key="HeroText" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="Opacity" Value="0.92" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <!-- Câu trích dẫn nghiêng (slogan): 24 / Italic -->
+    <Style x:Key="QuoteText" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource HeadingFontFamily}" />
+        <Setter Property="FontSize" Value="24" />
+        <Setter Property="FontStyle" Value="Italic" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+
+</ResourceDictionary>

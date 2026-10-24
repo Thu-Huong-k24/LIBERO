@@ -1,0 +1,27 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes">
+
+    <!-- Thẻ (Card): bo 12, padding 20, đổ bóng nhẹ (MaterialDesign Card) -->
+    <Style x:Key="AppCard" TargetType="md:Card" BasedOn="{StaticResource {x:Type md:Card}}">
+        <Setter Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="UniformCornerRadius" Value="12" />
+        <Setter Property="Padding" Value="20" />
+        <Setter Property="md:ElevationAssist.Elevation" Value="Dp1" />
+    </Style>
+
+    <!-- Thẻ không đệm (chứa bảng sát mép) -->
+    <Style x:Key="AppCardFlush" TargetType="md:Card" BasedOn="{StaticResource AppCard}">
+        <Setter Property="Padding" Value="0" />
+    </Style>
+
+    <!-- Khối hero: gradient, bo 16, padding 36,32 -->
+    <Style x:Key="HeroPanel" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource HeroGradient}" />
+        <Setter Property="CornerRadius" Value="16" />
+        <Setter Property="Padding" Value="36,32" />
+    </Style>
+
+</ResourceDictionary>
