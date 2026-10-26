@@ -5,7 +5,9 @@
                     xmlns:shellVm="clr-namespace:LIBERO.ViewModels.Shell"
                     xmlns:pages="clr-namespace:LIBERO.Views.Pages"
                     xmlns:dialogs="clr-namespace:LIBERO.Views.Dialogs"
-                    xmlns:shell="clr-namespace:LIBERO.Views.Shell">
+                    xmlns:shell="clr-namespace:LIBERO.Views.Shell"
+                    xmlns:authVm="clr-namespace:LIBERO.ViewModels.Auth"
+                    xmlns:auth="clr-namespace:LIBERO.Views.Auth">
 
     <!--
         ViewModel-first: mỗi ViewModel được ánh xạ tới View tương ứng.
@@ -15,6 +17,17 @@
     <!-- Trang -->
     <DataTemplate DataType="{x:Type pagesVm:PlaceholderPageViewModel}">
         <pages:PlaceholderView />
+    </DataTemplate>
+
+    <!-- Biểu mẫu xác thực -->
+    <DataTemplate DataType="{x:Type authVm:LoginFormViewModel}">
+        <auth:LoginFormView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type authVm:RegisterFormViewModel}">
+        <auth:RegisterFormView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type authVm:ForgotPasswordViewModel}">
+        <auth:ForgotPasswordView />
     </DataTemplate>
 
     <!-- Hộp thoại -->

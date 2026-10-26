@@ -7,6 +7,7 @@ using LIBERO.Services.Navigation;
 using LIBERO.Services.Session;
 using LIBERO.Services.Theming;
 using LIBERO.Services.Toasts;
+using LIBERO.ViewModels.Auth;
 using LIBERO.ViewModels.Base;
 using LIBERO.ViewModels.Pages;
 
@@ -27,6 +28,7 @@ public sealed class ShellViewModel : ViewModelBase
 
     private bool _isSidebarExpanded = true;
     private bool _isUserMenuOpen;
+    private bool _isAuthenticated;
     private PageViewModelBase? _currentPage;
     private string _searchText = string.Empty;
     private string _searchPlaceholder = string.Empty;
@@ -38,7 +40,8 @@ public sealed class ShellViewModel : ViewModelBase
         INavigationService navigation,
         IDialogService dialogs,
         IToastService toasts,
-        NotificationDrawerViewModel notifications)
+        NotificationDrawerViewModel notifications,
+        AuthViewModel auth)
     {
         _theme = theme;
         _session = session;
@@ -46,6 +49,7 @@ public sealed class ShellViewModel : ViewModelBase
         Dialogs = dialogs;
         Toasts = toasts;
         Notifications = notifications;
+        Auth = auth;
 
         NavigateCommand = new RelayCommand(p =>
         {
@@ -73,6 +77,7 @@ public sealed class ShellViewModel : ViewModelBase
         EscapeCommand = new RelayCommand(_ => HandleEscape());
 
         _navigation.Navigated += OnNavigated;
+        Auth.SignedIn += OnSignedIn;
         _session.SessionChanged += OnSessionChanged;
         _theme.ThemeChanged += (_, _) => OnPropertyChanged(nameof(IsDarkTheme));
         Notifications.PropertyChanged += (_, _) => CommandManager.InvalidateRequerySuggested();
@@ -86,6 +91,16 @@ public sealed class ShellViewModel : ViewModelBase
     public IToastService Toasts { get; }
 
     public NotificationDrawerViewModel Notifications { get; }
+
+    /// <summary>Màn xác thực (đăng nhập / đăng ký / quên mật khẩu), hiện khi chưa đăng nhập.</summary>
+    public AuthViewModel Auth { get; }
+
+    /// <summary>false: hiện màn xác thực thay cho khung ứng dụng. Chưa phải xác thực thật (xem AuthViewModel).</summary>
+    public bool IsAuthenticated
+    {
+        get => _isAuthenticated;
+        private set => SetProperty(ref _isAuthenticated, value);
+    }
 
     public ObservableCollection<object> NavItems { get; } = new();
 
@@ -269,7 +284,7 @@ public sealed class ShellViewModel : ViewModelBase
         IsUserMenuOpen = false;
         var confirmed = await Dialogs.ConfirmAsync(
             "Đăng xuất?",
-            "Bạn có chắc muốn đăng xuất? Màn hình đăng nhập sẽ có ở Giai đoạn 3; hiện tại ứng dụng chỉ quay về vai trò Độc giả (demo).",
+            "Bạn có chắc muốn đăng xuất khỏi LIBERO?",
             "Đăng xuất",
             "Hủy",
             isDanger: true);
@@ -278,16 +293,31 @@ public sealed class ShellViewModel : ViewModelBase
             return;
         }
 
-        if (_session.CurrentRole != UserRole.Reader)
+        Notifications.Close();
+        IsUserMenuOpen = false;
+        IsAuthenticated = false;
+        Auth.Reset();
+        Toasts.Show("Bạn đã đăng xuất.", ToastKind.Info, "Đăng xuất");
+    }
+
+    /// <summary>Đăng nhập thành công: vào khung ứng dụng với vai trò đã chọn, bắt đầu từ trang chủ.</summary>
+    private void OnSignedIn(UserRole role)
+    {
+        IsUserMenuOpen = false;
+        IsAuthenticated = true;
+
+        if (role != _session.CurrentRole)
         {
-            _session.SwitchRole(UserRole.Reader);
+            // SessionChanged -> OnSessionChanged dựng lại menu và về trang chủ
+            _session.SwitchRole(role);
         }
         else
         {
+            BuildNavigation();
             _navigation.NavigateRoot(AppRoute.Dashboard);
         }
 
-        Toasts.Show("Đã đăng xuất (bản demo). Chưa có xác thực thật ở Giai đoạn 2.", ToastKind.Info, "Đăng xuất");
+        Toasts.Show($"Xin chào, {_session.DisplayName}.", ToastKind.Success, "Đăng nhập thành công");
     }
 
     /// <summary>Esc: đóng hộp thoại, rồi ngăn thông báo, rồi menu tài khoản.</summary>

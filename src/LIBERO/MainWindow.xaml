@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:LIBERO.Controls"
         xmlns:shell="clr-namespace:LIBERO.Views.Shell"
+        xmlns:auth="clr-namespace:LIBERO.Views.Auth"
         Title="LIBERO - Hệ thống quản lý thư viện"
         Style="{StaticResource AppWindow}"
         Width="1366"
@@ -18,8 +19,8 @@
 
     <Grid>
 
-        <!-- Khung chính: sidebar | (thanh trên + nội dung) -->
-        <Grid>
+        <!-- Khung chính: sidebar | (thanh trên + nội dung). Ẩn hẳn khi chưa đăng nhập. -->
+        <Grid Visibility="{Binding IsAuthenticated, Converter={StaticResource BoolToVis}}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -64,6 +65,10 @@
                 </ScrollViewer>
             </Grid>
         </Grid>
+
+        <!-- Màn xác thực: phủ toàn cửa sổ khi chưa đăng nhập -->
+        <auth:AuthView DataContext="{Binding Auth}"
+                       Visibility="{Binding DataContext.IsAuthenticated, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBoolToVis}}" />
 
         <!-- Các lớp phủ (từ dưới lên trên) -->
         <shell:UserMenuView />

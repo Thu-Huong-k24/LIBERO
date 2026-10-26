@@ -34,6 +34,7 @@
                 <ResourceDictionary Source="Resources/Styles/Tables.xaml" />
                 <ResourceDictionary Source="Resources/Styles/Tabs.xaml" />
                 <ResourceDictionary Source="Resources/Styles/ThemeToggle.xaml" />
+                <ResourceDictionary Source="Resources/Styles/FormControls.xaml" />
                 <ResourceDictionary Source="Resources/Styles/Navigation.xaml" />
 
                 <!-- 6. ViewModel -> View -->

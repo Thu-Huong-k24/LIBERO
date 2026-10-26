@@ -1,10 +1,12 @@
 using System.Windows;
+using LIBERO.Services.Auth;
 using LIBERO.Services.Dialogs;
 using LIBERO.Services.Navigation;
 using LIBERO.Services.Notifications;
 using LIBERO.Services.Session;
 using LIBERO.Services.Theming;
 using LIBERO.Services.Toasts;
+using LIBERO.ViewModels.Auth;
 using LIBERO.ViewModels.Shell;
 
 namespace LIBERO;
@@ -33,7 +35,8 @@ public partial class App : Application
         navigation = new NavigationService(pageFactory);
 
         var notifications = new NotificationDrawerViewModel(session, new MockNotificationService(), navigation);
-        var shell = new ShellViewModel(ThemeManager, session, navigation, dialogs, toasts, notifications);
+        var auth = new AuthViewModel(new MockAuthService(), ThemeManager, toasts, TimeProvider.System);
+        var shell = new ShellViewModel(ThemeManager, session, navigation, dialogs, toasts, notifications, auth);
 
         var window = new MainWindow { DataContext = shell };
         MainWindow = window;

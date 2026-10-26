@@ -1,0 +1,170 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:LIBERO.Controls">
+
+    <!--
+        Style cho control dùng chung của biểu mẫu: FormField (nhãn + lỗi), PasswordField (nút mắt), UnderlineTabs (gạch chân trượt).
+    -->
+
+    <!-- ============ FORMFIELD ============ -->
+    <Style TargetType="{x:Type controls:FormField}">
+        <Setter Property="Margin" Value="0,0,0,14" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type controls:FormField}">
+                    <StackPanel>
+                        <TextBlock x:Name="LabelBlock"
+                                   Text="{TemplateBinding Label}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   Margin="0,0,0,3" />
+                        <ContentPresenter />
+                        <TextBlock x:Name="ErrorBlock"
+                                   Text="{TemplateBinding ErrorText}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource DangerBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,0" />
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="HasError" Value="False">
+                            <Setter TargetName="ErrorBlock" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="Label" Value="">
+                            <Setter TargetName="LabelBlock" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ============ NÚT MẮT (hiện / ẩn mật khẩu) ============ -->
+    <Style x:Key="EyeToggleButton" TargetType="ToggleButton">
+        <Setter Property="Width" Value="40" />
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+        <Setter Property="ToolTip" Value="Hiện mật khẩu" />
+        <Setter Property="AutomationProperties.Name" Value="Hiện hoặc ẩn mật khẩu" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource AppFocusVisual}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Bd" CornerRadius="20" Background="Transparent">
+                        <controls:Icon x:Name="EyeIcon"
+                                       Kind="eyeoff"
+                                       Width="20"
+                                       Height="20"
+                                       Foreground="{TemplateBinding Foreground}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource IconButtonHoverBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="EyeIcon" Property="Kind" Value="eye" />
+                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                            <Setter Property="ToolTip" Value="Ẩn mật khẩu" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ============ PASSWORDFIELD ============ -->
+    <Style TargetType="{x:Type controls:PasswordField}">
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type controls:PasswordField}">
+                    <Grid>
+                        <PasswordBox x:Name="PART_PasswordBox"
+                                     Style="{StaticResource AppPasswordBox}"
+                                     Padding="14,0,52,0" />
+                        <TextBox x:Name="PART_TextBox"
+                                 Style="{StaticResource AppTextBox}"
+                                 Padding="14,0,52,0"
+                                 Visibility="Collapsed" />
+                        <ToggleButton Style="{StaticResource EyeToggleButton}"
+                                      HorizontalAlignment="Right"
+                                      VerticalAlignment="Center"
+                                      Margin="0,0,6,0"
+                                      IsChecked="{Binding IsPasswordVisible, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsPasswordVisible" Value="True">
+                            <Setter TargetName="PART_PasswordBox" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="PART_TextBox" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ============ UNDERLINETABS ============ -->
+    <Style x:Key="UnderlineTabItem" TargetType="ListBoxItem">
+        <Setter Property="Padding" Value="0,12" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource AppFocusVisual}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource PageTitleBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="{x:Type controls:UnderlineTabs}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="ItemContainerStyle" Value="{StaticResource UnderlineTabItem}" />
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate>
+                    <UniformGrid Rows="1" />
+                </ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type controls:UnderlineTabs}">
+                    <Grid>
+                        <Border Height="1" VerticalAlignment="Bottom" Background="{DynamicResource LineBrush}" />
+                        <ItemsPresenter />
+                        <Border x:Name="PART_Indicator"
+                                Height="3"
+                                Margin="0,0,0,-1"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Bottom"
+                                CornerRadius="3"
+                                Background="{DynamicResource GoldBrush}" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>
