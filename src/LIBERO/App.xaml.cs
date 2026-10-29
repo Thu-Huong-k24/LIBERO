@@ -1,5 +1,6 @@
 using System.Windows;
 using LIBERO.Services.Auth;
+using LIBERO.Services.Data;
 using LIBERO.Services.Dialogs;
 using LIBERO.Services.Navigation;
 using LIBERO.Services.Notifications;
@@ -31,7 +32,8 @@ public partial class App : Application
         var dialogs = new DialogService();
 
         INavigationService? navigation = null;
-        var pageFactory = new PageFactory(session, toasts, dialogs, () => navigation!);
+        var pageFactory = new PageFactory(
+            session, toasts, dialogs, new MockBookService(), new MockLoanService(), new MockUserService(), () => navigation!);
         navigation = new NavigationService(pageFactory);
 
         var notifications = new NotificationDrawerViewModel(session, new MockNotificationService(), navigation);

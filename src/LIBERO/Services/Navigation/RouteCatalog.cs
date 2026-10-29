@@ -1,3 +1,4 @@
+using LIBERO.Config;
 using LIBERO.Models;
 
 namespace LIBERO.Services.Navigation;
@@ -64,6 +65,11 @@ public static class RouteCatalog
                 else if (role == UserRole.Librarian)
                 {
                     related.Add(AppRoute.AddEditBook);
+                }
+
+                if (AppConfig.IsDemoMode)
+                {
+                    related.Add(AppRoute.ControlGallery);
                 }
 
                 break;
@@ -216,6 +222,8 @@ public static class RouteCatalog
                 "Tab Email SMTP",
                 "Tab Nhật ký hoạt động (Audit log)"
             }),
+        AppRoute.ControlGallery => new PageInfo(
+            "Thử nghiệm control dữ liệu", "Chỉ bản demo: bộ control dữ liệu Giai đoạn 4 với dữ liệu mock.", 4, Array.Empty<string>()),
         _ => new PageInfo(route.ToString(), string.Empty, 0, Array.Empty<string>())
     };
 }

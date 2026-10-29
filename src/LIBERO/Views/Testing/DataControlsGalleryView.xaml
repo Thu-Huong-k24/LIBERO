@@ -1,0 +1,197 @@
+<UserControl x:Class="LIBERO.Views.Testing.DataControlsGalleryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+             xmlns:controls="clr-namespace:LIBERO.Controls"
+             xmlns:models="clr-namespace:LIBERO.Models">
+
+    <!-- Trang thử nghiệm bộ control dữ liệu (chỉ bản demo). DataContext: DataControlsGalleryViewModel -->
+    <StackPanel>
+
+        <TextBlock Text="Thử nghiệm control dữ liệu" Style="{StaticResource PageTitle}" />
+        <TextBlock Text="Giai đoạn 4 (chỉ bản demo): bộ control dữ liệu dùng chung với dữ liệu mock. Gõ vào ô lọc trên cùng để lọc theo tab đang mở."
+                   Style="{StaticResource PageSubtitle}" />
+
+        <!-- 1. BookCover -->
+        <md:Card Style="{StaticResource AppCard}" Margin="0,0,0,16">
+            <StackPanel>
+                <TextBlock Text="1. BookCover: 8 kiểu thiết kế + kiểu dự phòng" Style="{StaticResource SectionTitle}" Margin="0,0,0,14" />
+                <ItemsControl ItemsSource="{Binding CoverSamples}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Width="132" Margin="0,0,16,14">
+                                <controls:BookCover Width="120"
+                                                    Height="168"
+                                                    HorizontalAlignment="Left"
+                                                    CornerRadius="8"
+                                                    CoverStyle="{Binding Style}"
+                                                    Title="{Binding Title}"
+                                                    Author="{Binding Author}" />
+                                <TextBlock Text="{Binding Style}" Style="{StaticResource Muted}" FontSize="11" Margin="0,6,0,0" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                    <controls:BookCover Width="36" Height="50" CornerRadius="4" CoverStyle="Algorithms" Title="Introduction to Algorithms" Author="Thomas H. Cormen" />
+                    <TextBlock Text="Cùng một control co giãn xuống ảnh thu nhỏ 36 x 50 (dùng trong bảng)."
+                               Style="{StaticResource Muted}"
+                               VerticalAlignment="Center"
+                               Margin="12,0,0,0" />
+                </StackPanel>
+            </StackPanel>
+        </md:Card>
+
+        <!-- 2. StatusBadge -->
+        <md:Card Style="{StaticResource AppCard}" Margin="0,0,0,16">
+            <StackPanel>
+                <TextBlock Text="2. StatusBadge: tự nhận trạng thái hoặc đặt tay" Style="{StaticResource SectionTitle}" Margin="0,0,0,14" />
+                <WrapPanel>
+                    <controls:StatusBadge Status="{x:Static models:StockStatus.Available}" Margin="0,0,12,10" />
+                    <controls:StatusBadge Status="{x:Static models:StockStatus.Limited}" Margin="0,0,12,10" />
+                    <controls:StatusBadge Status="{x:Static models:StockStatus.Unavailable}" Margin="0,0,12,10" />
+                    <controls:StatusBadge Status="{x:Static models:LoanStatus.Borrowing}" Margin="0,0,12,10" />
+                    <controls:StatusBadge Status="{x:Static models:LoanStatus.Returned}" Margin="0,0,12,10" />
+                    <controls:StatusBadge Status="{x:Static models:LoanStatus.Overdue}" Margin="0,0,12,10" />
+                    <controls:StatusBadge Status="{x:Static models:AccountStatus.Active}" Margin="0,0,12,10" />
+                    <controls:StatusBadge Status="{x:Static models:AccountStatus.Locked}" Margin="0,0,12,10" />
+                    <controls:StatusBadge Kind="Warning" Text="Đặt tay: cảnh báo" Margin="0,0,12,10" />
+                </WrapPanel>
+            </StackPanel>
+        </md:Card>
+
+        <!-- 3. StatCard -->
+        <StackPanel Margin="0,0,0,16">
+            <TextBlock Text="3. StatCard: dạng có icon (số liệu từ dịch vụ mock)" Style="{StaticResource SectionTitle}" Margin="0,0,0,12" />
+            <UniformGrid Columns="3" Margin="0,0,0,12">
+                <controls:StatCard IconKind="book" Tone="Info" Value="{Binding TotalTitlesText}" Label="Đầu sách" Margin="0,0,8,0" />
+                <controls:StatCard IconKind="check" Tone="Success" Value="{Binding AvailableCopiesText}" Label="Bản sao khả dụng / tổng" Margin="4,0" />
+                <controls:StatCard IconKind="swap" Tone="Info" Value="{Binding ActiveLoansText}" Label="Đang mượn" Margin="8,0,0,0" />
+            </UniformGrid>
+            <UniformGrid Columns="3" Margin="0,0,0,12">
+                <controls:StatCard IconKind="alert" Tone="Danger" Value="{Binding OverdueLoansText}" Label="Phiếu quá hạn" Margin="0,0,8,0" />
+                <controls:StatCard IconKind="coin" Tone="Warning" Value="{Binding FinesText}" Label="Tổng tiền phạt" Margin="4,0" />
+                <controls:StatCard IconKind="lock" Tone="Danger" Value="{Binding LockedUsersText}" Label="Tài khoản khóa / tổng" Margin="8,0,0,0" />
+            </UniformGrid>
+            <TextBlock Text="Dạng KPI (không icon, có xu hướng)" Style="{StaticResource Muted}" Margin="0,4,0,8" />
+            <UniformGrid Columns="3">
+                <controls:StatCard Label="Lượt mượn tháng này" Value="520" Trend="▲ 15,6% so với tháng 8" Margin="0,0,8,0" />
+                <controls:StatCard Label="Sách quá hạn" Value="37" Tone="Danger" Trend="▼ ít hơn 4 so với tuần trước" Margin="4,0" />
+                <controls:StatCard Label="Doanh thu phạt" Value="2.650.000 ₫" Trend="▲ 26% so với tháng 8" Margin="8,0,0,0" />
+            </UniformGrid>
+        </StackPanel>
+
+        <!-- 4. BlockTabs + BookCard + Pager + trạng thái rỗng -->
+        <md:Card Style="{StaticResource AppCard}" Margin="0,0,0,16">
+            <StackPanel>
+                <TextBlock Text="4. BlockTabs, BookCard, Pager, trạng thái rỗng (dữ liệu từ dịch vụ mock)"
+                           Style="{StaticResource SectionTitle}"
+                           Margin="0,0,0,14" />
+
+                <controls:BlockTabs SelectedIndex="{Binding SelectedTab, Mode=TwoWay}">
+                    <ListBoxItem Content="Sách" />
+                    <ListBoxItem Content="Lượt mượn" />
+                    <ListBoxItem Content="Người dùng" />
+                </controls:BlockTabs>
+
+                <TextBlock Text="Đang tải dữ liệu mẫu..."
+                           Style="{StaticResource Muted}"
+                           Margin="0,4,0,8"
+                           Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}" />
+
+                <!-- Tab Sách -->
+                <StackPanel Visibility="{Binding IsBooksTab, Converter={StaticResource BoolToVis}}">
+                    <ItemsControl ItemsSource="{Binding Books}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <controls:BookCard Book="{Binding}"
+                                                   Margin="0,0,16,16"
+                                                   Command="{Binding DataContext.OpenBookCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                   CommandParameter="{Binding}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <controls:Pager CurrentPage="{Binding CurrentPage, Mode=TwoWay}"
+                                    PageSize="{Binding PageSize, Mode=TwoWay}"
+                                    TotalItems="{Binding TotalBooks}" />
+                </StackPanel>
+
+                <!-- Tab Lượt mượn -->
+                <DataGrid Style="{StaticResource AppDataGrid}"
+                          ItemsSource="{Binding Loans}"
+                          Margin="0,8,0,0"
+                          Visibility="{Binding IsLoansTab, Converter={StaticResource BoolToVis}}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Mã" Binding="{Binding Id}" Width="100" ElementStyle="{StaticResource CenteredCellText}" />
+                        <DataGridTextColumn Header="Sách" Binding="{Binding BookTitle}" Width="2*" ElementStyle="{StaticResource CenteredCellText}" />
+                        <DataGridTextColumn Header="Độc giả" Binding="{Binding BorrowerName}" Width="*" ElementStyle="{StaticResource CenteredCellText}" />
+                        <DataGridTextColumn Header="Ngày mượn" Binding="{Binding BorrowDate, StringFormat=dd/MM/yyyy}" Width="110" ElementStyle="{StaticResource CenteredCellText}" />
+                        <DataGridTextColumn Header="Hạn trả" Binding="{Binding DueDate, StringFormat=dd/MM/yyyy}" Width="110" ElementStyle="{StaticResource CenteredCellText}" />
+                        <DataGridTextColumn Header="Phạt" Binding="{Binding Fine, StringFormat='{}{0:N0} ₫'}" Width="110" ElementStyle="{StaticResource CenteredCellText}" />
+                        <DataGridTemplateColumn Header="Trạng thái" Width="130">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <controls:StatusBadge Status="{Binding Status}" HorizontalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- Tab Người dùng -->
+                <DataGrid Style="{StaticResource AppDataGrid}"
+                          ItemsSource="{Binding Users}"
+                          Margin="0,8,0,0"
+                          Visibility="{Binding IsUsersTab, Converter={StaticResource BoolToVis}}">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="Người dùng" Width="2*">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                        <Border Width="36" Height="36" CornerRadius="18" Background="{DynamicResource AccentBrush}">
+                                            <TextBlock Text="{Binding Initials}"
+                                                       Foreground="White"
+                                                       FontWeight="SemiBold"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                        </Border>
+                                        <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding FullName}" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding Email}" Style="{StaticResource Muted}" FontSize="12" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Mã" Binding="{Binding Id}" Width="120" ElementStyle="{StaticResource CenteredCellText}" />
+                        <DataGridTextColumn Header="Vai trò" Binding="{Binding RoleName}" Width="140" ElementStyle="{StaticResource CenteredCellText}" />
+                        <DataGridTemplateColumn Header="Trạng thái" Width="130">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <controls:StatusBadge Status="{Binding Status}" HorizontalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- Trạng thái rỗng (control dùng chung EmptyState) -->
+                <controls:EmptyState Image="{StaticResource Img.MascotFocus}"
+                                     Title="Không tìm thấy kết quả phù hợp"
+                                     Description="Thử đổi từ khóa ở ô lọc trên cùng, hoặc xóa nội dung lọc."
+                                     Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+            </StackPanel>
+        </md:Card>
+
+    </StackPanel>
+</UserControl>

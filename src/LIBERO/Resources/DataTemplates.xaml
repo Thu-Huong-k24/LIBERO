@@ -7,7 +7,9 @@
                     xmlns:dialogs="clr-namespace:LIBERO.Views.Dialogs"
                     xmlns:shell="clr-namespace:LIBERO.Views.Shell"
                     xmlns:authVm="clr-namespace:LIBERO.ViewModels.Auth"
-                    xmlns:auth="clr-namespace:LIBERO.Views.Auth">
+                    xmlns:auth="clr-namespace:LIBERO.Views.Auth"
+                    xmlns:testingVm="clr-namespace:LIBERO.ViewModels.Testing"
+                    xmlns:testing="clr-namespace:LIBERO.Views.Testing">
 
     <!--
         ViewModel-first: mỗi ViewModel được ánh xạ tới View tương ứng.
@@ -17,6 +19,11 @@
     <!-- Trang -->
     <DataTemplate DataType="{x:Type pagesVm:PlaceholderPageViewModel}">
         <pages:PlaceholderView />
+    </DataTemplate>
+
+    <!-- Trang thử nghiệm control dữ liệu (demo) -->
+    <DataTemplate DataType="{x:Type testingVm:DataControlsGalleryViewModel}">
+        <testing:DataControlsGalleryView />
     </DataTemplate>
 
     <!-- Biểu mẫu xác thực -->

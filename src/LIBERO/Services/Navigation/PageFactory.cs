@@ -1,9 +1,11 @@
 using LIBERO.Models;
+using LIBERO.Services.Data;
 using LIBERO.Services.Dialogs;
 using LIBERO.Services.Session;
 using LIBERO.Services.Toasts;
 using LIBERO.ViewModels.Base;
 using LIBERO.ViewModels.Pages;
+using LIBERO.ViewModels.Testing;
 
 namespace LIBERO.Services.Navigation;
 
@@ -17,12 +19,25 @@ public sealed class PageFactory : IPageFactory
     private readonly IToastService _toasts;
     private readonly IDialogService _dialogs;
     private readonly Func<INavigationService> _navigation;
+    private readonly IBookService _books;
+    private readonly ILoanService _loans;
+    private readonly IUserService _users;
 
     /// <param name="navigation">
     /// Trả về NavigationService. Truyền dạng hàm để tránh vòng phụ thuộc (NavigationService cần PageFactory).
     /// </param>
-    public PageFactory(ISessionContext session, IToastService toasts, IDialogService dialogs, Func<INavigationService> navigation)
+    public PageFactory(
+        ISessionContext session,
+        IToastService toasts,
+        IDialogService dialogs,
+        IBookService books,
+        ILoanService loans,
+        IUserService users,
+        Func<INavigationService> navigation)
     {
+        _books = books;
+        _loans = loans;
+        _users = users;
         _session = session;
         _toasts = toasts;
         _dialogs = dialogs;
@@ -31,6 +46,11 @@ public sealed class PageFactory : IPageFactory
 
     public PageViewModelBase Create(AppRoute route, object? parameter)
     {
+        if (route == AppRoute.ControlGallery)
+        {
+            return new DataControlsGalleryViewModel(_books, _loans, _users, _toasts);
+        }
+
         var role = _session.CurrentRole;
         var info = RouteCatalog.GetPageInfo(route, role);
 
