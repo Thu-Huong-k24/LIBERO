@@ -14,6 +14,15 @@ public sealed class DemoSessionContext : ISessionContext
 
     public UserRole CurrentRole { get; private set; } = UserRole.Reader;
 
+    private static readonly Dictionary<UserRole, string> Ids = new()
+    {
+        [UserRole.Reader] = "22520001",
+        [UserRole.Librarian] = "NV0007",
+        [UserRole.Admin] = "AD0001"
+    };
+
+    public string UserId => Ids[CurrentRole];
+
     public string DisplayName => Names[CurrentRole];
 
     public string Initials

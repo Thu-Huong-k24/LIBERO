@@ -21,7 +21,18 @@ public abstract class PageViewModelBase : ViewModelBase, ISearchablePage
 
     public virtual bool CanSearch => false;
 
+    /// <summary>Nội dung ô tìm kiếm trên cùng khi trang được mở/quay lại (trang đang giữ sẵn bộ lọc thì trả về bộ lọc đó).</summary>
+    public virtual string InitialSearchText => string.Empty;
+
     public virtual void ApplySearch(string text)
     {
     }
+
+    /// <summary>
+    /// Trang có ô lọc riêng báo nội dung vừa gõ để ô tìm kiếm trên thanh trên cùng hiển thị theo
+    /// (không kích hoạt lọc lần nữa).
+    /// </summary>
+    public event Action<string>? SearchTextPushed;
+
+    protected void PushSearchText(string text) => SearchTextPushed?.Invoke(text);
 }

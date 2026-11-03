@@ -26,6 +26,14 @@ public static class StatusBadgeMapper
             case LoanStatus.Borrowing: kind = BadgeKind.Info; text = "Đang mượn"; return true;
             case LoanStatus.Returned: kind = BadgeKind.Success; text = "Đã trả"; return true;
             case LoanStatus.Overdue: kind = BadgeKind.Danger; text = "Quá hạn"; return true;
+            case LoanDisplayStatus.Borrowing: kind = BadgeKind.Info; text = "Đang mượn"; return true;
+            case LoanDisplayStatus.DueSoon: kind = BadgeKind.Warning; text = "Sắp đến hạn"; return true;
+            case LoanDisplayStatus.Overdue: kind = BadgeKind.Danger; text = "Quá hạn"; return true;
+            case LoanDisplayStatus.Returned: kind = BadgeKind.Success; text = "Đã trả"; return true;
+            case ReservationStatus.Pending: kind = BadgeKind.Warning; text = "Chờ xác nhận"; return true;
+            case ReservationStatus.Confirmed: kind = BadgeKind.Success; text = "Đã xác nhận"; return true;
+            case ReservationStatus.Cancelled: kind = BadgeKind.Info; text = "Đã hủy"; return true;
+            case ReservationStatus.Expired: kind = BadgeKind.Danger; text = "Hết hạn"; return true;
             case AccountStatus.Active: kind = BadgeKind.Success; text = "Hoạt động"; return true;
             case AccountStatus.Locked: kind = BadgeKind.Danger; text = "Đã khóa"; return true;
             default: kind = BadgeKind.Info; text = string.Empty; return false;

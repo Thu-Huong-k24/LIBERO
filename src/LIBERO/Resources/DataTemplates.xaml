@@ -9,7 +9,9 @@
                     xmlns:authVm="clr-namespace:LIBERO.ViewModels.Auth"
                     xmlns:auth="clr-namespace:LIBERO.Views.Auth"
                     xmlns:testingVm="clr-namespace:LIBERO.ViewModels.Testing"
-                    xmlns:testing="clr-namespace:LIBERO.Views.Testing">
+                    xmlns:testing="clr-namespace:LIBERO.Views.Testing"
+                    xmlns:readerVm="clr-namespace:LIBERO.ViewModels.Reader"
+                    xmlns:reader="clr-namespace:LIBERO.Views.Reader">
 
     <!--
         ViewModel-first: mỗi ViewModel được ánh xạ tới View tương ứng.
@@ -19,6 +21,23 @@
     <!-- Trang -->
     <DataTemplate DataType="{x:Type pagesVm:PlaceholderPageViewModel}">
         <pages:PlaceholderView />
+    </DataTemplate>
+
+    <!-- Màn hình Độc giả (Giai đoạn 5) -->
+    <DataTemplate DataType="{x:Type readerVm:ReaderDashboardViewModel}">
+        <reader:ReaderDashboardView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type readerVm:BrowseBooksViewModel}">
+        <reader:BrowseBooksView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type readerVm:BookDetailViewModel}">
+        <reader:BookDetailView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type readerVm:ReservationsViewModel}">
+        <reader:ReservationsView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type readerVm:MyLoansViewModel}">
+        <reader:MyLoansView />
     </DataTemplate>
 
     <!-- Trang thử nghiệm control dữ liệu (demo) -->

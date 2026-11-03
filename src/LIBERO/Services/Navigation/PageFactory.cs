@@ -5,13 +5,14 @@ using LIBERO.Services.Session;
 using LIBERO.Services.Toasts;
 using LIBERO.ViewModels.Base;
 using LIBERO.ViewModels.Pages;
+using LIBERO.ViewModels.Reader;
 using LIBERO.ViewModels.Testing;
 
 namespace LIBERO.Services.Navigation;
 
 /// <summary>
-/// Tạo ViewModel cho từng route. Giai đoạn 2: mọi route trả về trang placeholder.
-/// Các giai đoạn sau thay từng nhánh bằng ViewModel thật mà không đổi NavigationService.
+/// Tạo ViewModel cho từng route. Giai đoạn 5: 5 màn hình của Độc giả đã có ViewModel thật; các route còn lại
+/// vẫn là trang placeholder và sẽ được thay dần ở các giai đoạn sau mà không đổi NavigationService.
 /// </summary>
 public sealed class PageFactory : IPageFactory
 {
@@ -22,6 +23,8 @@ public sealed class PageFactory : IPageFactory
     private readonly IBookService _books;
     private readonly ILoanService _loans;
     private readonly IUserService _users;
+    private readonly IReservationService _reservations;
+    private readonly IFavoriteService _favorites;
 
     /// <param name="navigation">
     /// Trả về NavigationService. Truyền dạng hàm để tránh vòng phụ thuộc (NavigationService cần PageFactory).
@@ -33,8 +36,12 @@ public sealed class PageFactory : IPageFactory
         IBookService books,
         ILoanService loans,
         IUserService users,
+        IReservationService reservations,
+        IFavoriteService favorites,
         Func<INavigationService> navigation)
     {
+        _reservations = reservations;
+        _favorites = favorites;
         _books = books;
         _loans = loans;
         _users = users;
@@ -52,14 +59,35 @@ public sealed class PageFactory : IPageFactory
         }
 
         var role = _session.CurrentRole;
+
+        if (role == UserRole.Reader)
+        {
+            var reader = CreateReaderPage(route, parameter);
+            if (reader != null)
+            {
+                return reader;
+            }
+        }
+
         var info = RouteCatalog.GetPageInfo(route, role);
 
         var links = RouteCatalog.GetRelatedRoutes(route, role)
             .Select(related => new RouteLinkViewModel(
                 RouteCatalog.GetTitle(related, role),
-                new RelayCommand(_ => _navigation().Navigate(related, related == AppRoute.BookDetail ? 0 : null))))
+                new RelayCommand(_ => _navigation().Navigate(related, related == AppRoute.BookDetail ? "B001" : null))))
             .ToList();
 
         return new PlaceholderPageViewModel(route, info, parameter, links, _toasts, _dialogs);
     }
+
+    /// <summary>ViewModel thật của 5 màn hình Độc giả; null nếu route chưa có màn hình thật cho vai trò này.</summary>
+    private PageViewModelBase? CreateReaderPage(AppRoute route, object? parameter) => route switch
+    {
+        AppRoute.Dashboard => new ReaderDashboardViewModel(_books, _loans, _reservations, _session, _navigation()),
+        AppRoute.Browse => new BrowseBooksViewModel(_books, _navigation(), parameter as string),
+        AppRoute.BookDetail => new BookDetailViewModel(_books, _reservations, _favorites, _session, _dialogs, _toasts, _navigation(), parameter),
+        AppRoute.Reservations => new ReservationsViewModel(_reservations, _session, _dialogs, _toasts, _navigation()),
+        AppRoute.MyLoans => new MyLoansViewModel(_loans, _session, _toasts, _navigation()),
+        _ => null
+    };
 }

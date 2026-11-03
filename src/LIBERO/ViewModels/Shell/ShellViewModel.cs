@@ -29,6 +29,7 @@ public sealed class ShellViewModel : ViewModelBase
     private bool _isSidebarExpanded = true;
     private bool _isUserMenuOpen;
     private bool _isAuthenticated;
+    private PageViewModelBase? _searchSource;
     private PageViewModelBase? _currentPage;
     private string _searchText = string.Empty;
     private string _searchPlaceholder = string.Empty;
@@ -200,11 +201,19 @@ public sealed class ShellViewModel : ViewModelBase
 
     private void OnNavigated(object? sender, NavigatedEventArgs e)
     {
+        if (_searchSource != null)
+        {
+            _searchSource.SearchTextPushed -= OnPageSearchTextPushed;
+        }
+
+        _searchSource = e.Page;
+        _searchSource.SearchTextPushed += OnPageSearchTextPushed;
+
         CurrentPage = e.Page;
         OnPropertyChanged(nameof(CanGoBack));
 
-        // Đổi trang: xóa nội dung lọc (không áp dụng vào trang mới) và lấy cấu hình ô tìm kiếm của trang.
-        _searchText = string.Empty;
+        // Đổi trang: ô tìm kiếm lấy nội dung lọc mà trang đang giữ (mặc định rỗng) và cấu hình ô tìm kiếm của trang.
+        _searchText = e.Page.InitialSearchText;
         OnPropertyChanged(nameof(SearchText));
         OnPropertyChanged(nameof(HasSearchText));
         SearchPlaceholder = e.Page.SearchPlaceholder;
@@ -213,6 +222,14 @@ public sealed class ShellViewModel : ViewModelBase
         UpdateNavSelection(e.Route);
         ScrollRequested?.Invoke(e.ScrollOffset);
         CommandManager.InvalidateRequerySuggested();
+    }
+
+    /// <summary>Trang có ô lọc riêng: hiển thị cùng nội dung ở ô trên cùng, không lọc lại.</summary>
+    private void OnPageSearchTextPushed(string text)
+    {
+        _searchText = text;
+        OnPropertyChanged(nameof(SearchText));
+        OnPropertyChanged(nameof(HasSearchText));
     }
 
     private void OnSessionChanged(object? sender, EventArgs e)

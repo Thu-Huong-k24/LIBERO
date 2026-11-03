@@ -10,7 +10,10 @@ public sealed record BookQuery(
     int Page = 1,
     int PageSize = 8);
 
-public sealed record LoanQuery(string? Keyword = null, LoanStatus? Status = null, int Page = 1, int PageSize = 20);
+public sealed record LoanQuery(string? Keyword = null, LoanStatus? Status = null, int Page = 1, int PageSize = 20, string? BorrowerId = null);
+
+/// <summary>Lọc đơn đặt giữ của một độc giả.</summary>
+public sealed record ReservationQuery(string? Keyword = null);
 
 public sealed record UserQuery(string? Keyword = null, UserRole? Role = null, AccountStatus? Status = null, int Page = 1, int PageSize = 20);
 

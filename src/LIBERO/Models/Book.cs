@@ -18,7 +18,7 @@ public sealed class Book
     public int TotalCopies { get; init; }
 
     /// <summary>Số bản sao đang khả dụng (tính từ kho và phiếu mượn ở bản thật).</summary>
-    public int AvailableCopies { get; init; }
+    public int AvailableCopies { get; set; }
 
     /// <summary>Vị trí trên kệ, vd. "Tầng 3 · A2".</summary>
     public string Shelf { get; init; } = string.Empty;

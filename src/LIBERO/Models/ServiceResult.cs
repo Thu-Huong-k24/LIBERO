@@ -1,0 +1,18 @@
+namespace LIBERO.Models;
+
+/// <summary>Kết quả một thao tác nghiệp vụ của dịch vụ: thành công, hoặc thất bại kèm lý do hiển thị cho người dùng.</summary>
+public record ServiceResult(bool Success, string? Message = null)
+{
+    public static ServiceResult Ok(string? message = null) => new(true, message);
+
+    public static ServiceResult Fail(string message) => new(false, message);
+}
+
+/// <summary>Kết quả kèm giá trị (vd. đơn đặt giữ vừa tạo).</summary>
+public sealed record ServiceResult<T>(bool Success, T? Value, string? Message = null)
+    : ServiceResult(Success, Message)
+{
+    public static ServiceResult<T> Ok(T value, string? message = null) => new(true, value, message);
+
+    public static new ServiceResult<T> Fail(string message) => new(false, default, message);
+}

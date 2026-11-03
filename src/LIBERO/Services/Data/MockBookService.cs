@@ -39,6 +39,17 @@ public sealed class MockBookService : IBookService
         return MockDataSeed.Books.Select(b => b.Category).Distinct().OrderBy(c => c, StringComparer.CurrentCulture).ToList();
     }
 
+    public async Task<IReadOnlyList<Book>> GetFeaturedBooksAsync(int count, CancellationToken cancellationToken = default)
+    {
+        await Task.Delay(Latency, cancellationToken);
+        return MockDataSeed.Books
+            .Where(b => b.AvailableCopies > 0)
+            .OrderByDescending(b => b.Rating)
+            .ThenBy(b => b.Title, StringComparer.CurrentCulture)
+            .Take(Math.Max(0, count))
+            .ToList();
+    }
+
     public async Task<BookStockSummary> GetStockSummaryAsync(CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);

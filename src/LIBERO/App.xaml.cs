@@ -33,7 +33,8 @@ public partial class App : Application
 
         INavigationService? navigation = null;
         var pageFactory = new PageFactory(
-            session, toasts, dialogs, new MockBookService(), new MockLoanService(), new MockUserService(), () => navigation!);
+            session, toasts, dialogs, new MockBookService(), new MockLoanService(), new MockUserService(),
+            new MockReservationService(), new MockFavoriteService(), () => navigation!);
         navigation = new NavigationService(pageFactory);
 
         var notifications = new NotificationDrawerViewModel(session, new MockNotificationService(), navigation);

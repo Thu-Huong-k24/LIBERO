@@ -10,6 +10,9 @@ public interface ISessionContext
 {
     UserRole CurrentRole { get; }
 
+    /// <summary>Mã người dùng hiện tại (dùng để lấy dữ liệu của chính họ: phiếu mượn, đơn đặt giữ...).</summary>
+    string UserId { get; }
+
     string DisplayName { get; }
 
     /// <summary>Hai chữ cái đầu cho avatar (chữ cái cuối + chữ cái đầu của họ tên, theo prototype).</summary>

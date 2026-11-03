@@ -84,10 +84,21 @@
                             <StackPanel x:Name="KpiLayout" Visibility="Collapsed">
                                 <TextBlock Text="{TemplateBinding Label}" Style="{StaticResource Muted}" />
                                 <TextBlock x:Name="KpiValue" Text="{TemplateBinding Value}" Style="{StaticResource KpiValue}" />
-                                <TextBlock x:Name="TrendText"
-                                           Text="{TemplateBinding Trend}"
-                                           FontSize="12"
-                                           Foreground="{DynamicResource SuccessBrush}" />
+                                <StackPanel x:Name="TrendRow" Orientation="Horizontal" Margin="0,2,0,0">
+                                    <controls:Icon x:Name="TrendIcon"
+                                                   Kind="trendingup"
+                                                   Width="16"
+                                                   Height="16"
+                                                   Margin="0,0,5,0"
+                                                   VerticalAlignment="Center"
+                                                   Visibility="Collapsed"
+                                                   Foreground="{DynamicResource SuccessBrush}" />
+                                    <TextBlock x:Name="TrendText"
+                                               Text="{TemplateBinding Trend}"
+                                               FontSize="12"
+                                               VerticalAlignment="Center"
+                                               Foreground="{DynamicResource SuccessBrush}" />
+                                </StackPanel>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -97,7 +108,23 @@
                             <Setter TargetName="KpiLayout" Property="Visibility" Value="Visible" />
                         </Trigger>
                         <Trigger Property="Trend" Value="">
-                            <Setter TargetName="TrendText" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="TrendRow" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="TrendDirection" Value="Up">
+                            <Setter TargetName="TrendIcon" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="TrendIcon" Property="Kind" Value="trendingup" />
+                        </Trigger>
+                        <Trigger Property="TrendDirection" Value="Down">
+                            <Setter TargetName="TrendIcon" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="TrendIcon" Property="Kind" Value="trendingdown" />
+                        </Trigger>
+                        <Trigger Property="TrendTone" Value="Warning">
+                            <Setter TargetName="TrendIcon" Property="Foreground" Value="{DynamicResource WarningBrush}" />
+                            <Setter TargetName="TrendText" Property="Foreground" Value="{DynamicResource WarningBrush}" />
+                        </Trigger>
+                        <Trigger Property="TrendTone" Value="Danger">
+                            <Setter TargetName="TrendIcon" Property="Foreground" Value="{DynamicResource DangerBrush}" />
+                            <Setter TargetName="TrendText" Property="Foreground" Value="{DynamicResource DangerBrush}" />
                         </Trigger>
                         <Trigger Property="Tone" Value="Success">
                             <Setter TargetName="Tile" Property="Background" Value="{DynamicResource SuccessSoftBrush}" />

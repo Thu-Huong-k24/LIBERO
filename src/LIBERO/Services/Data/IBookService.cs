@@ -15,4 +15,7 @@ public interface IBookService
     Task<IReadOnlyList<string>> GetCategoriesAsync(CancellationToken cancellationToken = default);
 
     Task<BookStockSummary> GetStockSummaryAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Sách nổi bật: còn bản sao, đánh giá cao nhất trước.</summary>
+    Task<IReadOnlyList<Book>> GetFeaturedBooksAsync(int count, CancellationToken cancellationToken = default);
 }

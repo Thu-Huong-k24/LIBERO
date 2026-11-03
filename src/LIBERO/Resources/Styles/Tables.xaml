@@ -86,6 +86,15 @@
         </Style.Triggers>
     </Style>
 
+    <!-- Cột căn trái (vd. avatar + tên, bìa + tên sách): ô giãn hết bề rộng nên nội dung bắt đầu ở cùng một vị trí ở mọi hàng -->
+    <Style x:Key="AppDataGridCellStretch" TargetType="DataGridCell" BasedOn="{StaticResource AppDataGridCell}">
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+
+    <Style x:Key="AppDataGridColumnHeaderLeft" TargetType="DataGridColumnHeader" BasedOn="{StaticResource AppDataGridColumnHeader}">
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+    </Style>
+
     <Style x:Key="AppDataGrid" TargetType="DataGrid">
         <Setter Property="AutoGenerateColumns" Value="False" />
         <Setter Property="IsReadOnly" Value="True" />

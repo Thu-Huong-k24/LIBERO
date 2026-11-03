@@ -1,0 +1,228 @@
+<UserControl x:Class="LIBERO.Views.Reader.ReaderDashboardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+             xmlns:controls="clr-namespace:LIBERO.Controls"
+             xmlns:helpers="clr-namespace:LIBERO.Helpers"
+             xmlns:models="clr-namespace:LIBERO.Models">
+
+    <!-- Trang chủ Độc giả. DataContext: ReaderDashboardViewModel -->
+    <StackPanel>
+
+        <!-- Hero: lời chào + tìm sách -->
+        <Border Style="{StaticResource HeroPanel}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Greeting}" Style="{StaticResource HeroText}" Margin="0,0,0,4" />
+                    <TextBlock Text="Tìm cuốn sách bạn cần." Style="{StaticResource HeroTitle}" />
+                    <TextBlock Text="Tra cứu sách, giáo trình và tài liệu học tập của thư viện."
+                               Style="{StaticResource HeroText}"
+                               Margin="0,6,0,18" />
+
+                    <Border Background="White"
+                            CornerRadius="28"
+                            Height="56"
+                            MaxWidth="640"
+                            HorizontalAlignment="Left"
+                            Width="640">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <controls:Icon Kind="search" Width="20" Height="20" Margin="20,0,0,0" Foreground="#7B6A5D" VerticalAlignment="Center" />
+                            <TextBox Grid.Column="1"
+                                     Style="{StaticResource HeroSearchTextBox}"
+                                     helpers:InputAssist.Hint="Nhập từ khóa: tên sách, tác giả, ISBN..."
+                                     Margin="12,0"
+                                     Text="{Binding HeroKeyword, UpdateSourceTrigger=PropertyChanged}"
+                                     AutomationProperties.Name="Từ khóa tìm sách">
+                                <TextBox.InputBindings>
+                                    <KeyBinding Key="Return" Command="{Binding SearchCommand}" />
+                                </TextBox.InputBindings>
+                            </TextBox>
+                            <Button Grid.Column="2"
+                                    Style="{StaticResource GoldButton}"
+                                    Height="44"
+                                    Margin="0,0,6,0"
+                                    Padding="26,0"
+                                    Content="Tìm sách"
+                                    Command="{Binding SearchCommand}" />
+                        </Grid>
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                        <TextBlock Text="Phổ biến:" Style="{StaticResource HeroText}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <ItemsControl ItemsSource="{Binding PopularKeywords}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource HeroChipButton}"
+                                            Content="{Binding}"
+                                            Command="{Binding DataContext.KeywordChipCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+
+                <Image Grid.Column="1"
+                       Source="{StaticResource Img.MascotHappy}"
+                       Height="170"
+                       Margin="24,0,0,0"
+                       VerticalAlignment="Center"
+                       Stretch="Uniform" />
+            </Grid>
+        </Border>
+
+        <!-- Lỗi / đang tải -->
+        <Border Style="{StaticResource ErrorPanel}"
+                Margin="0,16,0,0"
+                Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+            <Grid>
+                <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,120,0" />
+                <Button Style="{StaticResource OutlineButtonSmall}" Content="Thử lại" HorizontalAlignment="Right" Command="{Binding RetryCommand}" />
+            </Grid>
+        </Border>
+        <TextBlock Text="Đang tải dữ liệu..."
+                   Style="{StaticResource Muted}"
+                   Margin="0,16,0,0"
+                   Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}" />
+
+        <!-- KPI -->
+        <UniformGrid Columns="4" Margin="0,20,0,0">
+            <controls:StatCard IconKind="swap" Tone="Info" Value="{Binding ActiveLoansText}" Label="Sách đang mượn" Margin="0,0,8,0" />
+            <controls:StatCard IconKind="clock" Tone="{Binding DueSoonTone}" Value="{Binding DueSoonText}" Label="Sắp đến hạn (còn 2 ngày)" Margin="4,0" />
+            <controls:StatCard IconKind="alert" Tone="{Binding OverdueTone}" Value="{Binding OverdueText}" Label="Sách quá hạn" Margin="4,0" />
+            <controls:StatCard IconKind="book" Tone="Info" Value="{Binding ActiveReservationsText}" Label="Đặt giữ còn hiệu lực" Margin="8,0,0,0" />
+        </UniformGrid>
+
+        <!-- Thao tác nhanh -->
+        <TextBlock Text="Thao tác nhanh" Style="{StaticResource SectionTitle}" Margin="0,24,0,12" />
+        <WrapPanel>
+            <Button Style="{StaticResource PrimaryButton}" Margin="0,0,12,8"
+                    Command="{Binding GoCommand}" CommandParameter="{x:Static models:AppRoute.Browse}">
+                <StackPanel Orientation="Horizontal">
+                    <controls:Icon Kind="search" Width="18" Height="18" />
+                    <TextBlock Text="Tra cứu sách" Margin="8,0,0,0" />
+                </StackPanel>
+            </Button>
+            <Button Style="{StaticResource OutlineButton}" Margin="0,0,12,8"
+                    Command="{Binding GoCommand}" CommandParameter="{x:Static models:AppRoute.MyLoans}">
+                <StackPanel Orientation="Horizontal">
+                    <controls:Icon Kind="swap" Width="18" Height="18" />
+                    <TextBlock Text="Sách đang mượn" Margin="8,0,0,0" />
+                </StackPanel>
+            </Button>
+            <Button Style="{StaticResource OutlineButton}" Margin="0,0,12,8"
+                    Command="{Binding GoCommand}" CommandParameter="{x:Static models:AppRoute.Reservations}">
+                <StackPanel Orientation="Horizontal">
+                    <controls:Icon Kind="book" Width="18" Height="18" />
+                    <TextBlock Text="Sách đã đặt giữ" Margin="8,0,0,0" />
+                </StackPanel>
+            </Button>
+            <Button Style="{StaticResource OutlineButton}" Margin="0,0,12,8"
+                    Command="{Binding GoCommand}" CommandParameter="{x:Static models:AppRoute.Wishlist}">
+                <StackPanel Orientation="Horizontal">
+                    <controls:Icon Kind="heart" Width="18" Height="18" />
+                    <TextBlock Text="Yêu thích" Margin="8,0,0,0" />
+                </StackPanel>
+            </Button>
+        </WrapPanel>
+
+        <!-- Sách cần trả -->
+        <Grid Margin="0,20,0,12">
+            <TextBlock Text="Sách cần trả" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+            <Button Style="{StaticResource OutlineButtonSmall}" Content="Xem tất cả" HorizontalAlignment="Right"
+                    Command="{Binding GoCommand}" CommandParameter="{x:Static models:AppRoute.MyLoans}" />
+        </Grid>
+        <md:Card Style="{StaticResource AppCardFlush}">
+            <Grid>
+                <DataGrid Style="{StaticResource AppDataGrid}"
+                          ItemsSource="{Binding DueLoans}"
+                          Visibility="{Binding HasDueLoans, Converter={StaticResource BoolToVis}}">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="Sách" Width="2*"
+                                                CellTemplate="{StaticResource BookCellTemplate}"
+                                                HeaderStyle="{StaticResource AppDataGridColumnHeaderLeft}"
+                                                CellStyle="{StaticResource AppDataGridCellStretch}" />
+                        <DataGridTextColumn Header="Hạn trả" Binding="{Binding DueDateText}" Width="120" ElementStyle="{StaticResource CenteredCellText}" />
+                        <DataGridTextColumn Header="Còn lại" Binding="{Binding DueNote}" Width="140" ElementStyle="{StaticResource CenteredCellText}" />
+                        <DataGridTemplateColumn Header="Trạng thái" Width="140">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <controls:StatusBadge Status="{Binding DisplayStatus}" HorizontalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock Text="Bạn chưa mượn cuốn sách nào."
+                           Style="{StaticResource Muted}"
+                           HorizontalAlignment="Center"
+                           Margin="0,28"
+                           Visibility="{Binding HasDueLoans, Converter={StaticResource InverseBoolToVis}}" />
+            </Grid>
+        </md:Card>
+
+        <!-- Sách nổi bật -->
+        <Grid Margin="0,24,0,12">
+            <TextBlock Text="Sách nổi bật" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+            <Button Style="{StaticResource OutlineButtonSmall}" Content="Xem tất cả" HorizontalAlignment="Right"
+                    Command="{Binding GoCommand}" CommandParameter="{x:Static models:AppRoute.Browse}" />
+        </Grid>
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Padding="0,0,0,8">
+            <ItemsControl ItemsSource="{Binding FeaturedBooks}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <controls:BookCard Book="{Binding}"
+                                           Margin="0,6,16,10"
+                                           Command="{Binding DataContext.OpenBookCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                           CommandParameter="{Binding}" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+
+        <!-- Chỉ bản demo: mở trang thử nghiệm control dữ liệu (Giai đoạn 4) -->
+        <Button Style="{StaticResource OutlineButtonSmall}"
+                Content="Thử nghiệm control dữ liệu (demo)"
+                HorizontalAlignment="Left"
+                Margin="0,16,0,0"
+                Visibility="{Binding ShowDemoTools, Converter={StaticResource BoolToVis}}"
+                Command="{Binding GoCommand}"
+                CommandParameter="{x:Static models:AppRoute.ControlGallery}" />
+
+        <!-- Banner khẩu hiệu -->
+        <Border Margin="0,24,0,0" CornerRadius="16" ClipToBounds="True" Background="{DynamicResource CardBackgroundBrush}"
+                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
+            <Grid>
+                <Image Source="{StaticResource Img.SloganBanner}" Stretch="Uniform" MaxHeight="260" HorizontalAlignment="Center" />
+                <Button Style="{StaticResource GoldButton}"
+                        Content="Khám phá sách"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Bottom"
+                        Margin="32,0,0,24"
+                        Padding="24,0"
+                        Command="{Binding GoCommand}"
+                        CommandParameter="{x:Static models:AppRoute.Browse}" />
+            </Grid>
+        </Border>
+    </StackPanel>
+</UserControl>

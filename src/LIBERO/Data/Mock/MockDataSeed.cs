@@ -11,6 +11,9 @@ public static class MockDataSeed
 {
     public static readonly DateTime ReferenceDate = new(2026, 10, 18);
 
+    /// <summary>"Bây giờ" của dữ liệu mẫu (đồng hồ giả để dữ liệu nhất quán với thông báo mẫu). Bản thật lấy giờ máy chủ.</summary>
+    public static readonly DateTime Now = new(2026, 10, 18, 9, 0, 0);
+
     private const string DefaultDescription =
         "Giáo trình tham khảo cho sinh viên và giảng viên, trình bày rõ ràng kèm ví dụ minh họa và bài tập cuối chương.";
 
@@ -68,20 +71,49 @@ public static class MockDataSeed
         new() { Id = "21520345", FullName = "Trần Thu Hà", Email = "ha.tt@student.uit.edu.vn", Role = UserRole.Reader, IsActive = false }
     };
 
-    /// <summary>Phiếu mượn mẫu khớp với các thông báo mẫu (phạt 5.000 ₫ mỗi ngày quá hạn).</summary>
+    private static Book Find(string id) => Books.First(b => b.Id == id);
+
+    /// <summary>
+    /// Phiếu mượn mẫu khớp thông báo mẫu (phạt 5.000 ₫ mỗi ngày quá hạn). Danh sách này cũng là kho trạng thái trong bộ nhớ:
+    /// các dịch vụ mock sửa trực tiếp (gia hạn, ...) và mất khi tắt ứng dụng.
+    /// </summary>
     public static IReadOnlyList<Loan> Loans { get; } = new List<Loan>
     {
-        new() { Id = "TX-2401", BookId = "B002", BookTitle = "Clean Architecture", BorrowerId = "22520001", BorrowerName = "Lê Minh Anh",
+        new() { Id = "TX-2406", BookId = "B007", BookTitle = "Computer Networking", BorrowerId = "22520001", BorrowerName = "Lê Minh Anh", Book = Find("B007"),
+                BorrowDate = new DateTime(2026, 9, 28), DueDate = new DateTime(2026, 10, 12), Fine = 30000, Status = LoanStatus.Overdue },
+        new() { Id = "TX-2401", BookId = "B002", BookTitle = "Clean Architecture", BorrowerId = "22520001", BorrowerName = "Lê Minh Anh", Book = Find("B002"),
                 BorrowDate = new DateTime(2026, 10, 1), DueDate = new DateTime(2026, 10, 15), Fine = 15000, Status = LoanStatus.Overdue },
-        new() { Id = "TX-2402", BookId = "B001", BookTitle = "Introduction to Algorithms", BorrowerId = "22520001", BorrowerName = "Lê Minh Anh",
+        new() { Id = "TX-2402", BookId = "B001", BookTitle = "Introduction to Algorithms", BorrowerId = "22520001", BorrowerName = "Lê Minh Anh", Book = Find("B001"),
                 BorrowDate = new DateTime(2026, 10, 5), DueDate = new DateTime(2026, 10, 19), Fine = 0, Status = LoanStatus.Borrowing },
-        new() { Id = "TX-2403", BookId = "B004", BookTitle = "Database System Concepts", BorrowerId = "21520345", BorrowerName = "Trần Thu Hà",
+        new() { Id = "TX-2403", BookId = "B004", BookTitle = "Database System Concepts", BorrowerId = "21520345", BorrowerName = "Trần Thu Hà", Book = Find("B004"),
                 BorrowDate = new DateTime(2026, 9, 20), DueDate = new DateTime(2026, 10, 4), ReturnDate = new DateTime(2026, 10, 2), Fine = 0, Status = LoanStatus.Returned },
-        new() { Id = "TX-2404", BookId = "B005", BookTitle = "Giáo trình Kinh tế vi mô", BorrowerId = "22520117", BorrowerName = "Phạm Quốc Bảo",
-                BorrowDate = new DateTime(2026, 9, 15), DueDate = new DateTime(2026, 9, 29), ReturnDate = new DateTime(2026, 10, 5), Fine = 30000, Status = LoanStatus.Returned },
-        new() { Id = "TX-2405", BookId = "B006", BookTitle = "Operating System Concepts", BorrowerId = "GV0042", BorrowerName = "Đỗ Hoàng Nam",
+        new() { Id = "TX-2404", BookId = "B005", BookTitle = "Giáo trình Kinh tế vi mô", BorrowerId = "22520117", BorrowerName = "Phạm Quốc Bảo", Book = Find("B005"),
+                BorrowDate = new DateTime(2026, 9, 15), DueDate = new DateTime(2026, 9, 29), ReturnDate = new DateTime(2026, 10, 5), Fine = 30000, IsFinePaid = true, Status = LoanStatus.Returned },
+        new() { Id = "TX-2405", BookId = "B006", BookTitle = "Operating System Concepts", BorrowerId = "GV0042", BorrowerName = "Đỗ Hoàng Nam", Book = Find("B006"),
                 BorrowDate = new DateTime(2026, 9, 30), DueDate = new DateTime(2026, 10, 14), Fine = 20000, Status = LoanStatus.Overdue },
-        new() { Id = "TX-2406", BookId = "B007", BookTitle = "Computer Networking", BorrowerId = "22520001", BorrowerName = "Lê Minh Anh",
-                BorrowDate = new DateTime(2026, 9, 28), DueDate = new DateTime(2026, 10, 12), Fine = 30000, Status = LoanStatus.Overdue }
+        new() { Id = "TX-2399", BookId = "B005", BookTitle = "Giáo trình Kinh tế vi mô", BorrowerId = "22520001", BorrowerName = "Lê Minh Anh", Book = Find("B005"),
+                BorrowDate = new DateTime(2026, 9, 8), DueDate = new DateTime(2026, 9, 22), ReturnDate = new DateTime(2026, 9, 28), Fine = 30000, IsFinePaid = true, Status = LoanStatus.Returned },
+        new() { Id = "TX-2398", BookId = "B004", BookTitle = "Database System Concepts", BorrowerId = "22520001", BorrowerName = "Lê Minh Anh", Book = Find("B004"),
+                BorrowDate = new DateTime(2026, 8, 20), DueDate = new DateTime(2026, 9, 3), ReturnDate = new DateTime(2026, 9, 2), Fine = 0, Status = LoanStatus.Returned }
+    };
+
+    /// <summary>Đơn đặt giữ mẫu (giữ 72 giờ). Cũng là kho trạng thái trong bộ nhớ.</summary>
+    public static List<Reservation> Reservations { get; } = new()
+    {
+        new() { Id = "RS-1042", UserId = "22520001", Book = Find("B004"), Status = ReservationStatus.Confirmed,
+                RequestedAt = new DateTime(2026, 10, 17, 16, 20, 0), ExpiresAt = new DateTime(2026, 10, 20, 16, 20, 0) },
+        new() { Id = "RS-1031", UserId = "22520001", Book = Find("B002"), Status = ReservationStatus.Pending,
+                RequestedAt = new DateTime(2026, 10, 15, 21, 0, 0), ExpiresAt = new DateTime(2026, 10, 18, 21, 0, 0) },
+        new() { Id = "RS-1020", UserId = "22520001", Book = Find("B006"), Status = ReservationStatus.Cancelled,
+                RequestedAt = new DateTime(2026, 10, 2, 10, 0, 0), ExpiresAt = new DateTime(2026, 10, 5, 10, 0, 0) },
+        new() { Id = "RS-1018", UserId = "22520001", Book = Find("B007"), Status = ReservationStatus.Expired,
+                RequestedAt = new DateTime(2026, 10, 5, 14, 30, 0), ExpiresAt = new DateTime(2026, 10, 8, 14, 30, 0) }
+    };
+
+    /// <summary>Sách yêu thích (UserId, BookId). Cũng là kho trạng thái trong bộ nhớ.</summary>
+    public static HashSet<(string UserId, string BookId)> Favorites { get; } = new()
+    {
+        ("22520001", "B001"),
+        ("22520001", "B004")
     };
 }

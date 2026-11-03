@@ -1,0 +1,92 @@
+<UserControl x:Class="LIBERO.Views.Reader.ReservationsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+             xmlns:controls="clr-namespace:LIBERO.Controls">
+
+    <!-- Sách đã đặt giữ. DataContext: ReservationsViewModel -->
+    <StackPanel>
+
+        <TextBlock Text="Sách đã đặt giữ" Style="{StaticResource PageTitle}" />
+        <TextBlock Text="Sách được giữ tại quầy tối đa 72 giờ; quá hạn đơn sẽ tự hủy. Bạn có thể hủy đơn còn hiệu lực." Style="{StaticResource PageSubtitle}" />
+
+        <controls:BlockTabs Margin="0,16,0,12" SelectedIndex="{Binding SelectedTab, Mode=TwoWay}">
+            <ListBoxItem Content="{Binding DataContext.ActiveTabText, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+            <ListBoxItem Content="{Binding DataContext.ClosedTabText, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+        </controls:BlockTabs>
+
+        <Border Style="{StaticResource ErrorPanel}" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+            <Grid>
+                <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,120,0" />
+                <Button Style="{StaticResource OutlineButtonSmall}" Content="Thử lại" HorizontalAlignment="Right" Command="{Binding RetryCommand}" />
+            </Grid>
+        </Border>
+        <TextBlock Text="Đang tải đơn đặt giữ..."
+                   Style="{StaticResource Muted}"
+                   Margin="0,0,0,8"
+                   Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}" />
+
+        <md:Card Style="{StaticResource AppCardFlush}">
+            <Grid>
+                <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Rows}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Mã đơn" Binding="{Binding Id}" Width="100" ElementStyle="{StaticResource CenteredCellText}" />
+                        <DataGridTemplateColumn Header="Sách" Width="2*"
+                                                CellTemplate="{StaticResource BookCellTemplate}"
+                                                HeaderStyle="{StaticResource AppDataGridColumnHeaderLeft}"
+                                                CellStyle="{StaticResource AppDataGridCellStretch}" />
+                        <DataGridTextColumn Header="Ngày đặt" Binding="{Binding RequestedAtText}" Width="140" ElementStyle="{StaticResource CenteredCellText}" />
+                        <DataGridTemplateColumn Header="Còn giữ" Width="110">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding RemainingText}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsExpiringSoon}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Trạng thái" Width="140">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <controls:StatusBadge Status="{Binding Status}" HorizontalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Thao tác" Width="110">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource DangerButtonSmall}"
+                                            Content="Hủy đặt"
+                                            HorizontalAlignment="Center"
+                                            Visibility="{Binding CanCancel, Converter={StaticResource BoolToVis}}"
+                                            Command="{Binding DataContext.CancelCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                            CommandParameter="{Binding}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+        </md:Card>
+
+        <controls:EmptyState Image="{StaticResource Img.MascotFocus}"
+                             Title="{Binding EmptyTitle}"
+                             Description="{Binding EmptyDescription}"
+                             Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+        <Button Style="{StaticResource PrimaryButton}"
+                Content="Tra cứu sách"
+                HorizontalAlignment="Center"
+                Margin="0,0,0,8"
+                Command="{Binding BrowseCommand}"
+                Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+    </StackPanel>
+</UserControl>

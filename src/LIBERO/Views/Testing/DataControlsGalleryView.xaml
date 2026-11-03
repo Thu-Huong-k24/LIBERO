@@ -80,9 +80,10 @@
             </UniformGrid>
             <TextBlock Text="Dạng KPI (không icon, có xu hướng)" Style="{StaticResource Muted}" Margin="0,4,0,8" />
             <UniformGrid Columns="3">
-                <controls:StatCard Label="Lượt mượn tháng này" Value="520" Trend="▲ 15,6% so với tháng 8" Margin="0,0,8,0" />
-                <controls:StatCard Label="Sách quá hạn" Value="37" Tone="Danger" Trend="▼ ít hơn 4 so với tuần trước" Margin="4,0" />
-                <controls:StatCard Label="Doanh thu phạt" Value="2.650.000 ₫" Trend="▲ 26% so với tháng 8" Margin="8,0,0,0" />
+                <controls:StatCard Label="Lượt mượn tháng này" Value="520" Trend="15,6% so với tháng 8" TrendDirection="Up" Margin="0,0,8,0" />
+                <controls:StatCard Label="Sách quá hạn" Value="37" Tone="Danger" Trend="Ít hơn 4 so với tuần trước" TrendDirection="Down" Margin="4,0" />
+                <controls:StatCard Label="Doanh thu phạt" Value="2.650.000 ₫" Trend="26% so với tháng 8" TrendDirection="Up" Margin="8,0,0,0" />
+                <controls:StatCard Label="Ví dụ xu hướng xấu" Value="12" Tone="Danger" Trend="Tăng 3 so với tuần trước" TrendDirection="Up" TrendTone="Danger" Margin="0,8,8,0" />
             </UniformGrid>
         </StackPanel>
 
@@ -154,22 +155,30 @@
                           Margin="0,8,0,0"
                           Visibility="{Binding IsUsersTab, Converter={StaticResource BoolToVis}}">
                     <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="Người dùng" Width="2*">
+                        <DataGridTemplateColumn Header="Người dùng"
+                                                Width="2*"
+                                                HeaderStyle="{StaticResource AppDataGridColumnHeaderLeft}"
+                                                CellStyle="{StaticResource AppDataGridCellStretch}">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                        <Border Width="36" Height="36" CornerRadius="18" Background="{DynamicResource AccentBrush}">
+                                    <!-- Hai cột xác định: avatar luôn ở cột 0, tên + email ở cột 1 (cắt bớt khi quá dài) -->
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="36" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Width="36" Height="36" CornerRadius="18" Background="{DynamicResource AccentBrush}">
                                             <TextBlock Text="{Binding Initials}"
                                                        Foreground="White"
                                                        FontWeight="SemiBold"
                                                        HorizontalAlignment="Center"
                                                        VerticalAlignment="Center" />
                                         </Border>
-                                        <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding FullName}" FontWeight="SemiBold" />
-                                            <TextBlock Text="{Binding Email}" Style="{StaticResource Muted}" FontSize="12" />
+                                        <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding FullName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding FullName}" />
+                                            <TextBlock Text="{Binding Email}" Style="{StaticResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Email}" />
                                         </StackPanel>
-                                    </StackPanel>
+                                    </Grid>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
