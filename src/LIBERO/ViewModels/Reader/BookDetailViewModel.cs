@@ -119,7 +119,9 @@ public sealed class BookDetailViewModel : AsyncPageViewModelBase
         ? string.Empty
         : $"{ReaderText.StockLabel(_book.StockStatus)} · {_book.AvailableCopies} / {_book.TotalCopies} bản sao";
 
-    public string RatingText => _book == null ? string.Empty : $"{ReaderText.Stars(_book.Rating)}  {_book.Rating:0.0} / 5";
+    public string RatingText => _book == null
+        ? string.Empty
+        : _book.Rating <= 0 ? "Chưa có đánh giá" : $"{ReaderText.Stars(_book.Rating)}  {_book.Rating:0.0} / 5";
 
     public string YearText => _book == null || _book.Year <= 0 ? "—" : _book.Year.ToString();
 

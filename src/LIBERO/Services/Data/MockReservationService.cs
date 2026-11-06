@@ -21,6 +21,59 @@ public sealed class MockReservationService : IReservationService
             .ToList();
     }
 
+    public async Task<IReadOnlyList<Reservation>> GetAllReservationsAsync(ReservationQuery query, CancellationToken cancellationToken = default)
+    {
+        await Task.Delay(Latency, cancellationToken);
+        ExpireOverdueReservations();
+
+        return MockDataSeed.Reservations
+            .Where(r => TextSearch.MatchesAny(query.Keyword, r.Id, r.Book.Title, r.Book.Author, r.UserName, r.UserId))
+            .OrderBy(r => r.Status == ReservationStatus.Pending ? 0 : 1)
+            .ThenByDescending(r => r.RequestedAt)
+            .ToList();
+    }
+
+    public async Task<ServiceResult> ConfirmAsync(string reservationId, CancellationToken cancellationToken = default)
+    {
+        await Task.Delay(Latency, cancellationToken);
+        ExpireOverdueReservations();
+
+        var reservation = MockDataSeed.Reservations.FirstOrDefault(r => r.Id == reservationId);
+        if (reservation == null)
+        {
+            return ServiceResult.Fail("Không tìm thấy đơn đặt giữ.");
+        }
+
+        if (reservation.Status != ReservationStatus.Pending)
+        {
+            return ServiceResult.Fail("Chỉ xác nhận được đơn đang chờ xác nhận.");
+        }
+
+        reservation.Status = ReservationStatus.Confirmed;
+        return ServiceResult.Ok($"Đã xác nhận giữ sách cho {reservation.UserName}.");
+    }
+
+    public async Task<ServiceResult> RejectAsync(string reservationId, CancellationToken cancellationToken = default)
+    {
+        await Task.Delay(Latency, cancellationToken);
+        ExpireOverdueReservations();
+
+        var reservation = MockDataSeed.Reservations.FirstOrDefault(r => r.Id == reservationId);
+        if (reservation == null)
+        {
+            return ServiceResult.Fail("Không tìm thấy đơn đặt giữ.");
+        }
+
+        if (reservation.Status != ReservationStatus.Pending)
+        {
+            return ServiceResult.Fail("Chỉ từ chối được đơn đang chờ xác nhận.");
+        }
+
+        reservation.Status = ReservationStatus.Rejected;
+        RestoreCopy(reservation.Book);
+        return ServiceResult.Ok($"Đã từ chối đơn {reservation.Id}, sách trả về kho.");
+    }
+
     public async Task<Reservation?> GetActiveReservationAsync(string userId, string bookId, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
@@ -69,6 +122,7 @@ public sealed class MockReservationService : IReservationService
             Id = $"RS-{_nextNumber++}",
             UserId = userId,
             Book = book,
+            UserName = user.FullName,
             Status = ReservationStatus.Pending,
             RequestedAt = now,
             ExpiresAt = now.AddHours(LoanPolicy.ReservationHoldHours)

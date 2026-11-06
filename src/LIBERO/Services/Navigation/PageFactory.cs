@@ -4,6 +4,7 @@ using LIBERO.Services.Dialogs;
 using LIBERO.Services.Session;
 using LIBERO.Services.Toasts;
 using LIBERO.ViewModels.Base;
+using LIBERO.ViewModels.Librarian;
 using LIBERO.ViewModels.Pages;
 using LIBERO.ViewModels.Reader;
 using LIBERO.ViewModels.Testing;
@@ -11,7 +12,7 @@ using LIBERO.ViewModels.Testing;
 namespace LIBERO.Services.Navigation;
 
 /// <summary>
-/// Tạo ViewModel cho từng route. Giai đoạn 5: 5 màn hình của Độc giả đã có ViewModel thật; các route còn lại
+/// Tạo ViewModel cho từng route. Giai đoạn 5-6: 5 màn hình của Độc giả và 5 màn hình của Thủ thư đã có ViewModel thật; các route còn lại
 /// vẫn là trang placeholder và sẽ được thay dần ở các giai đoạn sau mà không đổi NavigationService.
 /// </summary>
 public sealed class PageFactory : IPageFactory
@@ -25,6 +26,8 @@ public sealed class PageFactory : IPageFactory
     private readonly IUserService _users;
     private readonly IReservationService _reservations;
     private readonly IFavoriteService _favorites;
+    private readonly IBookExportService _export;
+    private readonly IFileDialogService _files;
 
     /// <param name="navigation">
     /// Trả về NavigationService. Truyền dạng hàm để tránh vòng phụ thuộc (NavigationService cần PageFactory).
@@ -38,8 +41,12 @@ public sealed class PageFactory : IPageFactory
         IUserService users,
         IReservationService reservations,
         IFavoriteService favorites,
+        IBookExportService export,
+        IFileDialogService files,
         Func<INavigationService> navigation)
     {
+        _export = export;
+        _files = files;
         _reservations = reservations;
         _favorites = favorites;
         _books = books;
@@ -69,6 +76,15 @@ public sealed class PageFactory : IPageFactory
             }
         }
 
+        if (role == UserRole.Librarian)
+        {
+            var librarian = CreateLibrarianPage(route, parameter);
+            if (librarian != null)
+            {
+                return librarian;
+            }
+        }
+
         var info = RouteCatalog.GetPageInfo(route, role);
 
         var links = RouteCatalog.GetRelatedRoutes(route, role)
@@ -79,6 +95,16 @@ public sealed class PageFactory : IPageFactory
 
         return new PlaceholderPageViewModel(route, info, parameter, links, _toasts, _dialogs);
     }
+
+    /// <summary>ViewModel thật của các màn hình Thủ thư (Giai đoạn 6); null nếu route chưa có màn hình thật cho vai trò này.</summary>
+    private PageViewModelBase? CreateLibrarianPage(AppRoute route, object? parameter) => route switch
+    {
+        AppRoute.Dashboard => new LibrarianDashboardViewModel(_books, _loans, _reservations, _session, _navigation()),
+        AppRoute.Desk => new DeskViewModel(_loans, _books, _reservations, _dialogs, _toasts, parameter is int tab ? tab : 0),
+        AppRoute.BookManagement => new ManageBooksViewModel(_books, _export, _files, _toasts, _navigation()),
+        AppRoute.AddEditBook => new AddEditBookViewModel(_books, _files, _toasts, _navigation(), parameter as string),
+        _ => null
+    };
 
     /// <summary>ViewModel thật của 5 màn hình Độc giả; null nếu route chưa có màn hình thật cho vai trò này.</summary>
     private PageViewModelBase? CreateReaderPage(AppRoute route, object? parameter) => route switch

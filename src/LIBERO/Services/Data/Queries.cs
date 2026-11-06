@@ -21,7 +21,7 @@ public sealed record UserQuery(string? Keyword = null, UserRole? Role = null, Ac
 public sealed record BookStockSummary(int TotalTitles, int TotalCopies, int AvailableCopies);
 
 /// <summary>Số liệu mượn trả tổng hợp.</summary>
-public sealed record LoanSummary(int ActiveLoans, int OverdueLoans, decimal TotalFines);
+public sealed record LoanSummary(int ActiveLoans, int OverdueLoans, decimal TotalFines, int BorrowedToday = 0, int ReturnedToday = 0);
 
 /// <summary>Số liệu người dùng tổng hợp.</summary>
 public sealed record UserSummary(int TotalUsers, int LockedUsers);

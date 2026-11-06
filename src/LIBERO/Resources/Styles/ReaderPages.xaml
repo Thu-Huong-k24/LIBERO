@@ -122,6 +122,28 @@
         </Grid>
     </DataTemplate>
 
+    <!-- Ô "bìa nhỏ + tên + tác giả" không liên kết (giỏ mượn, hàng đợi đặt giữ) -->
+    <DataTemplate x:Key="BookCellPlainTemplate">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="34" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <controls:BookCover Width="34"
+                                Height="46"
+                                CornerRadius="4"
+                                VerticalAlignment="Center"
+                                CoverStyle="{Binding CoverStyle}"
+                                Title="{Binding Title}"
+                                Author="{Binding Author}"
+                                CoverImagePath="{Binding CoverImagePath}" />
+            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
+                <TextBlock Text="{Binding Author}" Style="{StaticResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </Grid>
+    </DataTemplate>
+
     <!-- Khối trạng thái lỗi tải dữ liệu (kèm nút Thử lại) -->
     <Style x:Key="ErrorPanel" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource DangerSoftBrush}" />

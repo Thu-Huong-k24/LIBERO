@@ -11,7 +11,9 @@
                     xmlns:testingVm="clr-namespace:LIBERO.ViewModels.Testing"
                     xmlns:testing="clr-namespace:LIBERO.Views.Testing"
                     xmlns:readerVm="clr-namespace:LIBERO.ViewModels.Reader"
-                    xmlns:reader="clr-namespace:LIBERO.Views.Reader">
+                    xmlns:reader="clr-namespace:LIBERO.Views.Reader"
+                    xmlns:librarianVm="clr-namespace:LIBERO.ViewModels.Librarian"
+                    xmlns:librarian="clr-namespace:LIBERO.Views.Librarian">
 
     <!--
         ViewModel-first: mỗi ViewModel được ánh xạ tới View tương ứng.
@@ -38,6 +40,29 @@
     </DataTemplate>
     <DataTemplate DataType="{x:Type readerVm:MyLoansViewModel}">
         <reader:MyLoansView />
+    </DataTemplate>
+
+    <!-- Màn hình Thủ thư (Giai đoạn 6) -->
+    <DataTemplate DataType="{x:Type librarianVm:LibrarianDashboardViewModel}">
+        <librarian:LibrarianDashboardView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type librarianVm:DeskViewModel}">
+        <librarian:DeskView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type librarianVm:BorrowDeskViewModel}">
+        <librarian:BorrowDeskView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type librarianVm:ReturnDeskViewModel}">
+        <librarian:ReturnDeskView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type librarianVm:ReservationQueueViewModel}">
+        <librarian:ReservationQueueView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type librarianVm:ManageBooksViewModel}">
+        <librarian:ManageBooksView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type librarianVm:AddEditBookViewModel}">
+        <librarian:AddEditBookView />
     </DataTemplate>
 
     <!-- Trang thử nghiệm control dữ liệu (demo) -->

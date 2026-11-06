@@ -43,6 +43,15 @@
         </Setter>
     </Style>
 
+    <!--
+        Style NGẦM ĐỊNH cho mọi tiêu đề cột. Lý do: MaterialDesign3.Defaults (nạp ở App.xaml) có sẵn một style ngầm định cho
+        DataGridColumnHeader (nền trong suốt, chữ nhạt). Khi một cột đặt HeaderStyle riêng (vd. cột "Sách" dùng
+        AppDataGridColumnHeaderLeft) thì chỉ cột đó nhận style LIBERO; các cột còn lại rơi về style ngầm định của MaterialDesign
+        nên nền nâu chỉ phủ cột đầu. Khai báo style ngầm định của LIBERO ở đây (nạp sau MaterialDesign) để MỌI tiêu đề, kể cả
+        phần đệm bên phải khi các cột không lấp đầy hàng, đều có nền nâu + gạch vàng giống prototype, không phụ thuộc cột nào có HeaderStyle.
+    -->
+    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource AppDataGridColumnHeader}" />
+
     <Style x:Key="AppDataGridRow" TargetType="DataGridRow">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />

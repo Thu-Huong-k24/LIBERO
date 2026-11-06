@@ -17,6 +17,11 @@ public sealed class ReservationRowViewModel
 
     public string Id => Reservation.Id;
 
+    public string UserName => Reservation.UserName;
+
+    /// <summary>Thủ thư có thể xác nhận/từ chối khi đơn còn chờ xác nhận.</summary>
+    public bool CanProcess => Reservation.Status == ReservationStatus.Pending;
+
     public Book Book => Reservation.Book;
 
     public string Title => Reservation.Book.Title;

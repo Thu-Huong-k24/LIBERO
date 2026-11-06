@@ -29,6 +29,18 @@ public static class LoanPolicy
 
     public const int ReservationExpiringHours = 12;
 
+    /// <summary>BR-06: phí xử lý khi làm mất/hỏng sách (VND), cộng với 100% giá sách.</summary>
+    public const decimal ProcessingFee = 20000;
+
+    /// <summary>Số ngày trả trễ so với hạn (0 nếu đúng hạn).</summary>
+    public static int DaysLate(DateTime dueDate, DateTime returnDate) => Math.Max(0, (returnDate.Date - dueDate.Date).Days);
+
+    /// <summary>BR-05: phạt quá hạn = số ngày trễ x 5.000 VND.</summary>
+    public static decimal LateFine(DateTime dueDate, DateTime returnDate) => DaysLate(dueDate, returnDate) * FinePerDay;
+
+    /// <summary>BR-06: đền bù hỏng/mất = 100% giá sách + 20.000 VND.</summary>
+    public static decimal Compensation(decimal bookPrice) => bookPrice + ProcessingFee;
+
     /// <summary>
     /// BR-03 yêu cầu gia hạn chỉ khi "tài khoản không có sách quá hạn / nợ tiền phạt". Prototype chỉ chặn theo từng phiếu
     /// (phiếu quá hạn hoặc đã gia hạn). true = theo SRS (mặc định); false = hành vi như prototype.

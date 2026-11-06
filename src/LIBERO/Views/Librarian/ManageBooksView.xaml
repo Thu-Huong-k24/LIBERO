@@ -1,0 +1,109 @@
+<UserControl x:Class="LIBERO.Views.Librarian.ManageBooksView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+             xmlns:controls="clr-namespace:LIBERO.Controls"
+             xmlns:helpers="clr-namespace:LIBERO.Helpers">
+
+    <!-- Quản lý kho sách. DataContext: ManageBooksViewModel -->
+    <StackPanel>
+
+        <Grid>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="Quản lý kho sách" Style="{StaticResource PageTitle}" />
+                <TextBlock Text="Theo dõi tồn kho, thêm sách mới và nhập thêm bản sao." Style="{StaticResource PageSubtitle}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button Style="{StaticResource OutlineButton}" Margin="0,0,10,0" Command="{Binding ExportCommand}">
+                    <StackPanel Orientation="Horizontal"><controls:Icon Kind="download" Width="18" Height="18" /><TextBlock Text="Xuất CSV" Margin="8,0,0,0" /></StackPanel>
+                </Button>
+                <Button Style="{StaticResource PrimaryButton}" Command="{Binding AddBookCommand}">
+                    <StackPanel Orientation="Horizontal"><controls:Icon Kind="plus" Width="18" Height="18" /><TextBlock Text="Thêm sách mới" Margin="8,0,0,0" /></StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <UniformGrid Columns="4" Margin="0,20,0,0">
+            <controls:StatCard IconKind="book" Tone="Info" Value="{Binding TitlesText}" Label="Đầu sách" Margin="0,0,8,0" />
+            <controls:StatCard IconKind="shelf" Tone="Info" Value="{Binding TotalCopiesText}" Label="Tổng bản sao" Margin="4,0" />
+            <controls:StatCard IconKind="check" Tone="Success" Value="{Binding AvailableCopiesText}" Label="Bản khả dụng" Margin="4,0" />
+            <controls:StatCard IconKind="swap" Tone="Warning" Value="{Binding InUseCopiesText}" Label="Đang mượn / đặt giữ" Margin="8,0,0,0" />
+        </UniformGrid>
+
+        <md:Card Style="{StaticResource AppCard}" Margin="0,16,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Tên sách / ISBN / tác giả" Style="{StaticResource Label}" />
+                <TextBlock Grid.Row="0" Grid.Column="1" Text="Thể loại" Style="{StaticResource Label}" Margin="12,0,0,2" />
+                <TextBlock Grid.Row="0" Grid.Column="2" Text="Tình trạng tồn kho" Style="{StaticResource Label}" Margin="12,0,0,2" />
+                <TextBox Grid.Row="1" Grid.Column="0" Style="{StaticResource AppTextBox}"
+                         helpers:InputAssist.Hint="Lọc kho..."
+                         Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Lọc kho sách" />
+                <ComboBox Grid.Row="1" Grid.Column="1" Style="{StaticResource AppComboBox}" Margin="12,0,0,0"
+                          ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" DisplayMemberPath="Title" AutomationProperties.Name="Thể loại" />
+                <ComboBox Grid.Row="1" Grid.Column="2" Style="{StaticResource AppComboBox}" Margin="12,0,0,0"
+                          ItemsSource="{Binding Statuses}" SelectedItem="{Binding SelectedStatus}" DisplayMemberPath="Title" AutomationProperties.Name="Tình trạng tồn kho" />
+                <Button Grid.Row="1" Grid.Column="3" Style="{StaticResource OutlineButton}" Margin="12,0,0,0" Content="Xóa bộ lọc" Command="{Binding ClearFiltersCommand}" />
+            </Grid>
+        </md:Card>
+
+        <TextBlock Text="{Binding ResultText}" Style="{StaticResource SectionTitle}" Margin="0,20,0,12" />
+
+        <Border Style="{StaticResource ErrorPanel}" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+            <Grid>
+                <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,120,0" />
+                <Button Style="{StaticResource OutlineButtonSmall}" Content="Thử lại" HorizontalAlignment="Right" Command="{Binding RetryCommand}" />
+            </Grid>
+        </Border>
+        <TextBlock Text="Đang tải kho sách..." Style="{StaticResource Muted}" Margin="0,0,0,8" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}" />
+
+        <md:Card Style="{StaticResource AppCardFlush}">
+            <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Books}">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="Sách" Width="2*"
+                                            CellTemplate="{StaticResource BookCellPlainTemplate}"
+                                            HeaderStyle="{StaticResource AppDataGridColumnHeaderLeft}"
+                                            CellStyle="{StaticResource AppDataGridCellStretch}" />
+                    <DataGridTextColumn Header="ISBN" Binding="{Binding Isbn}" Width="150" ElementStyle="{StaticResource CenteredCellText}" />
+                    <DataGridTextColumn Header="Thể loại" Binding="{Binding Category}" Width="*" ElementStyle="{StaticResource CenteredCellText}" />
+                    <DataGridTextColumn Header="Tổng" Binding="{Binding TotalCopies}" Width="70" ElementStyle="{StaticResource CenteredCellText}" />
+                    <DataGridTextColumn Header="Khả dụng" Binding="{Binding AvailableCopies}" Width="90" ElementStyle="{StaticResource CenteredCellText}" />
+                    <DataGridTemplateColumn Header="Tình trạng" Width="120">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <controls:StatusBadge Status="{Binding StockStatus}" HorizontalAlignment="Center" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Vị trí" Binding="{Binding Shelf}" Width="120" ElementStyle="{StaticResource CenteredCellText}" />
+                    <DataGridTemplateColumn Header="Thao tác" Width="90">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource IconButton}" ToolTip="Sửa / nhập thêm bản" AutomationProperties.Name="Sửa sách"
+                                        Command="{Binding DataContext.EditBookCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}">
+                                    <controls:Icon Kind="pencil" Width="16" Height="16" />
+                                </Button>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+        </md:Card>
+
+        <controls:EmptyState Image="{StaticResource Img.MascotFocus}"
+                             Title="Không tìm thấy sách phù hợp"
+                             Description="Thử đổi từ khóa hoặc bấm Xóa bộ lọc."
+                             Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+
+        <controls:Pager CurrentPage="{Binding CurrentPage, Mode=TwoWay}" PageSize="{Binding PageSize, Mode=TwoWay}" TotalItems="{Binding TotalCount}" />
+    </StackPanel>
+</UserControl>

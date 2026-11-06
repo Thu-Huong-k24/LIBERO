@@ -17,7 +17,7 @@ public static class MockDataSeed
     private const string DefaultDescription =
         "Giáo trình tham khảo cho sinh viên và giảng viên, trình bày rõ ràng kèm ví dụ minh họa và bài tập cuối chương.";
 
-    public static IReadOnlyList<Book> Books { get; } = new List<Book>
+    public static List<Book> Books { get; } = new List<Book>
     {
         new() { Id = "B001", Title = "Introduction to Algorithms", Author = "Thomas H. Cormen", Isbn = "978-0-262-04630-5",
                 Category = "Khoa học máy tính", Publisher = "MIT Press", Year = 2022, TotalCopies = 12, AvailableCopies = 7,
@@ -77,7 +77,7 @@ public static class MockDataSeed
     /// Phiếu mượn mẫu khớp thông báo mẫu (phạt 5.000 ₫ mỗi ngày quá hạn). Danh sách này cũng là kho trạng thái trong bộ nhớ:
     /// các dịch vụ mock sửa trực tiếp (gia hạn, ...) và mất khi tắt ứng dụng.
     /// </summary>
-    public static IReadOnlyList<Loan> Loans { get; } = new List<Loan>
+    public static List<Loan> Loans { get; } = new List<Loan>
     {
         new() { Id = "TX-2406", BookId = "B007", BookTitle = "Computer Networking", BorrowerId = "22520001", BorrowerName = "Lê Minh Anh", Book = Find("B007"),
                 BorrowDate = new DateTime(2026, 9, 28), DueDate = new DateTime(2026, 10, 12), Fine = 30000, Status = LoanStatus.Overdue },
@@ -100,13 +100,13 @@ public static class MockDataSeed
     /// <summary>Đơn đặt giữ mẫu (giữ 72 giờ). Cũng là kho trạng thái trong bộ nhớ.</summary>
     public static List<Reservation> Reservations { get; } = new()
     {
-        new() { Id = "RS-1042", UserId = "22520001", Book = Find("B004"), Status = ReservationStatus.Confirmed,
+        new() { Id = "RS-1042", UserId = "22520001", UserName = "Lê Minh Anh", Book = Find("B004"), Status = ReservationStatus.Confirmed,
                 RequestedAt = new DateTime(2026, 10, 17, 16, 20, 0), ExpiresAt = new DateTime(2026, 10, 20, 16, 20, 0) },
-        new() { Id = "RS-1031", UserId = "22520001", Book = Find("B002"), Status = ReservationStatus.Pending,
+        new() { Id = "RS-1031", UserId = "22520001", UserName = "Lê Minh Anh", Book = Find("B002"), Status = ReservationStatus.Pending,
                 RequestedAt = new DateTime(2026, 10, 15, 21, 0, 0), ExpiresAt = new DateTime(2026, 10, 18, 21, 0, 0) },
-        new() { Id = "RS-1020", UserId = "22520001", Book = Find("B006"), Status = ReservationStatus.Cancelled,
+        new() { Id = "RS-1020", UserId = "22520001", UserName = "Lê Minh Anh", Book = Find("B006"), Status = ReservationStatus.Cancelled,
                 RequestedAt = new DateTime(2026, 10, 2, 10, 0, 0), ExpiresAt = new DateTime(2026, 10, 5, 10, 0, 0) },
-        new() { Id = "RS-1018", UserId = "22520001", Book = Find("B007"), Status = ReservationStatus.Expired,
+        new() { Id = "RS-1018", UserId = "22520001", UserName = "Lê Minh Anh", Book = Find("B007"), Status = ReservationStatus.Expired,
                 RequestedAt = new DateTime(2026, 10, 5, 14, 30, 0), ExpiresAt = new DateTime(2026, 10, 8, 14, 30, 0) }
     };
 

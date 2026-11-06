@@ -11,6 +11,15 @@ public interface IReservationService
     /// <summary>Đơn còn hiệu lực của độc giả cho một đầu sách (null nếu không có).</summary>
     Task<Reservation?> GetActiveReservationAsync(string userId, string bookId, CancellationToken cancellationToken = default);
 
+    /// <summary>Toàn bộ đơn đặt giữ của mọi độc giả cho thủ thư; đơn chờ xác nhận lên đầu.</summary>
+    Task<IReadOnlyList<Reservation>> GetAllReservationsAsync(ReservationQuery query, CancellationToken cancellationToken = default);
+
+    /// <summary>Thủ thư xác nhận đơn đang chờ (Pending thành Confirmed).</summary>
+    Task<ServiceResult> ConfirmAsync(string reservationId, CancellationToken cancellationToken = default);
+
+    /// <summary>Thủ thư từ chối đơn đang chờ; sách trả về kho (BR-09).</summary>
+    Task<ServiceResult> RejectAsync(string reservationId, CancellationToken cancellationToken = default);
+
     Task<ServiceResult<Reservation>> ReserveAsync(string userId, string bookId, CancellationToken cancellationToken = default);
 
     Task<ServiceResult> CancelAsync(string reservationId, CancellationToken cancellationToken = default);

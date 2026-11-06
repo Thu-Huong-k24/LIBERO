@@ -28,6 +28,10 @@ public sealed class LoanRowViewModel
 
     public string Title => Loan.BookTitle;
 
+    public string BorrowerId => Loan.BorrowerId;
+
+    public string BorrowerName => Loan.BorrowerName;
+
     public string Author => Loan.Book?.Author ?? string.Empty;
 
     public BookCoverStyle CoverStyle => Loan.Book?.CoverStyle ?? BookCoverStyle.Generic;
@@ -75,6 +79,16 @@ public sealed class LoanRowViewModel
     {
         get
         {
+            if (Loan.ReturnCondition == ReturnCondition.Lost)
+            {
+                return "Làm mất sách";
+            }
+
+            if (Loan.ReturnCondition == ReturnCondition.Damaged)
+            {
+                return "Làm hỏng sách";
+            }
+
             if (Loan.ReturnDate is { } returned)
             {
                 return $"Trả trễ {Math.Max(1, (returned.Date - Loan.DueDate.Date).Days)} ngày";

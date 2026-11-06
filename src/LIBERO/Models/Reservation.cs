@@ -12,7 +12,10 @@ public enum ReservationStatus
     Cancelled,
 
     /// <summary>Quá 72 giờ không đến nhận, tự động hủy (BR-04).</summary>
-    Expired
+    Expired,
+
+    /// <summary>Thủ thư từ chối đơn; sách trả về kho (BR-09).</summary>
+    Rejected
 }
 
 /// <summary>Đơn đặt giữ sách của độc giả (giữ 72 giờ theo BR-04).</summary>
@@ -21,6 +24,9 @@ public sealed class Reservation
     public required string Id { get; init; }
     public required string UserId { get; init; }
     public required Book Book { get; init; }
+
+    /// <summary>Họ tên độc giả (hiển thị trong hàng đợi của thủ thư).</summary>
+    public string UserName { get; init; } = string.Empty;
     public DateTime RequestedAt { get; init; }
     public DateTime ExpiresAt { get; init; }
     public ReservationStatus Status { get; set; }
