@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>LIBERO</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <LiberoSrc Condition="'$(LiberoSrc)' == ''">$(MSBuildThisFileDirectory)../../src/LIBERO</LiberoSrc>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NoWarn>CS8618;CS0108</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(LiberoSrc)/Models/**/*.cs" />
+    <Compile Include="$(LiberoSrc)/Data/**/*.cs" />
+    <Compile Include="$(LiberoSrc)/Services/Data/**/*.cs" />
+    <Compile Include="$(LiberoSrc)/Helpers/TextSearch.cs" />
+    <Compile Include="$(LiberoSrc)/Helpers/FormValidation.cs" />
+    <Compile Include="$(LiberoSrc)/Helpers/DecorLayout.cs" />
+    <Compile Include="$(LiberoSrc)/ViewModels/Base/*.cs" />
+    <Compile Include="$(LiberoSrc)/ViewModels/Librarian/*.cs" />
+    <Compile Include="$(LiberoSrc)/ViewModels/Reader/*.cs" />
+    <Compile Include="$(LiberoSrc)/ViewModels/Pages/*.cs" />
+    <Compile Include="$(LiberoSrc)/ViewModels/Dialogs/*.cs" />
+    <Compile Include="$(LiberoSrc)/Services/Toasts/IToastService.cs" />
+    <Compile Include="$(LiberoSrc)/Config/*.cs" />
+    <Compile Include="$(LiberoSrc)/ViewModels/Shell/ToastViewModel.cs" />
+    <Compile Include="$(LiberoSrc)/Services/Dialogs/IDialogService.cs" />
+    <Compile Include="$(LiberoSrc)/Services/Dialogs/IFileDialogService.cs" />
+    <Compile Include="$(LiberoSrc)/Services/Session/*.cs" />
+    <Compile Include="$(LiberoSrc)/Services/Auth/*.cs" />
+    <Compile Include="$(LiberoSrc)/ViewModels/Auth/AuthFormViewModelBase.cs" />
+    <Compile Include="$(LiberoSrc)/ViewModels/Auth/LoginFormViewModel.cs" />
+    <Compile Include="$(LiberoSrc)/Services/Navigation/INavigationService.cs" />
+    <Compile Include="$(LiberoSrc)/Services/Navigation/RouteCatalog.cs" />
+    <Compile Include="$(LiberoSrc)/ViewModels/Admin/*.cs" />
+    <Compile Include="$(LiberoSrc)/ViewModels/Reports/*.cs" />
+    <Compile Include="Stubs.cs" />
+    <Compile Include="../LIBERO.LogicTests/*.cs" />
+  </ItemGroup>
+</Project>

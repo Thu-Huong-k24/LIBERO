@@ -21,6 +21,7 @@
                 <ResourceDictionary Source="Resources/Dimensions.xaml" />
                 <ResourceDictionary Source="Resources/Typography.xaml" />
                 <ResourceDictionary Source="Resources/Icons.xaml" />
+                <ResourceDictionary Source="Resources/Icons.Extra.xaml" />
                 <ResourceDictionary Source="Resources/Images.xaml" />
                 <ResourceDictionary Source="Resources/Converters.xaml" />
 
@@ -34,6 +35,9 @@
                 <ResourceDictionary Source="Resources/Styles/Tables.xaml" />
                 <ResourceDictionary Source="Resources/Styles/Tabs.xaml" />
                 <ResourceDictionary Source="Resources/Styles/ThemeToggle.xaml" />
+                <ResourceDictionary Source="Resources/Styles/FormControls.xaml" />
+                <ResourceDictionary Source="Resources/Styles/ReaderPages.xaml" />
+                <ResourceDictionary Source="Resources/Styles/DataControls.xaml" />
                 <ResourceDictionary Source="Resources/Styles/Navigation.xaml" />
 
                 <!-- 6. ViewModel -> View -->

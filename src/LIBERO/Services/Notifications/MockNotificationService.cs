@@ -26,7 +26,7 @@ public sealed class MockNotificationService : INotificationService
                 "Hôm qua", "16:20", "17/10/2026", true, AppRoute.Reservations),
             new(NotificationKind.Info, "Sách bạn quan tâm có bản mới",
                 "“Clean Architecture” vừa có thêm bản sao tại Tầng 3 · B4.",
-                "3 ngày trước", "09:00", "15/10/2026", true, AppRoute.BookDetail, 1)
+                "3 ngày trước", "09:00", "15/10/2026", true, AppRoute.BookDetail, "B002")
         },
         [UserRole.Librarian] = new List<AppNotification>
         {

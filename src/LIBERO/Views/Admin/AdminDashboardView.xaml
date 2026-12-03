@@ -1,0 +1,81 @@
+<UserControl x:Class="LIBERO.Views.Admin.AdminDashboardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+             xmlns:controls="clr-namespace:LIBERO.Controls"
+             xmlns:helpers="clr-namespace:LIBERO.Helpers">
+
+    <!-- Tổng quan Quản trị viên. DataContext: AdminDashboardViewModel (hero không có linh vật, theo prototype) -->
+    <StackPanel>
+        <Border Style="{StaticResource HeroPanel}">
+            <StackPanel>
+                <TextBlock Text="{Binding Greeting}" Style="{StaticResource HeroTitle}" />
+                <TextBlock Text="{Binding HeroText}" Style="{StaticResource HeroText}" Margin="0,6,0,0" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+        <Border Style="{StaticResource ErrorPanel}" Margin="0,16,0,0" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+            <Grid>
+                <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,120,0" />
+                <Button Style="{StaticResource OutlineButtonSmall}" Content="Thử lại" HorizontalAlignment="Right" Command="{Binding RetryCommand}" />
+            </Grid>
+        </Border>
+        <TextBlock Text="Đang tải dữ liệu..." Style="{StaticResource Muted}" Margin="0,16,0,0" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}" />
+
+        <UniformGrid Columns="4" Margin="0,20,0,0">
+            <controls:StatCard IconKind="users" Tone="Info" Value="{Binding UsersText}" Label="Tổng người dùng" Margin="0,0,8,0" />
+            <controls:StatCard IconKind="lock" Tone="{Binding LockedTone}" Value="{Binding LockedText}" Label="Tài khoản bị khóa" Margin="4,0" />
+            <controls:StatCard IconKind="coin" Tone="Success" Value="{Binding FinesText}" Label="Phạt thu tháng này" Margin="4,0" />
+            <controls:StatCard IconKind="swap" Tone="Info" Value="{Binding BorrowedText}" Label="Lượt mượn tháng này" Margin="8,0,0,0" />
+        </UniformGrid>
+        <TextBlock Text="{Binding UsersDetail}" Style="{StaticResource Muted}" Margin="2,8,0,0" />
+
+        <TextBlock Text="Thao tác nhanh" Style="{StaticResource SectionTitle}" Margin="0,24,0,12" />
+        <WrapPanel>
+            <Button Style="{StaticResource PrimaryButton}" Margin="0,0,12,8" Command="{Binding GoUsersCommand}">
+                <StackPanel Orientation="Horizontal"><controls:Icon Kind="users" Width="18" Height="18" /><TextBlock Text="Quản lý người dùng" Margin="8,0,0,0" /></StackPanel>
+            </Button>
+            <Button Style="{StaticResource OutlineButton}" Margin="0,0,12,8" Command="{Binding GoReportsCommand}">
+                <StackPanel Orientation="Horizontal"><controls:Icon Kind="chart" Width="18" Height="18" /><TextBlock Text="Xem báo cáo" Margin="8,0,0,0" /></StackPanel>
+            </Button>
+            <Button Style="{StaticResource OutlineButton}" Margin="0,0,12,8" Command="{Binding GoConfigCommand}">
+                <StackPanel Orientation="Horizontal"><controls:Icon Kind="grid" Width="18" Height="18" /><TextBlock Text="Cấu hình hệ thống" Margin="8,0,0,0" /></StackPanel>
+            </Button>
+            <Button Style="{StaticResource OutlineButton}" Margin="0,0,12,8" Command="{Binding GoAuditCommand}">
+                <StackPanel Orientation="Horizontal"><controls:Icon Kind="list" Width="18" Height="18" /><TextBlock Text="Nhật ký kiểm toán" Margin="8,0,0,0" /></StackPanel>
+            </Button>
+        </WrapPanel>
+
+        <Grid Margin="0,16,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                <TextBlock Text="Lượt mượn 6 tháng gần nhất" Style="{StaticResource SectionTitle}" Margin="0,0,0,12" />
+                <md:Card Style="{StaticResource AppCard}">
+                    <controls:TrendChart Height="220" Labels="{Binding Labels}" BarValues="{Binding BorrowedValues}"
+                                         BarBrush="{DynamicResource AccentBrush}" GridBrush="{DynamicResource LineBrush}" LabelBrush="{DynamicResource TextMutedBrush}" />
+                </md:Card>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                <Grid Margin="0,0,0,12">
+                    <TextBlock Text="Hoạt động gần đây" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+                    <Button Style="{StaticResource OutlineButtonSmall}" Content="Xem tất cả" HorizontalAlignment="Right" Command="{Binding GoAuditCommand}" />
+                </Grid>
+                <md:Card Style="{StaticResource AppCardFlush}">
+                    <Grid>
+                        <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Recent}" Visibility="{Binding HasRecent, Converter={StaticResource BoolToVis}}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Thời gian" Binding="{Binding ShortTimeText}" Width="100" ElementStyle="{StaticResource CenteredCellText}" />
+                                <DataGridTextColumn Header="Hành động" Binding="{Binding Action}" Width="*" ElementStyle="{StaticResource CenteredCellText}" />
+                                <DataGridTextColumn Header="Đối tượng" Binding="{Binding Target}" Width="*" ElementStyle="{StaticResource CenteredCellText}" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Text="Chưa có hoạt động nào." Style="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,28"
+                                   Visibility="{Binding HasRecent, Converter={StaticResource InverseBoolToVis}}" />
+                    </Grid>
+                </md:Card>
+            </StackPanel>
+        </Grid>
+    </StackPanel>
+</UserControl>

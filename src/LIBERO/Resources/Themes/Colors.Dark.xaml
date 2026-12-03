@@ -28,6 +28,8 @@
         <GradientStop Color="#2D2019" Offset="1" />
     </LinearGradientBrush>
     <SolidColorBrush x:Key="SidebarBrush" Color="#140D0A" />
+    <!-- Thanh tiêu đề cửa sổ: sáng hơn Sidebar tối; dùng cùng màu với TableHeaderBrush của theme tối -->
+    <SolidColorBrush x:Key="TitleBarBrush" Color="#3B2A20" />
     <SolidColorBrush x:Key="ScrimBrush" Color="#73140C08" />
 
     <!-- ========== Text ========== -->

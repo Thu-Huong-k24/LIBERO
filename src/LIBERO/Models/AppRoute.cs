@@ -15,5 +15,8 @@ public enum AppRoute
     AddEditBook,
     Users,
     Reports,
-    SystemConfig
+    SystemConfig,
+
+    /// <summary>Trang thử nghiệm bộ control dữ liệu (Giai đoạn 4), chỉ ở bản demo.</summary>
+    ControlGallery
 }

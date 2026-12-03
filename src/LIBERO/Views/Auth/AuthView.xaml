@@ -1,0 +1,118 @@
+<UserControl x:Class="LIBERO.Views.Auth.AuthView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:LIBERO.Controls"
+             xmlns:auth="clr-namespace:LIBERO.Views.Auth">
+
+    <!-- Màn xác thực toàn cửa sổ. DataContext: AuthViewModel.
+         Nền trong suốt để nền động của cửa sổ (DecorBackground, theo prototype) hiện phía sau thẻ đăng nhập. -->
+    <Grid Background="Transparent">
+
+        <ScrollViewer x:Name="AuthScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid MinHeight="{Binding ViewportHeight, ElementName=AuthScroll}">
+
+                <!-- Thẻ 900 x (tối thiểu 600), bo 16 -->
+                <Border Width="900"
+                        Margin="16"
+                        MinHeight="600"
+                        VerticalAlignment="Center"
+                        HorizontalAlignment="Center"
+                        Background="{DynamicResource SurfaceBrush}"
+                        BorderBrush="{DynamicResource ControlBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="16"
+                        Effect="{DynamicResource PopupShadow}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="380" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- ======== Panel thương hiệu (trái) ======== -->
+                        <Border Grid.Column="0"
+                                Padding="32,30"
+                                Background="{DynamicResource HeroGradient}"
+                                CornerRadius="15,0,0,15">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <!-- Logo + tên -->
+                                <StackPanel Grid.Row="0" Orientation="Horizontal">
+                                    <Border Width="36" Height="36" CornerRadius="9" Background="#FFF5E6">
+                                        <Image Source="{StaticResource Img.MascotFocus}" Width="30" Height="30" Stretch="Uniform" />
+                                    </Border>
+                                    <TextBlock Text="LIBERO"
+                                               Margin="10,0,0,0"
+                                               VerticalAlignment="Center"
+                                               FontFamily="{StaticResource HeadingFontFamily}"
+                                               FontSize="20"
+                                               FontWeight="Bold"
+                                               Foreground="White" />
+                                </StackPanel>
+
+                                <!-- Mascot trong khung vòm + khẩu hiệu -->
+                                <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,12">
+                                    <Border Width="250"
+                                            Height="280"
+                                            BorderBrush="#8CC49A5A"
+                                            BorderThickness="3"
+                                            CornerRadius="125,125,18,18"
+                                            ClipToBounds="True">
+                                        <Border.Background>
+                                            <RadialGradientBrush Center="0.5,0.38" GradientOrigin="0.5,0.38" RadiusX="0.75" RadiusY="0.75">
+                                                <GradientStop Color="#FFFDF8" Offset="0" />
+                                                <GradientStop Color="#F3E7D3" Offset="0.75" />
+                                            </RadialGradientBrush>
+                                        </Border.Background>
+                                        <Image Source="{StaticResource Img.MascotReading}"
+                                               Width="204"
+                                               Height="266"
+                                               VerticalAlignment="Bottom"
+                                               Margin="0,0,0,4"
+                                               Stretch="Uniform" />
+                                    </Border>
+                                    <TextBlock Text="R E A D   ·   L E A R N   ·   G R O W"
+                                               HorizontalAlignment="Center"
+                                               Margin="0,14,0,0"
+                                               FontSize="11"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource GoldBrush}" />
+                                </StackPanel>
+
+                                <!-- Giờ mở / đóng cửa -->
+                                <auth:OpeningHoursPanel Grid.Row="2" DataContext="{Binding OpeningHours}" />
+                            </Grid>
+                        </Border>
+
+                        <!-- ======== Biểu mẫu (phải) ======== -->
+                        <Border Grid.Column="1" Padding="44,36" VerticalAlignment="Center">
+                            <StackPanel>
+                                <controls:UnderlineTabs Margin="0,0,0,22"
+                                                        SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}"
+                                                        Visibility="{Binding IsForgotMode, Converter={StaticResource InverseBoolToVis}}">
+                                    <ListBoxItem Content="Đăng nhập" />
+                                    <ListBoxItem Content="Đăng ký" />
+                                </controls:UnderlineTabs>
+
+                                <!-- Biểu mẫu hiện tại (DataTemplate theo ViewModel) -->
+                                <ContentControl Content="{Binding CurrentForm}" IsTabStop="False" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <!-- Công tắc sáng/tối góc trên bên phải -->
+                <controls:ThemeToggle HorizontalAlignment="Right"
+                                      VerticalAlignment="Top"
+                                      Margin="0,18,20,0"
+                                      AutomationProperties.Name="Chế độ sáng hoặc tối"
+                                      IsChecked="{Binding IsDarkTheme, Mode=OneWay}"
+                                      Command="{Binding ToggleThemeCommand}" />
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

@@ -12,6 +12,8 @@
     <BitmapImage x:Key="Img.MascotFocus" UriSource="pack://application:,,,/Assets/Images/Mascot/mascot-focus.png" />
     <BitmapImage x:Key="Img.MascotWink" UriSource="pack://application:,,,/Assets/Images/Mascot/mascot-wink.png" />
     <BitmapImage x:Key="Img.MascotExplore" UriSource="pack://application:,,,/Assets/Images/Mascot/mascot-explore.png" />
+    <!-- Mascot số 4 của bảng thương hiệu (hươu đeo kính, đọc sách): đại diện vai trò Thủ thư -->
+    <BitmapImage x:Key="Img.MascotLibrarian" UriSource="pack://application:,,,/Assets/Images/Mascot/mascot-librarian.png" />
 
     <!-- Banner slogan -->
     <BitmapImage x:Key="Img.SloganBanner" UriSource="pack://application:,,,/Assets/Images/Banners/slogan-banner.png" />
@@ -21,5 +23,14 @@
     <BitmapImage x:Key="Img.DecorBooks" UriSource="pack://application:,,,/Assets/Images/Decor/icon-books-stack.png" />
     <BitmapImage x:Key="Img.DecorApple" UriSource="pack://application:,,,/Assets/Images/Decor/icon-apple.png" />
     <BitmapImage x:Key="Img.DecorMagnifier" UriSource="pack://application:,,,/Assets/Images/Decor/icon-magnifier.png" />
+
+    <!-- Nền động: bản chế độ tối (đảo màu + xoay sắc 180° như CSS của prototype) và vân giấy lát (tile) -->
+    <BitmapImage x:Key="Img.DecorBookDark" UriSource="pack://application:,,,/Assets/Images/Decor/icon-book-dark.png" />
+    <BitmapImage x:Key="Img.DecorBooksDark" UriSource="pack://application:,,,/Assets/Images/Decor/icon-books-stack-dark.png" />
+    <BitmapImage x:Key="Img.DecorMagnifierDark" UriSource="pack://application:,,,/Assets/Images/Decor/icon-magnifier-dark.png" />
+    <BitmapImage x:Key="Img.PaperNoise" UriSource="pack://application:,,,/Assets/Images/Decor/paper-noise.png" />
+    <!-- Vân giấy lát 160x160 (prototype ".tx", opacity .7 đặt ở phần tử dùng brush này) -->
+    <ImageBrush x:Key="Brush.PaperNoise" ImageSource="{StaticResource Img.PaperNoise}" TileMode="Tile"
+                ViewportUnits="Absolute" Viewport="0,0,160,160" Stretch="Fill" />
 
 </ResourceDictionary>

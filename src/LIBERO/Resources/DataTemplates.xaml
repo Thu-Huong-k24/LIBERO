@@ -5,7 +5,19 @@
                     xmlns:shellVm="clr-namespace:LIBERO.ViewModels.Shell"
                     xmlns:pages="clr-namespace:LIBERO.Views.Pages"
                     xmlns:dialogs="clr-namespace:LIBERO.Views.Dialogs"
-                    xmlns:shell="clr-namespace:LIBERO.Views.Shell">
+                    xmlns:shell="clr-namespace:LIBERO.Views.Shell"
+                    xmlns:authVm="clr-namespace:LIBERO.ViewModels.Auth"
+                    xmlns:auth="clr-namespace:LIBERO.Views.Auth"
+                    xmlns:testingVm="clr-namespace:LIBERO.ViewModels.Testing"
+                    xmlns:testing="clr-namespace:LIBERO.Views.Testing"
+                    xmlns:readerVm="clr-namespace:LIBERO.ViewModels.Reader"
+                    xmlns:reader="clr-namespace:LIBERO.Views.Reader"
+                    xmlns:librarianVm="clr-namespace:LIBERO.ViewModels.Librarian"
+                    xmlns:librarian="clr-namespace:LIBERO.Views.Librarian"
+                    xmlns:adminVm="clr-namespace:LIBERO.ViewModels.Admin"
+                    xmlns:admin="clr-namespace:LIBERO.Views.Admin"
+                    xmlns:reportsVm="clr-namespace:LIBERO.ViewModels.Reports"
+                    xmlns:reports="clr-namespace:LIBERO.Views.Reports">
 
     <!--
         ViewModel-first: mỗi ViewModel được ánh xạ tới View tương ứng.
@@ -17,12 +29,101 @@
         <pages:PlaceholderView />
     </DataTemplate>
 
+    <!-- Màn hình Độc giả (Giai đoạn 5) -->
+    <DataTemplate DataType="{x:Type readerVm:ReaderDashboardViewModel}">
+        <reader:ReaderDashboardView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type readerVm:BrowseBooksViewModel}">
+        <reader:BrowseBooksView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type readerVm:BookDetailViewModel}">
+        <reader:BookDetailView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type readerVm:ReservationsViewModel}">
+        <reader:ReservationsView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type readerVm:MyLoansViewModel}">
+        <reader:MyLoansView />
+    </DataTemplate>
+
+    <!-- Màn hình Thủ thư (Giai đoạn 6) -->
+    <DataTemplate DataType="{x:Type librarianVm:LibrarianDashboardViewModel}">
+        <librarian:LibrarianDashboardView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type librarianVm:DeskViewModel}">
+        <librarian:DeskView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type librarianVm:BorrowDeskViewModel}">
+        <librarian:BorrowDeskView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type librarianVm:ReturnDeskViewModel}">
+        <librarian:ReturnDeskView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type librarianVm:ReservationQueueViewModel}">
+        <librarian:ReservationQueueView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type librarianVm:ManageBooksViewModel}">
+        <librarian:ManageBooksView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type librarianVm:AddEditBookViewModel}">
+        <librarian:AddEditBookView />
+    </DataTemplate>
+
+    <!-- Trang thử nghiệm control dữ liệu (demo) -->
+    <DataTemplate DataType="{x:Type testingVm:DataControlsGalleryViewModel}">
+        <testing:DataControlsGalleryView />
+    </DataTemplate>
+
+    <!-- Biểu mẫu xác thực -->
+    <DataTemplate DataType="{x:Type authVm:LoginFormViewModel}">
+        <auth:LoginFormView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type authVm:RegisterFormViewModel}">
+        <auth:RegisterFormView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type authVm:ForgotPasswordViewModel}">
+        <auth:ForgotPasswordView />
+    </DataTemplate>
+
+    <DataTemplate DataType="{x:Type readerVm:WishlistViewModel}">
+        <reader:WishlistView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type readerVm:AccountViewModel}">
+        <reader:AccountView />
+    </DataTemplate>
+
+    <!-- Quản trị viên và Báo cáo (Giai đoạn 7) -->
+    <DataTemplate DataType="{x:Type adminVm:AdminDashboardViewModel}">
+        <admin:AdminDashboardView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type adminVm:UserManagementViewModel}">
+        <admin:UserManagementView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type adminVm:SystemConfigViewModel}">
+        <admin:SystemConfigView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type reportsVm:ReportsViewModel}">
+        <reports:ReportsView />
+    </DataTemplate>
+
     <!-- Hộp thoại -->
     <DataTemplate DataType="{x:Type dialogsVm:ConfirmDialogViewModel}">
         <dialogs:ConfirmDialogView />
     </DataTemplate>
+    <DataTemplate DataType="{x:Type dialogsVm:LockReasonDialogViewModel}">
+        <dialogs:LockReasonDialogView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type dialogsVm:UserEditorDialogViewModel}">
+        <dialogs:UserEditorDialogView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type dialogsVm:BookCopiesDialogViewModel}">
+        <dialogs:BookCopiesDialogView />
+    </DataTemplate>
     <DataTemplate DataType="{x:Type dialogsVm:MessageDialogViewModel}">
         <dialogs:MessageDialogView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type dialogsVm:StaffProfileDialogViewModel}">
+        <dialogs:StaffProfileDialogView />
     </DataTemplate>
 
     <!-- Toast -->

@@ -26,6 +26,8 @@
     <SolidColorBrush x:Key="SurfaceBrush" Color="{StaticResource SurfaceColor}" />
     <SolidColorBrush x:Key="CardBackgroundBrush" Color="#FFFDF8" />
     <SolidColorBrush x:Key="SidebarBrush" Color="#4A3428" />
+    <!-- Thanh tiêu đề cửa sổ: sáng hơn nền Sidebar. = trộn Primary 72% + Accent 28%, đúng công thức nút chính của prototype -->
+    <SolidColorBrush x:Key="TitleBarBrush" Color="#654734" />
     <SolidColorBrush x:Key="ScrimBrush" Color="#73140C08" />
 
     <!-- ========== Text ========== -->

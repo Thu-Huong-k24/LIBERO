@@ -1,0 +1,71 @@
+<UserControl x:Class="LIBERO.Views.Auth.LoginFormView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:LIBERO.Controls"
+             xmlns:helpers="clr-namespace:LIBERO.Helpers">
+
+    <!-- Biểu mẫu đăng nhập. DataContext: LoginFormViewModel. Hiệu ứng vào: mờ dần + trồi nhẹ (tắt khi giảm chuyển động). -->
+    <UserControl.Triggers>
+        <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+            <BeginStoryboard>
+                <Storyboard>
+                    <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="Opacity" To="1"
+                                     Duration="{x:Static helpers:MotionHelper.Normal}" />
+                    <DoubleAnimation Storyboard.TargetName="Slide" Storyboard.TargetProperty="Y" To="0"
+                                     Duration="{x:Static helpers:MotionHelper.Normal}" />
+                </Storyboard>
+            </BeginStoryboard>
+        </EventTrigger>
+    </UserControl.Triggers>
+
+    <StackPanel x:Name="Root" Opacity="0">
+        <StackPanel.RenderTransform>
+            <TranslateTransform x:Name="Slide" Y="6" />
+        </StackPanel.RenderTransform>
+
+        <controls:FormField Label="Tên đăng nhập / Email" ErrorText="{Binding UserNameError}">
+            <TextBox Style="{StaticResource AppTextBox}"
+                     Text="{Binding UserName, UpdateSourceTrigger=PropertyChanged}" />
+        </controls:FormField>
+
+        <controls:FormField Label="Mật khẩu" ErrorText="{Binding PasswordError}">
+            <controls:PasswordField Password="{Binding Password, UpdateSourceTrigger=PropertyChanged}" />
+        </controls:FormField>
+
+        <Grid Margin="0,0,0,18">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <CheckBox Grid.Column="0"
+                      Content="Ghi nhớ đăng nhập"
+                      VerticalAlignment="Center"
+                      IsChecked="{Binding RememberMe}" />
+            <Button Grid.Column="1"
+                    Style="{StaticResource OutlineButtonSmall}"
+                    Content="Quên mật khẩu?"
+                    Command="{Binding ForgotPasswordCommand}" />
+        </Grid>
+
+        <TextBlock Text="{Binding GeneralError}"
+                   Foreground="{DynamicResource DangerBrush}"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,12"
+                   Visibility="{Binding HasGeneralError, Converter={StaticResource BoolToVis}}" />
+
+        <Button Style="{StaticResource PrimaryButton}"
+                Height="46"
+                FontSize="15"
+                IsDefault="True"
+                IsEnabled="{Binding IsNotBusy}"
+                Content="{Binding SignInButtonText}"
+                Command="{Binding SignInCommand}" />
+
+        <TextBlock Text="Bản demo, tài khoản mẫu (mật khẩu 12345678): user@gmail.com (Độc giả), libarian@gmail.com (Thủ thư), admin@gmail.com (Quản trị viên). Vai trò do tài khoản quyết định."
+                   Style="{StaticResource Muted}"
+                   FontSize="12"
+                   TextWrapping="Wrap"
+                   Margin="0,12,0,0"
+                   Visibility="{Binding IsDemoMode, Converter={StaticResource BoolToVis}}" />
+    </StackPanel>
+</UserControl>

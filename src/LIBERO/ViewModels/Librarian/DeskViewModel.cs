@@ -1,0 +1,72 @@
+using System.ComponentModel;
+using LIBERO.Services.Data;
+using LIBERO.Services.Dialogs;
+using LIBERO.Services.Toasts;
+using LIBERO.ViewModels.Pages;
+
+namespace LIBERO.ViewModels.Librarian;
+
+/// <summary>
+/// Quầy Mượn / Trả của Thủ thư (prototype: 3 tab Mượn sách, Trả sách, Đơn đặt giữ). Mỗi tab là một ViewModel riêng;
+/// tham số điều hướng (int 0..2) chọn tab mở đầu, ví dụ từ nút "Trả sách" ở Tổng quan.
+/// </summary>
+public sealed class DeskViewModel : PageViewModelBase
+{
+    private int _selectedTab;
+
+    public DeskViewModel(
+        ILoanService loans,
+        IBookService books,
+        IReservationService reservations,
+        IDialogService dialogs,
+        IToastService toasts,
+        int initialTab)
+    {
+        Borrow = new BorrowDeskViewModel(loans, toasts, dialogs);
+        Return = new ReturnDeskViewModel(loans, dialogs, toasts);
+        Queue = new ReservationQueueViewModel(reservations, dialogs, toasts);
+        Queue.PropertyChanged += OnQueueChanged;
+        _selectedTab = Math.Clamp(initialTab, 0, 2);
+    }
+
+    public BorrowDeskViewModel Borrow { get; }
+
+    public ReturnDeskViewModel Return { get; }
+
+    public ReservationQueueViewModel Queue { get; }
+
+    /// <summary>0 = Mượn sách, 1 = Trả sách, 2 = Đơn đặt giữ.</summary>
+    public int SelectedTab
+    {
+        get => _selectedTab;
+        set
+        {
+            if (SetProperty(ref _selectedTab, Math.Clamp(value, 0, 2)))
+            {
+                OnPropertyChanged(nameof(CurrentTab));
+                if (_selectedTab == 2)
+                {
+                    Queue.Refresh();
+                }
+            }
+        }
+    }
+
+    /// <summary>ViewModel của tab đang mở (View chọn theo DataTemplate).</summary>
+    public object CurrentTab => _selectedTab switch
+    {
+        0 => Borrow,
+        1 => Return,
+        _ => Queue
+    };
+
+    public string QueueTabText => $"Đơn đặt giữ ({Queue.PendingCount})";
+
+    private void OnQueueChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ReservationQueueViewModel.PendingCount))
+        {
+            OnPropertyChanged(nameof(QueueTabText));
+        }
+    }
+}

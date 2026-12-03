@@ -1,0 +1,19 @@
+<UserControl x:Class="LIBERO.Views.Librarian.DeskView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:LIBERO.Controls">
+
+    <!-- Quầy mượn / trả. DataContext: DeskViewModel -->
+    <StackPanel>
+        <TextBlock Text="Quầy mượn / trả" Style="{StaticResource PageTitle}" />
+        <TextBlock Text="Quét thẻ độc giả rồi quét từng cuốn sách; xử lý trả sách và đơn đặt giữ tại quầy." Style="{StaticResource PageSubtitle}" />
+
+        <controls:BlockTabs Margin="0,16,0,16" SelectedIndex="{Binding SelectedTab, Mode=TwoWay}">
+            <ListBoxItem Content="Mượn sách" />
+            <ListBoxItem Content="Trả sách" />
+            <ListBoxItem Content="{Binding QueueTabText}" />
+        </controls:BlockTabs>
+
+        <ContentControl Content="{Binding CurrentTab}" IsTabStop="False" />
+    </StackPanel>
+</UserControl>
