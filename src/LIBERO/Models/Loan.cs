@@ -8,6 +8,9 @@ public sealed class Loan
     public required string BookTitle { get; init; }
     public required string BorrowerId { get; init; }
     public required string BorrowerName { get; init; }
+    /// <summary>Mã vạch của bản sao được mượn (BR-19). Rỗng chỉ với dữ liệu cũ không có bản sao.</summary>
+    public string CopyBarcode { get; set; } = string.Empty;
+
     public DateTime BorrowDate { get; init; }
     public DateTime DueDate { get; set; }
     public DateTime? ReturnDate { get; set; }
@@ -29,8 +32,21 @@ public sealed class Loan
     /// <summary>Số lần đã gia hạn (BR-03: tối đa 1).</summary>
     public int RenewalCount { get; set; }
 
+    /// <summary>Mức phạt/ngày và phí xử lý tại thời điểm lập phiếu (BR-35: đổi cấu hình không áp ngược).</summary>
+    public decimal FinePerDay { get; set; } = 5000;
+
+    public decimal ProcessingFee { get; set; } = 20000;
+
     /// <summary>Tiền phạt đã thu bằng tiền mặt tại quầy (BR-05).</summary>
     public bool IsFinePaid { get; set; }
+
+    /// <summary>Thời điểm và thủ thư thu tiền phạt (BR-16); null nếu chưa thu.</summary>
+    public DateTime? FinePaidAt { get; set; }
+
+    public string? FineCollectedBy { get; set; }
+
+    /// <summary>Khoản phạt/đền bù đã ghi nhận (phiếu đã trả) nhưng chưa thu.</summary>
+    public bool HasUnpaidRecordedFine => ReturnDate != null && Fine > 0 && !IsFinePaid;
 
     /// <summary>Tình trạng sách khi trả (null nếu chưa trả hoặc dữ liệu cũ không ghi nhận).</summary>
     public ReturnCondition? ReturnCondition { get; set; }

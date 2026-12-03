@@ -35,6 +35,11 @@ public static class StatusBadgeMapper
             case ReservationStatus.Cancelled: kind = BadgeKind.Info; text = "Đã hủy"; return true;
             case ReservationStatus.Expired: kind = BadgeKind.Danger; text = "Hết hạn"; return true;
             case ReservationStatus.Rejected: kind = BadgeKind.Danger; text = "Đã từ chối"; return true;
+            case ReservationStatus.Completed: kind = BadgeKind.Success; text = "Đã nhận sách"; return true;
+            case CopyStatus.Available: kind = BadgeKind.Success; text = "Khả dụng"; return true;
+            case CopyStatus.Borrowed: kind = BadgeKind.Info; text = "Đang mượn"; return true;
+            case CopyStatus.Reserved: kind = BadgeKind.Warning; text = "Đang giữ"; return true;
+            case CopyStatus.Unavailable: kind = BadgeKind.Danger; text = "Không khả dụng"; return true;
             case AccountStatus.Active: kind = BadgeKind.Success; text = "Hoạt động"; return true;
             case AccountStatus.Locked: kind = BadgeKind.Danger; text = "Đã khóa"; return true;
             default: kind = BadgeKind.Info; text = string.Empty; return false;

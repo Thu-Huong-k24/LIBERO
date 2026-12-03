@@ -10,7 +10,7 @@
     <StackPanel>
 
         <!-- Hero: lời chào + tìm sách -->
-        <Border Style="{StaticResource HeroPanel}">
+        <Border x:Name="HeroHost" Style="{StaticResource HeroPanel}">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -24,12 +24,12 @@
                                Style="{StaticResource HeroText}"
                                Margin="0,6,0,18" />
 
+                    <!-- Thanh tìm kiếm co giãn theo chỗ trống (tối đa 760); khi mascot ẩn thì chiếm cả phần cột mascot -->
                     <Border Background="White"
                             CornerRadius="28"
                             Height="56"
-                            MaxWidth="640"
-                            HorizontalAlignment="Left"
-                            Width="640">
+                            MaxWidth="760"
+                            HorizontalAlignment="Stretch">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -48,10 +48,8 @@
                                 </TextBox.InputBindings>
                             </TextBox>
                             <Button Grid.Column="2"
-                                    Style="{StaticResource GoldButton}"
-                                    Height="44"
+                                    Style="{StaticResource HeroSearchButton}"
                                     Margin="0,0,6,0"
-                                    Padding="26,0"
                                     Content="Tìm sách"
                                     Command="{Binding SearchCommand}" />
                         </Grid>
@@ -77,12 +75,11 @@
                     </StackPanel>
                 </StackPanel>
 
-                <Image Grid.Column="1"
-                       Source="{StaticResource Img.MascotHappy}"
-                       Height="170"
-                       Margin="24,0,0,0"
-                       VerticalAlignment="Center"
-                       Stretch="Uniform" />
+                <!-- Mascot chỉ hiện khi khối hero rộng >= 860 (đủ chỗ cho thanh tìm kiếm + mascot); hẹp hơn thì ẩn và cột Auto thu về 0 -->
+                <Border Grid.Column="1" Style="{StaticResource MascotCircle}" Margin="24,0,0,0"
+                        Visibility="{Binding ActualWidth, ElementName=HeroHost, Converter={StaticResource MinWidthToVis}, ConverterParameter=860}">
+                    <Image Style="{StaticResource MascotCircleImage}" Source="{StaticResource Img.MascotHappy}" />
+                </Border>
             </Grid>
         </Border>
 
@@ -199,15 +196,6 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
         </ScrollViewer>
-
-        <!-- Chỉ bản demo: mở trang thử nghiệm control dữ liệu (Giai đoạn 4) -->
-        <Button Style="{StaticResource OutlineButtonSmall}"
-                Content="Thử nghiệm control dữ liệu (demo)"
-                HorizontalAlignment="Left"
-                Margin="0,16,0,0"
-                Visibility="{Binding ShowDemoTools, Converter={StaticResource BoolToVis}}"
-                Command="{Binding GoCommand}"
-                CommandParameter="{x:Static models:AppRoute.ControlGallery}" />
 
         <!-- Banner khẩu hiệu -->
         <Border Margin="0,24,0,0" CornerRadius="16" ClipToBounds="True" Background="{DynamicResource CardBackgroundBrush}"

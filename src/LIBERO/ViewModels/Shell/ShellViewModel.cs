@@ -1,7 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
-using LIBERO.Config;
 using LIBERO.Models;
+using LIBERO.Services.Auth;
+using LIBERO.Services.Data;
 using LIBERO.Services.Dialogs;
 using LIBERO.Services.Navigation;
 using LIBERO.Services.Session;
@@ -9,6 +10,7 @@ using LIBERO.Services.Theming;
 using LIBERO.Services.Toasts;
 using LIBERO.ViewModels.Auth;
 using LIBERO.ViewModels.Base;
+using LIBERO.ViewModels.Dialogs;
 using LIBERO.ViewModels.Pages;
 
 namespace LIBERO.ViewModels.Shell;
@@ -25,6 +27,7 @@ public sealed class ShellViewModel : ViewModelBase
     private readonly IThemeService _theme;
     private readonly ISessionContext _session;
     private readonly INavigationService _navigation;
+    private readonly IUserService _users;
 
     private bool _isSidebarExpanded = true;
     private bool _isUserMenuOpen;
@@ -42,11 +45,13 @@ public sealed class ShellViewModel : ViewModelBase
         IDialogService dialogs,
         IToastService toasts,
         NotificationDrawerViewModel notifications,
-        AuthViewModel auth)
+        AuthViewModel auth,
+        IUserService users)
     {
         _theme = theme;
         _session = session;
         _navigation = navigation;
+        _users = users;
         Dialogs = dialogs;
         Toasts = toasts;
         Notifications = notifications;
@@ -64,14 +69,6 @@ public sealed class ShellViewModel : ViewModelBase
         ToggleThemeCommand = new RelayCommand(_ => _theme.Toggle());
         ToggleUserMenuCommand = new RelayCommand(_ => IsUserMenuOpen = !IsUserMenuOpen);
         CloseUserMenuCommand = new RelayCommand(_ => IsUserMenuOpen = false);
-        SwitchRoleCommand = new RelayCommand(p =>
-        {
-            if (p is UserRole role)
-            {
-                IsUserMenuOpen = false;
-                _session.SwitchRole(role);
-            }
-        });
         ProfileCommand = new AsyncRelayCommand(OpenProfileAsync);
         LogoutCommand = new AsyncRelayCommand(LogoutAsync);
         ClearSearchCommand = new RelayCommand(_ => SearchText = string.Empty);
@@ -82,9 +79,10 @@ public sealed class ShellViewModel : ViewModelBase
         _session.SessionChanged += OnSessionChanged;
         _theme.ThemeChanged += (_, _) => OnPropertyChanged(nameof(IsDarkTheme));
         Notifications.PropertyChanged += (_, _) => CommandManager.InvalidateRequerySuggested();
+        Auth.PropertyChanged += (_, _) => OnPropertyChanged(nameof(WindowTitle));
 
+        // Chưa đăng nhập thì chưa có trang nào: trang đầu tiên được tạo khi đăng nhập (OnSignedIn) theo vai trò của tài khoản.
         BuildNavigation();
-        _navigation.NavigateRoot(AppRoute.Dashboard);
     }
 
     public IDialogService Dialogs { get; }
@@ -100,12 +98,26 @@ public sealed class ShellViewModel : ViewModelBase
     public bool IsAuthenticated
     {
         get => _isAuthenticated;
-        private set => SetProperty(ref _isAuthenticated, value);
+        private set
+        {
+            if (SetProperty(ref _isAuthenticated, value))
+            {
+                OnPropertyChanged(nameof(WindowTitle));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tên màn hình hiện tại, hiển thị ở giữa thanh tiêu đề cửa sổ. Chưa đăng nhập: theo biểu mẫu xác thực đang mở
+    /// (Đăng nhập / Đăng ký / Quên mật khẩu); đã đăng nhập: tiêu đề của route hiện tại trong RouteCatalog.
+    /// </summary>
+    public string WindowTitle
+    {
+        get => RouteCatalog.GetWindowTitle(
+            IsAuthenticated, Auth.IsForgotMode, Auth.SelectedTabIndex, _navigation.CurrentRoute, _session.CurrentRole);
     }
 
     public ObservableCollection<object> NavItems { get; } = new();
-
-    public ObservableCollection<RoleOptionViewModel> DemoRoles { get; } = new();
 
     public PageViewModelBase? CurrentPage
     {
@@ -136,9 +148,6 @@ public sealed class ShellViewModel : ViewModelBase
     }
 
     public bool IsDarkTheme => _theme.CurrentTheme == AppTheme.Dark;
-
-    /// <summary>Đổi vai trò demo chỉ có khi IsDemoMode = true.</summary>
-    public bool IsDemoMode => AppConfig.IsDemoMode;
 
     public string DisplayName => _session.DisplayName;
 
@@ -184,7 +193,6 @@ public sealed class ShellViewModel : ViewModelBase
     public ICommand ToggleThemeCommand { get; }
     public ICommand ToggleUserMenuCommand { get; }
     public ICommand CloseUserMenuCommand { get; }
-    public ICommand SwitchRoleCommand { get; }
     public ICommand ProfileCommand { get; }
     public ICommand LogoutCommand { get; }
     public ICommand ClearSearchCommand { get; }
@@ -211,6 +219,7 @@ public sealed class ShellViewModel : ViewModelBase
 
         CurrentPage = e.Page;
         OnPropertyChanged(nameof(CanGoBack));
+        OnPropertyChanged(nameof(WindowTitle));
 
         // Đổi trang: ô tìm kiếm lấy nội dung lọc mà trang đang giữ (mặc định rỗng) và cấu hình ô tìm kiếm của trang.
         _searchText = e.Page.InitialSearchText;
@@ -238,6 +247,12 @@ public sealed class ShellViewModel : ViewModelBase
         OnPropertyChanged(nameof(Initials));
         OnPropertyChanged(nameof(RoleDisplayName));
         OnPropertyChanged(nameof(CurrentRole));
+        OnPropertyChanged(nameof(WindowTitle));
+        if (!_session.IsSignedIn)
+        {
+            return;
+        }
+
         BuildNavigation();
         _navigation.NavigateRoot(AppRoute.Dashboard);
     }
@@ -257,12 +272,6 @@ public sealed class ShellViewModel : ViewModelBase
             NavItems.Add(new NavItemViewModel(definition.Route, definition.Title, definition.Icon));
         }
 
-        DemoRoles.Clear();
-        foreach (var role in new[] { UserRole.Reader, UserRole.Librarian, UserRole.Admin })
-        {
-            DemoRoles.Add(new RoleOptionViewModel(role, RoleName(role), role == _session.CurrentRole));
-        }
-
         UpdateNavSelection(_navigation.CurrentRoute);
     }
 
@@ -275,13 +284,6 @@ public sealed class ShellViewModel : ViewModelBase
         }
     }
 
-    private static string RoleName(UserRole role) => role switch
-    {
-        UserRole.Reader => "Độc giả",
-        UserRole.Librarian => "Thủ thư",
-        _ => "Quản trị viên"
-    };
-
     private async Task OpenProfileAsync(object? parameter)
     {
         IsUserMenuOpen = false;
@@ -291,9 +293,14 @@ public sealed class ShellViewModel : ViewModelBase
             return;
         }
 
-        await Dialogs.ShowMessageAsync(
-            "Hồ sơ cá nhân",
-            "Biểu mẫu hồ sơ cá nhân của Thủ thư và Quản trị viên sẽ được thêm ở Giai đoạn 8.");
+        var user = await _users.GetUserAsync(_session.UserId);
+        if (user == null)
+        {
+            Toasts.Show("Không tìm thấy hồ sơ người dùng.", ToastKind.Danger, "Hồ sơ");
+            return;
+        }
+
+        await Dialogs.ShowAsync(new StaffProfileDialogViewModel(user, _users, Toasts));
     }
 
     private async Task LogoutAsync(object? parameter)
@@ -313,26 +320,19 @@ public sealed class ShellViewModel : ViewModelBase
         Notifications.Close();
         IsUserMenuOpen = false;
         IsAuthenticated = false;
+        _session.SignOut();
         Auth.Reset();
         Toasts.Show("Bạn đã đăng xuất.", ToastKind.Info, "Đăng xuất");
     }
 
-    /// <summary>Đăng nhập thành công: vào khung ứng dụng với vai trò đã chọn, bắt đầu từ trang chủ.</summary>
-    private void OnSignedIn(UserRole role)
+    /// <summary>Đăng nhập thành công: lưu phiên theo tài khoản (vai trò từ tài khoản), vào khung ứng dụng ở trang chủ của vai trò đó.</summary>
+    private void OnSignedIn(AuthenticatedUser user)
     {
         IsUserMenuOpen = false;
         IsAuthenticated = true;
 
-        if (role != _session.CurrentRole)
-        {
-            // SessionChanged -> OnSessionChanged dựng lại menu và về trang chủ
-            _session.SwitchRole(role);
-        }
-        else
-        {
-            BuildNavigation();
-            _navigation.NavigateRoot(AppRoute.Dashboard);
-        }
+        // SessionChanged -> OnSessionChanged dựng lại menu theo vai trò và về trang chủ (luôn chạy, kể cả khi vai trò trùng phiên trước)
+        _session.SignIn(user);
 
         Toasts.Show($"Xin chào, {_session.DisplayName}.", ToastKind.Success, "Đăng nhập thành công");
     }

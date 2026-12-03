@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
-using LIBERO.Config;
 using LIBERO.Controls;
 using LIBERO.Data.Mock;
 using LIBERO.Models;
@@ -89,9 +88,6 @@ public sealed class ReaderDashboardViewModel : AsyncPageViewModelBase
 
     /// <summary>Tham số: AppRoute (Browse, MyLoans, Reservations, Wishlist).</summary>
     public ICommand GoCommand { get; }
-
-    /// <summary>Chỉ bản demo: lối vào trang thử nghiệm control dữ liệu (Giai đoạn 4).</summary>
-    public bool ShowDemoTools => AppConfig.IsDemoMode;
 
     public string Greeting => $"Xin chào, {_session.DisplayName}";
 

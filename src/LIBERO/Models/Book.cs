@@ -1,8 +1,8 @@
 namespace LIBERO.Models;
 
 /// <summary>
-/// Đầu sách (thông tin thư mục + tồn kho tổng hợp). Giai đoạn này chưa có thực thể BookCopy (xem quyết định dự án):
-/// số bản sao chỉ là tổng/khả dụng.
+/// Đầu sách (thông tin thư mục). Tồn kho KHÔNG nhập tay: mọi con số được tính từ danh sách <see cref="Copies"/>
+/// (mỗi phần tử là một bản sao vật lý có mã vạch riêng).
 /// </summary>
 public sealed class Book
 {
@@ -14,11 +14,25 @@ public sealed class Book
     public string Publisher { get; set; } = string.Empty;
     public int Year { get; set; }
 
-    /// <summary>Tổng số bản sao của đầu sách.</summary>
-    public int TotalCopies { get; set; }
+    /// <summary>Các bản sao vật lý (kể cả hỏng/mất, để giữ lịch sử).</summary>
+    public List<BookCopy> Copies { get; } = new();
 
-    /// <summary>Số bản sao đang khả dụng (tính từ kho và phiếu mượn ở bản thật).</summary>
-    public int AvailableCopies { get; set; }
+    /// <summary>Tổng số bản sao vật lý (mọi trạng thái).</summary>
+    public int TotalCopies => Copies.Count;
+
+    /// <summary>Bản sao khả dụng cho mượn/đặt giữ (chỉ trạng thái Available).</summary>
+    public int AvailableCopies => Copies.Count(c => c.Status == CopyStatus.Available);
+
+    public int BorrowedCopies => Copies.Count(c => c.Status == CopyStatus.Borrowed);
+
+    public int ReservedCopies => Copies.Count(c => c.Status == CopyStatus.Reserved);
+
+    /// <summary>Bản hỏng hoặc mất (Unavailable).</summary>
+    public int UnavailableCopies => Copies.Count(c => c.Status == CopyStatus.Unavailable);
+
+    public int DamagedCopies => Copies.Count(c => c.Condition == CopyCondition.Damaged);
+
+    public int LostCopies => Copies.Count(c => c.Condition == CopyCondition.Lost);
 
     /// <summary>Vị trí trên kệ, vd. "Tầng 3 · A2".</summary>
     public string Shelf { get; set; } = string.Empty;

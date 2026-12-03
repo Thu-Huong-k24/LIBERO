@@ -32,14 +32,6 @@
             <controls:PasswordField Password="{Binding Password, UpdateSourceTrigger=PropertyChanged}" />
         </controls:FormField>
 
-        <controls:FormField Label="Vai trò (demo)"
-                            Visibility="{Binding IsDemoMode, Converter={StaticResource BoolToVis}}">
-            <ComboBox Style="{StaticResource AppComboBox}"
-                      ItemsSource="{Binding Roles}"
-                      SelectedItem="{Binding SelectedRole}"
-                      DisplayMemberPath="Title" />
-        </controls:FormField>
-
         <Grid Margin="0,0,0,18">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -69,7 +61,7 @@
                 Content="{Binding SignInButtonText}"
                 Command="{Binding SignInCommand}" />
 
-        <TextBlock Text="Bản demo: không kiểm tra mật khẩu thật. Vai trò theo ô “Vai trò (demo)”."
+        <TextBlock Text="Bản demo, tài khoản mẫu (mật khẩu 12345678): user@gmail.com (Độc giả), libarian@gmail.com (Thủ thư), admin@gmail.com (Quản trị viên). Vai trò do tài khoản quyết định."
                    Style="{StaticResource Muted}"
                    FontSize="12"
                    TextWrapping="Wrap"

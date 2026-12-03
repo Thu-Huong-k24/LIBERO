@@ -22,7 +22,7 @@ public sealed class DeskViewModel : PageViewModelBase
         IToastService toasts,
         int initialTab)
     {
-        Borrow = new BorrowDeskViewModel(loans, books, toasts);
+        Borrow = new BorrowDeskViewModel(loans, toasts, dialogs);
         Return = new ReturnDeskViewModel(loans, dialogs, toasts);
         Queue = new ReservationQueueViewModel(reservations, dialogs, toasts);
         Queue.PropertyChanged += OnQueueChanged;

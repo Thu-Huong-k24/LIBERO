@@ -42,6 +42,22 @@ public static class RouteCatalog
         }
     };
 
+    /// <summary>
+    /// Phân quyền theo vai trò (BR-32, mục 5 của đặc tả luật). Chỉ là lớp bảo vệ phía giao diện; khi có API, máy chủ vẫn
+    /// phải kiểm tra quyền cho mọi yêu cầu.
+    /// </summary>
+    public static bool IsRouteAllowed(AppRoute route, UserRole role) => route switch
+    {
+        AppRoute.Dashboard or AppRoute.ControlGallery => true,
+        AppRoute.Browse or AppRoute.Reservations or AppRoute.MyLoans or AppRoute.Wishlist or AppRoute.Account => role == UserRole.Reader,
+        // Chi tiết sách chỉ có màn thật cho Độc giả; Thủ thư xem/sửa sách qua Quản lý kho + hộp thoại bản sao (xem BUSINESS_DECISIONS D-31).
+        AppRoute.BookDetail => role == UserRole.Reader,
+        AppRoute.Desk or AppRoute.BookManagement or AppRoute.AddEditBook => role == UserRole.Librarian,
+        AppRoute.Reports => role is UserRole.Librarian or UserRole.Admin,
+        AppRoute.Users or AppRoute.SystemConfig => role == UserRole.Admin,
+        _ => false
+    };
+
     /// <summary>Mục menu cần tô sáng khi đang ở route này (chi tiết sách thuộc Tra cứu / Kho sách).</summary>
     public static AppRoute GetHighlightedNavRoute(AppRoute current, UserRole role) => current switch
     {
@@ -99,6 +115,25 @@ public static class RouteCatalog
     }
 
     public static string GetTitle(AppRoute route, UserRole role) => GetPageInfo(route, role).Title;
+
+    /// <summary>
+    /// Tên màn hình hiện tại cho thanh tiêu đề cửa sổ (ShellViewModel.WindowTitle). Chưa đăng nhập: theo biểu mẫu xác thực
+    /// đang mở (Đăng nhập / Đăng ký / Quên mật khẩu); đã đăng nhập: tiêu đề của route hiện tại theo vai trò.
+    /// </summary>
+    public static string GetWindowTitle(bool isAuthenticated, bool isForgotMode, int authTabIndex, AppRoute route, UserRole role)
+    {
+        if (isAuthenticated)
+        {
+            return GetTitle(route, role);
+        }
+
+        if (isForgotMode)
+        {
+            return "Quên mật khẩu";
+        }
+
+        return authTabIndex == 1 ? "Đăng ký" : "Đăng nhập";
+    }
 
     public static PageInfo GetPageInfo(AppRoute route, UserRole role) => route switch
     {

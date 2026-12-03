@@ -27,8 +27,23 @@ public interface IBookService
     /// <summary>Sửa thông tin sách; draft.Copies là số bản nhập thêm (có thể 0).</summary>
     Task<ServiceResult<Book>> UpdateBookAsync(string bookId, BookDraft draft, CancellationToken cancellationToken = default);
 
-    /// <summary>Nhập thêm bản sao cho sách đã có (khả dụng và tổng cùng tăng, BR-08/09).</summary>
+    /// <summary>Nhập thêm bản sao cho sách đã có: sinh mã vạch liên tục cho từng bản (BR-19), khả dụng và tổng cùng tăng (BR-08/09).</summary>
     Task<ServiceResult<Book>> AddCopiesAsync(string bookId, int copies, CancellationToken cancellationToken = default);
+
+    /// <summary>Các bản sao vật lý của một đầu sách (kèm trạng thái và mã vạch).</summary>
+    Task<IReadOnlyList<BookCopy>> GetCopiesAsync(string bookId, CancellationToken cancellationToken = default);
+
+    /// <summary>Tra bản sao theo MÃ VẠCH bản sao (BR-19). ISBN và mã đầu sách không khớp bản sao nào.</summary>
+    Task<ScannedCopy?> FindCopyAsync(string barcode, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Thủ thư báo bản sao Hỏng/Mất (Unavailable) hoặc khôi phục Tốt. Không đổi được bản đang mượn hoặc đang giữ chỗ
+    /// (phải xử lý qua trả sách / hủy đặt giữ trước).
+    /// </summary>
+    Task<ServiceResult<BookCopy>> SetCopyConditionAsync(string barcode, CopyCondition condition, string note, CancellationToken cancellationToken = default);
+
+    /// <summary>Đổi vị trí và ghi chú của một bản sao (quản lý bản sao).</summary>
+    Task<ServiceResult<BookCopy>> UpdateCopyAsync(string barcode, string location, string note, CancellationToken cancellationToken = default);
 
     /// <summary>Sách nổi bật: còn bản sao, đánh giá cao nhất trước.</summary>
     Task<IReadOnlyList<Book>> GetFeaturedBooksAsync(int count, CancellationToken cancellationToken = default);

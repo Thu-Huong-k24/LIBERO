@@ -30,7 +30,7 @@ public sealed class AuthViewModel : ViewModelBase
         OpeningHours = new OpeningHoursViewModel(timeProvider);
         _currentForm = Login;
 
-        Login.SignedIn += role => SignedIn?.Invoke(role);
+        Login.SignedIn += user => SignedIn?.Invoke(user);
         Login.ForgotRequested += ShowForgot;
         Register.Registered += OnRegistered;
         Forgot.Cancelled += HideForgot;
@@ -77,8 +77,8 @@ public sealed class AuthViewModel : ViewModelBase
 
     public ICommand ToggleThemeCommand { get; }
 
-    /// <summary>Đăng nhập thành công (vai trò đã chọn).</summary>
-    public event Action<UserRole>? SignedIn;
+    /// <summary>Đăng nhập thành công (người dùng đã xác thực, vai trò theo tài khoản).</summary>
+    public event Action<AuthenticatedUser>? SignedIn;
 
     /// <summary>Đưa màn xác thực về trạng thái ban đầu (sau khi đăng xuất).</summary>
     public void Reset()

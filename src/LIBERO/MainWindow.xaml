@@ -8,16 +8,43 @@
         Style="{StaticResource AppWindow}"
         Width="1366"
         Height="820"
-        MinWidth="1000"
-        MinHeight="650"
+        MinWidth="1100"
+        MinHeight="700"
+        SizeToContent="Manual"
+        Icon="Assets/Icons/libero.ico"
+        WindowStyle="None"
+        ResizeMode="CanResize"
+        WindowState="Normal"
+        ShowInTaskbar="True"
+        Topmost="False"
         WindowStartupLocation="CenterScreen">
+
+    <!-- Thanh tiêu đề tự vẽ: WindowStyle=None + WindowChrome (kéo, đổi cỡ 4 cạnh/4 góc, snap do Windows xử lý).
+         CaptionHeight khớp chiều cao TitleBarView (40). Không dùng AllowsTransparency. -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="40"
+                      ResizeBorderThickness="6"
+                      GlassFrameThickness="0"
+                      CornerRadius="0"
+                      UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
 
     <!-- DataContext: ShellViewModel (gán trong App.xaml.cs) -->
     <Window.InputBindings>
         <KeyBinding Key="Escape" Command="{Binding EscapeCommand}" />
     </Window.InputBindings>
 
+    <DockPanel LastChildFill="True">
+
+    <!-- Thanh tiêu đề cấp cửa sổ, nằm trên mọi màn hình (kể cả màn đăng nhập) -->
+    <shell:TitleBarView DockPanel.Dock="Top" />
+
     <Grid>
+
+        <!-- Nền động theo prototype (".dc"): vân giấy + họa tiết nổi + kính lúp bay. Nằm dưới cùng, không nhận chuột/phím.
+             Chỉ có MỘT instance cho cả ứng dụng nên đổi màn hình/theme không tạo thêm animation. -->
+        <Rectangle Fill="{StaticResource Brush.PaperNoise}" Opacity="0.7" IsHitTestVisible="False" />
+        <controls:DecorBackground IsDark="{Binding IsDarkTheme}" />
 
         <!-- Khung chính: sidebar | (thanh trên + nội dung). Ẩn hẳn khi chưa đăng nhập. -->
         <Grid Visibility="{Binding IsAuthenticated, Converter={StaticResource BoolToVis}}">
@@ -81,4 +108,5 @@
         <shell:DialogOverlayView />
 
     </Grid>
+    </DockPanel>
 </Window>

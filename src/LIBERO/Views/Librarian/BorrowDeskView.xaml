@@ -39,9 +39,9 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <controls:FormField Label="Mã vạch / ISBN của sách" Margin="0">
+                        <controls:FormField Label="Mã vạch bản sao" Margin="0">
                             <TextBox Style="{StaticResource AppTextBox}"
-                                     helpers:InputAssist.Hint="Quét mã vạch hoặc nhập ISBN, mã sách"
+                                     helpers:InputAssist.Hint="Quét mã vạch bản sao, vd. LB-000123"
                                      IsEnabled="{Binding IsEligible}"
                                      Text="{Binding BookCode, UpdateSourceTrigger=PropertyChanged}">
                                 <TextBox.InputBindings>
@@ -50,7 +50,7 @@
                             </TextBox>
                         </controls:FormField>
                         <Button Grid.Column="1" Style="{StaticResource GoldButton}" Margin="12,24,0,0" VerticalAlignment="Top"
-                                Content="Thêm sách" Command="{Binding AddBookCommand}" />
+                                Content="Thêm bản sao" Command="{Binding AddBookCommand}" />
                     </Grid>
                 </StackPanel>
             </md:Card>
@@ -68,7 +68,7 @@
                                                     CellTemplate="{StaticResource BookCellPlainTemplate}"
                                                     HeaderStyle="{StaticResource AppDataGridColumnHeaderLeft}"
                                                     CellStyle="{StaticResource AppDataGridCellStretch}" />
-                            <DataGridTextColumn Header="ISBN" Binding="{Binding Isbn}" Width="150" ElementStyle="{StaticResource CenteredCellText}" />
+                            <DataGridTextColumn Header="Mã vạch" Binding="{Binding Barcode}" Width="130" ElementStyle="{StaticResource CenteredCellText}" />
                             <DataGridTextColumn Header="Ký hiệu" Binding="{Binding CallNumber}" Width="110" ElementStyle="{StaticResource CenteredCellText}" />
                             <DataGridTemplateColumn Header="" Width="70">
                                 <DataGridTemplateColumn.CellTemplate>
@@ -83,7 +83,7 @@
                             </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <TextBlock Text="Chưa quét cuốn sách nào. Kiểm tra thẻ độc giả rồi quét từng cuốn." Style="{StaticResource Muted}"
+                    <TextBlock Text="Chưa quét bản sao nào. Kiểm tra thẻ độc giả rồi quét mã vạch từng bản." Style="{StaticResource Muted}"
                                HorizontalAlignment="Center" Margin="0,24,0,28"
                                Visibility="{Binding HasCart, Converter={StaticResource InverseBoolToVis}}" />
                 </StackPanel>
@@ -114,6 +114,8 @@
                             <StackPanel>
                                 <TextBlock Text="Nợ phạt đã ghi nhận" Style="{StaticResource Label}" />
                                 <TextBlock Text="{Binding DebtText}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource DangerBrush}" />
+                                <Button Style="{StaticResource OutlineButtonSmall}" Content="Thu tiền mặt" Margin="0,8,0,0" HorizontalAlignment="Left"
+                                        Command="{Binding CollectDebtCommand}" Visibility="{Binding HasDebt, Converter={StaticResource BoolToVis}}" />
                             </StackPanel>
                         </Border>
                     </UniformGrid>

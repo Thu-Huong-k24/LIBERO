@@ -13,7 +13,11 @@
                     xmlns:readerVm="clr-namespace:LIBERO.ViewModels.Reader"
                     xmlns:reader="clr-namespace:LIBERO.Views.Reader"
                     xmlns:librarianVm="clr-namespace:LIBERO.ViewModels.Librarian"
-                    xmlns:librarian="clr-namespace:LIBERO.Views.Librarian">
+                    xmlns:librarian="clr-namespace:LIBERO.Views.Librarian"
+                    xmlns:adminVm="clr-namespace:LIBERO.ViewModels.Admin"
+                    xmlns:admin="clr-namespace:LIBERO.Views.Admin"
+                    xmlns:reportsVm="clr-namespace:LIBERO.ViewModels.Reports"
+                    xmlns:reports="clr-namespace:LIBERO.Views.Reports">
 
     <!--
         ViewModel-first: mỗi ViewModel được ánh xạ tới View tương ứng.
@@ -81,12 +85,45 @@
         <auth:ForgotPasswordView />
     </DataTemplate>
 
+    <DataTemplate DataType="{x:Type readerVm:WishlistViewModel}">
+        <reader:WishlistView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type readerVm:AccountViewModel}">
+        <reader:AccountView />
+    </DataTemplate>
+
+    <!-- Quản trị viên và Báo cáo (Giai đoạn 7) -->
+    <DataTemplate DataType="{x:Type adminVm:AdminDashboardViewModel}">
+        <admin:AdminDashboardView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type adminVm:UserManagementViewModel}">
+        <admin:UserManagementView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type adminVm:SystemConfigViewModel}">
+        <admin:SystemConfigView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type reportsVm:ReportsViewModel}">
+        <reports:ReportsView />
+    </DataTemplate>
+
     <!-- Hộp thoại -->
     <DataTemplate DataType="{x:Type dialogsVm:ConfirmDialogViewModel}">
         <dialogs:ConfirmDialogView />
     </DataTemplate>
+    <DataTemplate DataType="{x:Type dialogsVm:LockReasonDialogViewModel}">
+        <dialogs:LockReasonDialogView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type dialogsVm:UserEditorDialogViewModel}">
+        <dialogs:UserEditorDialogView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type dialogsVm:BookCopiesDialogViewModel}">
+        <dialogs:BookCopiesDialogView />
+    </DataTemplate>
     <DataTemplate DataType="{x:Type dialogsVm:MessageDialogViewModel}">
         <dialogs:MessageDialogView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type dialogsVm:StaffProfileDialogViewModel}">
+        <dialogs:StaffProfileDialogView />
     </DataTemplate>
 
     <!-- Toast -->

@@ -4,6 +4,7 @@ using LIBERO.Models;
 using LIBERO.Services.Data;
 using LIBERO.Services.Dialogs;
 using LIBERO.Services.Navigation;
+using LIBERO.ViewModels.Dialogs;
 using LIBERO.Services.Toasts;
 using LIBERO.ViewModels.Base;
 using LIBERO.ViewModels.Pages;
@@ -31,6 +32,7 @@ public sealed class ManageBooksViewModel : AsyncPageViewModelBase
     private readonly IFileDialogService _files;
     private readonly IToastService _toasts;
     private readonly INavigationService _navigation;
+    private readonly IDialogService _dialogs;
 
     private string _keyword = string.Empty;
     private FilterOption<string?> _selectedCategory = new("Tất cả thể loại", null);
@@ -46,8 +48,10 @@ public sealed class ManageBooksViewModel : AsyncPageViewModelBase
         IBookExportService export,
         IFileDialogService files,
         IToastService toasts,
-        INavigationService navigation)
+        INavigationService navigation,
+        IDialogService dialogs)
     {
+        _dialogs = dialogs;
         _books = books;
         _export = export;
         _files = files;
@@ -63,6 +67,7 @@ public sealed class ManageBooksViewModel : AsyncPageViewModelBase
                 _navigation.Navigate(AppRoute.AddEditBook, book.Id);
             }
         });
+        ManageCopiesCommand = new AsyncRelayCommand(ManageCopiesAsync);
         ClearFiltersCommand = new RelayCommand(_ => ClearFilters());
         ExportCommand = new AsyncRelayCommand(ExportAsync);
 
@@ -86,6 +91,9 @@ public sealed class ManageBooksViewModel : AsyncPageViewModelBase
     public ICommand AddBookCommand { get; }
     public ICommand EditBookCommand { get; }
     public ICommand ClearFiltersCommand { get; }
+
+    /// <summary>Mở hộp thoại bản sao của một đầu sách; tải lại danh sách khi đóng vì tồn kho có thể đã đổi.</summary>
+    public ICommand ManageCopiesCommand { get; }
     public ICommand ExportCommand { get; }
 
     public string Keyword
@@ -225,6 +233,17 @@ public sealed class ManageBooksViewModel : AsyncPageViewModelBase
             result.Message ?? (result.Success ? "Đã xuất file." : "Không thể xuất file."),
             result.Success ? ToastKind.Success : ToastKind.Danger,
             "Xuất dữ liệu");
+    }
+
+    private async Task ManageCopiesAsync(object? parameter)
+    {
+        if (parameter is not Book book)
+        {
+            return;
+        }
+
+        await _dialogs.ShowAsync(new BookCopiesDialogViewModel(_books, _toasts, book));
+        StartLoad();
     }
 
     private void SetKeyword(string? value, bool pushToShell)

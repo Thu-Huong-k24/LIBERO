@@ -1,29 +1,28 @@
 using LIBERO.Models;
+using LIBERO.Services.Auth;
 
 namespace LIBERO.Services.Session;
 
-/// <summary>Ngữ cảnh demo với 3 người dùng mẫu từ prototype. Mặc định là Độc giả.</summary>
+/// <summary>
+/// Phiên đăng nhập của bản demo (bộ nhớ). Khởi đầu và sau khi đăng xuất là "chưa đăng nhập": không có người dùng,
+/// không giữ lại mã/tên/vai trò của phiên trước.
+/// </summary>
 public sealed class DemoSessionContext : ISessionContext
 {
-    private static readonly Dictionary<UserRole, string> Names = new()
+    private AuthenticatedUser? _user;
+
+    public DemoSessionContext()
     {
-        [UserRole.Reader] = "Lê Minh Anh",
-        [UserRole.Librarian] = "Nguyễn Thị Lan",
-        [UserRole.Admin] = "Trần Văn Kiên"
-    };
+        SyncSeed();
+    }
 
-    public UserRole CurrentRole { get; private set; } = UserRole.Reader;
+    public bool IsSignedIn => _user != null;
 
-    private static readonly Dictionary<UserRole, string> Ids = new()
-    {
-        [UserRole.Reader] = "22520001",
-        [UserRole.Librarian] = "NV0007",
-        [UserRole.Admin] = "AD0001"
-    };
+    public UserRole CurrentRole => _user?.Role ?? UserRole.Reader;
 
-    public string UserId => Ids[CurrentRole];
+    public string UserId => _user?.Id ?? string.Empty;
 
-    public string DisplayName => Names[CurrentRole];
+    public string DisplayName => _user?.FullName ?? string.Empty;
 
     public string Initials
     {
@@ -34,24 +33,36 @@ public sealed class DemoSessionContext : ISessionContext
         }
     }
 
-    public string RoleDisplayName => CurrentRole switch
-    {
-        UserRole.Reader => "Độc giả",
-        UserRole.Librarian => "Thủ thư",
-        UserRole.Admin => "Quản trị viên",
-        _ => string.Empty
-    };
+    public string RoleDisplayName => _user == null
+        ? string.Empty
+        : CurrentRole switch
+        {
+            UserRole.Reader => "Độc giả",
+            UserRole.Librarian => "Thủ thư",
+            UserRole.Admin => "Quản trị viên",
+            _ => string.Empty
+        };
 
     public event EventHandler? SessionChanged;
 
-    public void SwitchRole(UserRole role)
+    public void SignIn(AuthenticatedUser user)
     {
-        if (role == CurrentRole)
-        {
-            return;
-        }
-
-        CurrentRole = role;
+        _user = user ?? throw new ArgumentNullException(nameof(user));
+        SyncSeed();
         SessionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void SignOut()
+    {
+        _user = null;
+        SyncSeed();
+        SessionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Báo cho kho dữ liệu mẫu biết ai đang thao tác để Audit Log ghi đúng người thực hiện (BR-36).</summary>
+    private void SyncSeed()
+    {
+        LIBERO.Data.Mock.MockDataSeed.CurrentUserId = UserId;
+        LIBERO.Data.Mock.MockDataSeed.CurrentUserName = DisplayName;
     }
 }

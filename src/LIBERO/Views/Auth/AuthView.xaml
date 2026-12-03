@@ -4,8 +4,9 @@
              xmlns:controls="clr-namespace:LIBERO.Controls"
              xmlns:auth="clr-namespace:LIBERO.Views.Auth">
 
-    <!-- Màn xác thực toàn cửa sổ. DataContext: AuthViewModel -->
-    <Grid Background="{DynamicResource BackgroundBrush}">
+    <!-- Màn xác thực toàn cửa sổ. DataContext: AuthViewModel.
+         Nền trong suốt để nền động của cửa sổ (DecorBackground, theo prototype) hiện phía sau thẻ đăng nhập. -->
+    <Grid Background="Transparent">
 
         <ScrollViewer x:Name="AuthScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <Grid MinHeight="{Binding ViewportHeight, ElementName=AuthScroll}">

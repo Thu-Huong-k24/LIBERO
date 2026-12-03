@@ -13,7 +13,7 @@ namespace LIBERO.ViewModels.Librarian;
 /// <summary>
 /// Tab "Trả sách" của quầy (UC-11): quét mã sách, chọn phiếu mượn đang mở, chọn tình trạng (Tốt / Hỏng / Mất), xem phí
 /// (phạt quá hạn BR-05, đền bù BR-06) rồi xác nhận. Công thức phí dùng chung LoanPolicy; ghi dữ liệu do ILoanService.
-/// Vì chưa có BookCopy, một mã sách có thể khớp nhiều phiếu: thủ thư chọn đúng phiếu của độc giả đang trả.
+/// Quét mã vạch bản sao nên xác định đúng một phiếu; ISBN không dùng để trả.
 /// </summary>
 public sealed class ReturnDeskViewModel : ViewModelBase
 {
@@ -140,33 +140,27 @@ public sealed class ReturnDeskViewModel : ViewModelBase
     {
         if (string.IsNullOrWhiteSpace(_scanCode))
         {
-            ScanMessage = "Nhập hoặc quét mã vạch / ISBN của sách trả.";
+            ScanMessage = "Nhập hoặc quét mã vạch của bản sao cần trả.";
             return;
         }
 
         SetBusy(true);
         try
         {
-            var loans = await _loans.FindActiveLoansAsync(_scanCode);
+            var found = await _loans.FindActiveLoanAsync(_scanCode);
             Candidates.Clear();
             SelectedLoan = null;
 
-            if (loans.Count == 0)
+            if (!found.Success || found.Value == null)
             {
-                ScanMessage = "Không tìm thấy phiếu đang mượn nào khớp với mã này.";
+                ScanMessage = found.Message ?? "Không tìm thấy phiếu đang mượn nào khớp với mã này.";
             }
             else
             {
+                // Mã vạch xác định đúng một bản sao nên có tối đa một phiếu đang mở
                 ScanMessage = string.Empty;
-                foreach (var loan in loans)
-                {
-                    Candidates.Add(new LoanRowViewModel(loan, MockDataSeed.Now, null));
-                }
-
-                if (Candidates.Count == 1)
-                {
-                    SelectedLoan = Candidates[0];
-                }
+                Candidates.Add(new LoanRowViewModel(found.Value, MockDataSeed.Now, null));
+                SelectedLoan = Candidates[0];
             }
 
             OnPropertyChanged(nameof(HasCandidates));

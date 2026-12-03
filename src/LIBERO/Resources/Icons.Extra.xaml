@@ -11,4 +11,9 @@
     <Geometry x:Key="Icon.calendar">M3 6h18v15H3zM3 10h18M8 3v4M16 3v4</Geometry>
     <Geometry x:Key="Icon.refresh">M21 12a9 9 0 1 1-3-6.7M21 4v5h-5</Geometry>
 
+    <!-- Nút điều khiển cửa sổ (thanh tiêu đề): thu nhỏ, phóng to, khôi phục. Nút đóng dùng Icon.x có sẵn. -->
+    <Geometry x:Key="Icon.minimize">M5 12h14</Geometry>
+    <Geometry x:Key="Icon.maximize">M5 5h14v14H5z</Geometry>
+    <Geometry x:Key="Icon.restore">M8 8h11v11H8zM5 16V5h11</Geometry>
+
 </ResourceDictionary>

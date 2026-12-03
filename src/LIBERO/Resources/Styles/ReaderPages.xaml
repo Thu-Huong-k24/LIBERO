@@ -8,6 +8,91 @@
         Màu cố định ở ô tìm kiếm hero và chip: nền luôn sáng nên chữ luôn tối, giống prototype ở cả chế độ sáng/tối.
     -->
 
+    <!--
+        Nút "Tìm sách" trong khối tìm kiếm hero: viên thuốc (cao 44, bo 22) nằm lọt trong khung tìm kiếm bo 28 (viền cách 6)
+        nên cả thanh nhìn như một thành phần. Template sao chép AppButtonTemplate (Hover nâng + sáng, Pressed thu 0.98,
+        Disabled mờ 0.4), chỉ đổi bán kính bo.
+    -->
+    <ControlTemplate x:Key="HeroSearchButtonTemplate" TargetType="Button">
+        <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5">
+            <Grid.RenderTransform>
+                <TransformGroup>
+                    <ScaleTransform x:Name="Scale" ScaleX="1" ScaleY="1" />
+                    <TranslateTransform x:Name="Lift" X="0" Y="0" />
+                </TransformGroup>
+            </Grid.RenderTransform>
+            <Border x:Name="Bd"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="22"
+                    SnapsToDevicePixels="True" />
+            <Border x:Name="Shine"
+                    Background="White"
+                    Opacity="0"
+                    CornerRadius="22"
+                    IsHitTestVisible="False" />
+            <ContentPresenter Margin="{TemplateBinding Padding}"
+                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                              RecognizesAccessKey="True"
+                              SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+        </Grid>
+        <ControlTemplate.Triggers>
+            <MultiTrigger>
+                <MultiTrigger.Conditions>
+                    <Condition Property="IsMouseOver" Value="True" />
+                    <Condition Property="IsEnabled" Value="True" />
+                </MultiTrigger.Conditions>
+                <MultiTrigger.EnterActions>
+                    <BeginStoryboard>
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="Lift" Storyboard.TargetProperty="Y" To="-2" Duration="0:0:0.15" />
+                            <DoubleAnimation Storyboard.TargetName="Shine" Storyboard.TargetProperty="Opacity" To="0.12" Duration="0:0:0.15" />
+                        </Storyboard>
+                    </BeginStoryboard>
+                </MultiTrigger.EnterActions>
+                <MultiTrigger.ExitActions>
+                    <BeginStoryboard>
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="Lift" Storyboard.TargetProperty="Y" To="0" Duration="0:0:0.15" />
+                            <DoubleAnimation Storyboard.TargetName="Shine" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.15" />
+                        </Storyboard>
+                    </BeginStoryboard>
+                </MultiTrigger.ExitActions>
+            </MultiTrigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Trigger.EnterActions>
+                    <BeginStoryboard>
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="Scale" Storyboard.TargetProperty="ScaleX" To="0.98" Duration="0:0:0.08" />
+                            <DoubleAnimation Storyboard.TargetName="Scale" Storyboard.TargetProperty="ScaleY" To="0.98" Duration="0:0:0.08" />
+                        </Storyboard>
+                    </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                    <BeginStoryboard>
+                        <Storyboard>
+                            <DoubleAnimation Storyboard.TargetName="Scale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.08" />
+                            <DoubleAnimation Storyboard.TargetName="Scale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.08" />
+                        </Storyboard>
+                    </BeginStoryboard>
+                </Trigger.ExitActions>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Root" Property="Opacity" Value="0.4" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <Style x:Key="HeroSearchButton" TargetType="Button" BasedOn="{StaticResource GoldButton}">
+        <Setter Property="Height" Value="44" />
+        <Setter Property="MinWidth" Value="112" />
+        <Setter Property="Padding" Value="26,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Template" Value="{StaticResource HeroSearchButtonTemplate}" />
+    </Style>
+
     <!-- Ô nhập trong khối tìm kiếm hero (nền trắng) -->
     <Style x:Key="HeroSearchTextBox" TargetType="TextBox">
         <Setter Property="Foreground" Value="#2F2722" />
@@ -41,6 +126,30 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!--
+        Mascot trong khung tròn ở hero (prototype .hm: 160px, nền #FFF5E6, viền mờ 7px, mascot 128px).
+        Màu cố định như ô tìm kiếm hero: nền tròn luôn sáng ở cả chế độ sáng/tối.
+    -->
+    <Style x:Key="MascotCircle" TargetType="Border">
+        <Setter Property="Width" Value="174" />
+        <Setter Property="Height" Value="174" />
+        <Setter Property="CornerRadius" Value="87" />
+        <Setter Property="BorderThickness" Value="7" />
+        <Setter Property="BorderBrush" Value="#1FFFFFFF" />
+        <Setter Property="Background" Value="#FFF5E6" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+    </Style>
+
+    <Style x:Key="MascotCircleImage" TargetType="Image">
+        <Setter Property="Width" Value="128" />
+        <Setter Property="Height" Value="128" />
+        <Setter Property="Stretch" Value="Uniform" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="RenderOptions.BitmapScalingMode" Value="HighQuality" />
     </Style>
 
     <!-- Chip từ khóa phổ biến trên hero -->

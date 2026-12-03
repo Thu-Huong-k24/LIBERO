@@ -7,7 +7,7 @@ namespace LIBERO.Services.Data;
 public sealed class MockLoanService : ILoanService
 {
     private static readonly TimeSpan Latency = TimeSpan.FromMilliseconds(150);
-    private static int _nextNumber = 2407;
+    private static int _nextNumber = 2500;
 
     public async Task<PagedResult<Loan>> GetLoansAsync(LoanQuery query, CancellationToken cancellationToken = default)
     {
@@ -62,7 +62,7 @@ public sealed class MockLoanService : ILoanService
         var loans = MockDataSeed.Loans.Where(l => l.BorrowerId == member.Id).ToList();
         var active = loans.Count(l => l.Status != LoanStatus.Returned);
         var overdue = loans.Where(l => l.Status == LoanStatus.Overdue).ToList();
-        var recordedDebt = loans.Where(l => l.ReturnDate != null && l.Fine > 0 && !l.IsFinePaid).Sum(l => l.Fine);
+        var recordedDebt = loans.Where(l => l.HasUnpaidRecordedFine).Sum(l => l.Fine);
 
         string? reason = null;
         if (member.Role != UserRole.Reader)
@@ -89,7 +89,71 @@ public sealed class MockLoanService : ILoanService
         return new BorrowEligibility(member, active, overdue.Count, recordedDebt, reason == null, reason);
     }
 
-    public async Task<ServiceResult<IReadOnlyList<Loan>>> CreateLoansAsync(string memberId, IReadOnlyList<string> bookIds, CancellationToken cancellationToken = default)
+    /// <summary>true nếu mã trông như ISBN hoặc trùng ISBN/mã của một đầu sách (không phải mã vạch bản sao).</summary>
+    private static bool IsBookLevelCode(string normalized)
+    {
+        var digits = normalized.Replace("-", string.Empty).Replace(" ", string.Empty);
+        if (digits.Length is 10 or 13 && digits.All(char.IsDigit))
+        {
+            return true;
+        }
+
+        return MockDataSeed.Books.Any(b => string.Equals(b.Id, normalized, StringComparison.OrdinalIgnoreCase)
+                                           || string.Equals(b.Isbn.Replace("-", string.Empty), digits, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private const string BookLevelMessage = "Đây là ISBN/mã đầu sách, không dùng để mượn hoặc trả. Hãy quét mã vạch dán trên từng bản sao (dạng LB-000123).";
+
+    public async Task<ServiceResult<ScannedCopy>> ScanCopyForBorrowAsync(string memberId, string code, CancellationToken cancellationToken = default)
+    {
+        await Task.Delay(Latency, cancellationToken);
+        var result = ValidateCopyForBorrow(memberId, code);
+        return result.Success ? ServiceResult<ScannedCopy>.Ok(result.Value!) : ServiceResult<ScannedCopy>.Fail(result.Message!);
+    }
+
+    private static ServiceResult<ScannedCopy> ValidateCopyForBorrow(string memberId, string code)
+    {
+        var normalized = (code ?? string.Empty).Trim().ToUpperInvariant();
+        if (normalized.Length == 0)
+        {
+            return ServiceResult<ScannedCopy>.Fail("Nhập hoặc quét mã vạch của bản sao.");
+        }
+
+        var scanned = MockDataSeed.FindCopy(normalized);
+        if (scanned == null)
+        {
+            return ServiceResult<ScannedCopy>.Fail(IsBookLevelCode(normalized) ? BookLevelMessage : "Không tìm thấy bản sao với mã vạch này.");
+        }
+
+        var copy = scanned.Copy;
+        switch (copy.Status)
+        {
+            case CopyStatus.Unavailable:
+                return ServiceResult<ScannedCopy>.Fail($"Bản {copy.Barcode} không khả dụng ({(copy.Condition == CopyCondition.Lost ? "đã mất" : "đang hỏng")}), không thể cho mượn.");
+            case CopyStatus.Borrowed:
+                return ServiceResult<ScannedCopy>.Fail($"Bản {copy.Barcode} đang được độc giả khác mượn.");
+            case CopyStatus.Reserved:
+                var reservation = MockDataSeed.Reservations.FirstOrDefault(r => r.IsActive && r.CopyBarcode == copy.Barcode);
+                if (reservation == null || !string.Equals(reservation.UserId, memberId?.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    return ServiceResult<ScannedCopy>.Fail($"Bản {copy.Barcode} đang được giữ cho độc giả khác.");
+                }
+
+                if (reservation.Status != ReservationStatus.Confirmed)
+                {
+                    return ServiceResult<ScannedCopy>.Fail($"Đơn đặt giữ {reservation.Id} chưa được xác nhận. Hãy xác nhận đơn trước khi cho mượn (BR-13).");
+                }
+
+                break;
+        }
+
+        var already = MockDataSeed.Loans.Any(l => l.Status != LoanStatus.Returned && l.BorrowerId.Equals(memberId?.Trim(), StringComparison.OrdinalIgnoreCase) && l.BookId == scanned.Book.Id);
+        return already
+            ? ServiceResult<ScannedCopy>.Fail($"Độc giả đang mượn một bản của “{scanned.Title}”. Mỗi đầu sách chỉ mượn một bản mỗi lần.")
+            : ServiceResult<ScannedCopy>.Ok(scanned);
+    }
+
+    public async Task<ServiceResult<IReadOnlyList<Loan>>> CreateLoansAsync(string memberId, IReadOnlyList<string> copyBarcodes, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
 
@@ -99,81 +163,121 @@ public sealed class MockLoanService : ILoanService
             return ServiceResult<IReadOnlyList<Loan>>.Fail(eligibility.Reason ?? "Độc giả không đủ điều kiện mượn.");
         }
 
-        if (bookIds.Count == 0)
+        if (copyBarcodes.Count == 0)
         {
-            return ServiceResult<IReadOnlyList<Loan>>.Fail("Chưa có cuốn sách nào trong phiếu mượn.");
+            return ServiceResult<IReadOnlyList<Loan>>.Fail("Chưa có bản sao nào trong phiếu mượn.");
         }
 
-        if (bookIds.Distinct().Count() != bookIds.Count)
+        if (copyBarcodes.Select(c => c.Trim().ToUpperInvariant()).Distinct().Count() != copyBarcodes.Count)
         {
-            return ServiceResult<IReadOnlyList<Loan>>.Fail("Phiếu mượn có sách bị trùng.");
+            return ServiceResult<IReadOnlyList<Loan>>.Fail("Phiếu mượn có mã vạch bị trùng.");
         }
 
-        if (eligibility.ActiveLoans + bookIds.Count > LoanPolicy.MaxActiveLoans)
+        if (eligibility.ActiveLoans + copyBarcodes.Count > LoanPolicy.MaxActiveLoans)
         {
             return ServiceResult<IReadOnlyList<Loan>>.Fail(
                 $"Độc giả đã mượn {eligibility.ActiveLoans}/{LoanPolicy.MaxActiveLoans}, chỉ được thêm tối đa {LoanPolicy.MaxActiveLoans - eligibility.ActiveLoans} cuốn.");
         }
 
         // Kiểm tra toàn bộ trước khi ghi để giao dịch không dở dang
-        var books = new List<Book>();
-        foreach (var bookId in bookIds)
+        var scanned = new List<ScannedCopy>();
+        foreach (var barcode in copyBarcodes)
         {
-            var book = MockDataSeed.Books.FirstOrDefault(b => b.Id == bookId);
-            if (book == null)
+            var check = ValidateCopyForBorrow(eligibility.Member.Id, barcode);
+            if (!check.Success)
             {
-                return ServiceResult<IReadOnlyList<Loan>>.Fail("Không tìm thấy một trong các cuốn sách.");
+                return ServiceResult<IReadOnlyList<Loan>>.Fail(check.Message ?? "Bản sao không hợp lệ.");
             }
 
-            if (book.AvailableCopies < 1)
+            if (scanned.Any(s => s.Book.Id == check.Value!.Book.Id))
             {
-                return ServiceResult<IReadOnlyList<Loan>>.Fail($"“{book.Title}” đã hết hoặc đang được người khác đặt giữ.");
+                return ServiceResult<IReadOnlyList<Loan>>.Fail($"Phiếu mượn có hai bản của “{check.Value!.Title}”.");
             }
 
-            books.Add(book);
+            scanned.Add(check.Value!);
         }
 
         var now = MockDataSeed.Now;
         var created = new List<Loan>();
-        foreach (var book in books)
+        foreach (var item in scanned)
         {
             var loan = new Loan
             {
                 Id = $"TX-{_nextNumber++}",
-                BookId = book.Id,
-                BookTitle = book.Title,
+                BookId = item.Book.Id,
+                BookTitle = item.Book.Title,
                 BorrowerId = eligibility.Member.Id,
                 BorrowerName = eligibility.Member.FullName,
-                Book = book,
+                Book = item.Book,
+                CopyBarcode = item.Barcode,
                 BorrowDate = now,
                 DueDate = now.Date.AddDays(LoanPolicy.LoanDays),
-                Status = LoanStatus.Borrowing
+                Status = LoanStatus.Borrowing,
+                FinePerDay = LoanPolicy.FinePerDay,
+                ProcessingFee = LoanPolicy.ProcessingFee
             };
 
+            // BR-13: mượn từ đơn đặt giữ đã xác nhận thì hoàn tất đơn đó
+            var reservation = MockDataSeed.Reservations.FirstOrDefault(r => r.IsActive && r.CopyBarcode == item.Barcode);
+            if (reservation != null)
+            {
+                reservation.Status = ReservationStatus.Completed;
+                reservation.CopyBarcode = string.Empty;
+            }
+
+            item.Copy.Status = CopyStatus.Borrowed;
             MockDataSeed.Loans.Add(loan);
-            book.AvailableCopies--;
+            MockDataSeed.Audit(AuditCategory.Borrowing, "Lập phiếu mượn", loan.Id, $"{loan.BorrowerName} mượn “{loan.BookTitle}” ({loan.CopyBarcode}), hạn {loan.DueDate:dd/MM/yyyy}.");
             created.Add(loan);
         }
 
         return ServiceResult<IReadOnlyList<Loan>>.Ok(created, $"Mượn sách thành công: {created.Count} cuốn, hạn trả {created[0].DueDate:dd/MM/yyyy}.");
     }
 
-    public async Task<IReadOnlyList<Loan>> FindActiveLoansAsync(string code, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<Loan>> FindActiveLoanAsync(string code, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
 
-        static string Normalize(string? value) => (value ?? string.Empty).Replace("-", string.Empty).Replace(" ", string.Empty).Trim().ToUpperInvariant();
-        var wanted = Normalize(code);
-        if (wanted.Length == 0)
+        var normalized = (code ?? string.Empty).Trim().ToUpperInvariant();
+        if (normalized.Length == 0)
         {
-            return Array.Empty<Loan>();
+            return ServiceResult<Loan>.Fail("Nhập hoặc quét mã vạch của bản sao cần trả.");
         }
 
-        return MockDataSeed.Loans
-            .Where(l => l.Status != LoanStatus.Returned)
-            .Where(l => Normalize(l.Id) == wanted || Normalize(l.BookId) == wanted || Normalize(l.Book?.Isbn) == wanted)
-            .OrderBy(l => l.DueDate)
-            .ToList();
+        var loan = MockDataSeed.Loans.FirstOrDefault(l => l.Status != LoanStatus.Returned
+            && (string.Equals(l.CopyBarcode, normalized, StringComparison.OrdinalIgnoreCase) || string.Equals(l.Id, normalized, StringComparison.OrdinalIgnoreCase)));
+        if (loan != null)
+        {
+            return ServiceResult<Loan>.Ok(loan);
+        }
+
+        if (MockDataSeed.FindCopy(normalized) is { } scanned)
+        {
+            return ServiceResult<Loan>.Fail($"Bản {scanned.Barcode} (“{scanned.Title}”) hiện không có phiếu mượn đang mở.");
+        }
+
+        return ServiceResult<Loan>.Fail(IsBookLevelCode(normalized) ? BookLevelMessage : "Không tìm thấy bản sao hay phiếu mượn nào khớp với mã này.");
+    }
+
+    public async Task<ServiceResult<decimal>> CollectFinesAsync(string memberId, CancellationToken cancellationToken = default)
+    {
+        await Task.Delay(Latency, cancellationToken);
+        var debts = MockDataSeed.Loans.Where(l => l.BorrowerId == memberId && l.HasUnpaidRecordedFine).ToList();
+        if (debts.Count == 0)
+        {
+            return ServiceResult<decimal>.Fail("Độc giả không có khoản nợ phạt nào cần thu.");
+        }
+
+        var total = debts.Sum(l => l.Fine);
+        foreach (var loan in debts)
+        {
+            loan.IsFinePaid = true;
+            loan.FinePaidAt = MockDataSeed.Now;
+            loan.FineCollectedBy = MockDataSeed.CurrentUserId;
+        }
+
+        MockDataSeed.Audit(AuditCategory.Borrowing, "Thu tiền phạt", memberId, $"Thu {total:N0} ₫ tiền mặt ({debts.Count} khoản).");
+        return ServiceResult<decimal>.Ok(total, $"Đã thu {total:N0} ₫ tiền mặt, xóa nợ phạt của độc giả.");
     }
 
     public async Task<ServiceResult<Loan>> ReturnBookAsync(string loanId, ReturnCondition condition, bool feeCollected, CancellationToken cancellationToken = default)
@@ -192,8 +296,9 @@ public sealed class MockLoanService : ILoanService
         }
 
         var now = MockDataSeed.Now;
-        var lateFine = LoanPolicy.LateFine(loan.DueDate, now);
-        var compensation = condition == ReturnCondition.Good || loan.Book == null ? 0 : LoanPolicy.Compensation(loan.Book.Price);
+        // BR-35: dùng mức phạt/phí đã chụp lúc lập phiếu (đổi cấu hình không áp ngược)
+        var lateFine = LoanPolicy.LateFine(loan.DueDate, now, loan.FinePerDay);
+        var compensation = condition == ReturnCondition.Good || loan.Book == null ? 0 : LoanPolicy.Compensation(loan.Book.Price, loan.ProcessingFee);
         var total = lateFine + compensation;
 
         loan.ReturnDate = now;
@@ -201,13 +306,20 @@ public sealed class MockLoanService : ILoanService
         loan.ReturnCondition = condition;
         loan.Fine = total;
         loan.IsFinePaid = total > 0 && feeCollected;
+        loan.FinePaidAt = loan.IsFinePaid ? now : null;
+        loan.FineCollectedBy = loan.IsFinePaid ? MockDataSeed.CurrentUserId : null;
 
-        // BR-09: tăng khả dụng khi trả (không vượt tổng). SRS chưa quy định tồn kho cho sách Hỏng/Mất
-        // nên chỉ tăng khi sách còn tốt; hai trường hợp kia chờ quy định bổ sung.
-        if (condition == ReturnCondition.Good && loan.Book != null && loan.Book.AvailableCopies < loan.Book.TotalCopies)
+        // BR-09 / BR-18: bản tốt trở lại kho; bản hỏng/mất chuyển Unavailable, không tính khả dụng
+        var scanned = MockDataSeed.FindCopy(loan.CopyBarcode);
+        if (scanned != null)
         {
-            loan.Book.AvailableCopies++;
+            scanned.Copy.Status = condition == ReturnCondition.Good ? CopyStatus.Available : CopyStatus.Unavailable;
+            scanned.Copy.Condition = condition switch { ReturnCondition.Damaged => CopyCondition.Damaged, ReturnCondition.Lost => CopyCondition.Lost, _ => CopyCondition.Good };
+            scanned.Copy.Note = condition == ReturnCondition.Good ? string.Empty : $"Ghi nhận khi trả sách ({loan.Id}).";
         }
+
+        MockDataSeed.Audit(AuditCategory.Borrowing, condition == ReturnCondition.Good ? "Ghi nhận trả sách" : $"Ghi nhận trả sách {(condition == ReturnCondition.Lost ? "mất" : "hỏng")}", loan.Id,
+            $"{loan.BorrowerName} trả {loan.CopyBarcode}; phí {total:N0} ₫{(total > 0 ? (loan.IsFinePaid ? " đã thu" : " ghi nợ") : string.Empty)}.");
 
         var message = total == 0
             ? "Trả sách thành công, đã cập nhật tồn kho."
@@ -272,7 +384,7 @@ public sealed class MockLoanService : ILoanService
                 return ServiceResult.Fail("Tài khoản đang có sách quá hạn. Hãy trả sách quá hạn tại quầy thủ thư trước khi gia hạn.");
             }
 
-            if (account.Any(l => l.ReturnDate != null && l.Fine > 0 && !l.IsFinePaid))
+            if (account.Any(l => l.HasUnpaidRecordedFine))
             {
                 return ServiceResult.Fail("Tài khoản đang nợ tiền phạt. Vui lòng thanh toán tại quầy thủ thư trước khi gia hạn.");
             }

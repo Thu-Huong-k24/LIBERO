@@ -15,7 +15,10 @@ public enum ReservationStatus
     Expired,
 
     /// <summary>Thủ thư từ chối đơn; sách trả về kho (BR-09).</summary>
-    Rejected
+    Rejected,
+
+    /// <summary>Độc giả đã đến nhận: đơn được dùng để lập phiếu mượn (BR-13).</summary>
+    Completed
 }
 
 /// <summary>Đơn đặt giữ sách của độc giả (giữ 72 giờ theo BR-04).</summary>
@@ -27,6 +30,9 @@ public sealed class Reservation
 
     /// <summary>Họ tên độc giả (hiển thị trong hàng đợi của thủ thư).</summary>
     public string UserName { get; init; } = string.Empty;
+    /// <summary>Mã vạch bản sao đang được giữ cho đơn này (trạng thái Reserved). Rỗng khi đơn đã kết thúc.</summary>
+    public string CopyBarcode { get; set; } = string.Empty;
+
     public DateTime RequestedAt { get; init; }
     public DateTime ExpiresAt { get; init; }
     public ReservationStatus Status { get; set; }

@@ -3,6 +3,7 @@ using System.Windows.Input;
 using LIBERO.Data.Mock;
 using LIBERO.Models;
 using LIBERO.Services.Data;
+using LIBERO.Services.Dialogs;
 using LIBERO.Services.Toasts;
 using LIBERO.ViewModels.Base;
 using LIBERO.ViewModels.Reader;
@@ -12,30 +13,31 @@ namespace LIBERO.ViewModels.Librarian;
 /// <summary>
 /// Tab "Mượn sách" của quầy (UC-10): kiểm tra thẻ độc giả theo BR-07, quét từng cuốn (kiểm tra tồn kho và hạn mức),
 /// xác nhận để lập phiếu mượn 14 ngày. Việc kiểm tra điều kiện và ghi dữ liệu do ILoanService thực hiện.
-/// "Mã vạch" hiện là ISBN hoặc mã sách (chưa có BookCopy nên chưa quét theo bản sao).
+/// Quét MÃ VẠCH của từng bản sao (BR-19); ISBN/mã đầu sách bị từ chối vì không xác định được bản sao nào.
 /// </summary>
 public sealed class BorrowDeskViewModel : ViewModelBase
 {
     private readonly ILoanService _loans;
-    private readonly IBookService _books;
     private readonly IToastService _toasts;
+    private readonly IDialogService? _dialogs;
 
     private string _memberCode = string.Empty;
     private string _bookCode = string.Empty;
     private BorrowEligibility? _eligibility;
     private bool _isBusy;
 
-    public BorrowDeskViewModel(ILoanService loans, IBookService books, IToastService toasts)
+    public BorrowDeskViewModel(ILoanService loans, IToastService toasts, IDialogService? dialogs = null)
     {
         _loans = loans;
-        _books = books;
         _toasts = toasts;
+        _dialogs = dialogs;
+        CollectDebtCommand = new AsyncRelayCommand(CollectDebtAsync, _ => HasDebt && !_isBusy);
 
         VerifyMemberCommand = new AsyncRelayCommand(VerifyMemberAsync, _ => !_isBusy);
         AddBookCommand = new AsyncRelayCommand(AddBookAsync, _ => !_isBusy);
         RemoveBookCommand = new RelayCommand(parameter =>
         {
-            if (parameter is Book book && Cart.Remove(book))
+            if (parameter is ScannedCopy copy && Cart.Remove(copy))
             {
                 RaiseCartChanged();
             }
@@ -46,7 +48,7 @@ public sealed class BorrowDeskViewModel : ViewModelBase
         Cart.CollectionChanged += (_, _) => RaiseCartChanged();
     }
 
-    public ObservableCollection<Book> Cart { get; } = new();
+    public ObservableCollection<ScannedCopy> Cart { get; } = new();
 
     public ICommand VerifyMemberCommand { get; }
     public ICommand AddBookCommand { get; }
@@ -89,6 +91,7 @@ public sealed class BorrowDeskViewModel : ViewModelBase
                 OnPropertyChanged(nameof(MemberInitials));
                 OnPropertyChanged(nameof(MemberInfo));
                 OnPropertyChanged(nameof(DebtText));
+                OnPropertyChanged(nameof(HasDebt));
                 OnPropertyChanged(nameof(IneligibleReason));
                 RaiseCartChanged();
             }
@@ -109,6 +112,11 @@ public sealed class BorrowDeskViewModel : ViewModelBase
     public string MemberInitials => _eligibility?.Member?.Initials ?? "?";
 
     public string MemberInfo => _eligibility?.Member is { } member ? $"{member.Id} · {member.RoleName}" : string.Empty;
+
+    /// <summary>Độc giả còn nợ phạt đã ghi nhận: thủ thư thu tiền mặt tại quầy (BR-16) để mở lại quyền mượn.</summary>
+    public bool HasDebt => (_eligibility?.UnpaidFines ?? 0) > 0;
+
+    public ICommand CollectDebtCommand { get; }
 
     public string DebtText => ReaderText.Money(_eligibility?.UnpaidFines ?? 0);
 
@@ -150,6 +158,41 @@ public sealed class BorrowDeskViewModel : ViewModelBase
         }
     }
 
+    private async Task CollectDebtAsync(object? parameter)
+    {
+        var member = _eligibility?.Member;
+        if (member == null || !HasDebt)
+        {
+            return;
+        }
+
+        var amount = ReaderText.Money(_eligibility!.UnpaidFines);
+        if (_dialogs != null
+            && !await _dialogs.ConfirmAsync("Thu nợ phạt", $"Xác nhận đã thu {amount} tiền mặt từ {member.FullName}?", "Đã thu tiền"))
+        {
+            return;
+        }
+
+        SetBusy(true);
+        try
+        {
+            var result = await _loans.CollectFinesAsync(member.Id);
+            _toasts.Show(
+                result.Message ?? (result.Success ? "Đã thu nợ phạt." : "Không thu được nợ phạt."),
+                result.Success ? ToastKind.Success : ToastKind.Danger,
+                "Thu nợ phạt");
+            if (result.Success)
+            {
+                // Kiểm tra lại điều kiện: hết nợ thì độc giả được mượn trở lại (BR-07)
+                Eligibility = await _loans.GetBorrowEligibilityAsync(member.Id);
+            }
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
     private async Task AddBookAsync(object? parameter)
     {
         if (!IsEligible || _eligibility?.Member == null)
@@ -160,29 +203,30 @@ public sealed class BorrowDeskViewModel : ViewModelBase
 
         if (string.IsNullOrWhiteSpace(_bookCode))
         {
-            _toasts.Show("Nhập hoặc quét mã vạch / ISBN của sách.", ToastKind.Warning, "Thiếu thông tin");
+            _toasts.Show("Nhập hoặc quét mã vạch của bản sao.", ToastKind.Warning, "Thiếu thông tin");
             return;
         }
 
         SetBusy(true);
         try
         {
-            var book = await _books.GetBookByCodeAsync(_bookCode);
-            if (book == null)
+            var scan = await _loans.ScanCopyForBorrowAsync(_eligibility.Member.Id, _bookCode);
+            if (!scan.Success || scan.Value == null)
             {
-                _toasts.Show("Không tìm thấy sách với mã vừa nhập.", ToastKind.Danger, "Không thể mượn");
+                _toasts.Show(scan.Message ?? "Không thể thêm bản sao này.", ToastKind.Danger, "Không thể mượn");
                 return;
             }
 
-            if (Cart.Any(b => b.Id == book.Id))
+            var copy = scan.Value;
+            if (Cart.Any(c => c.Barcode == copy.Barcode))
             {
-                _toasts.Show($"“{book.Title}” đã có trong phiếu mượn.", ToastKind.Warning, "Sách trùng");
+                _toasts.Show($"Bản {copy.Barcode} đã có trong phiếu mượn.", ToastKind.Warning, "Bản sao trùng");
                 return;
             }
 
-            if (book.AvailableCopies < 1)
+            if (Cart.Any(c => c.Book.Id == copy.Book.Id))
             {
-                _toasts.Show("Sách đã hết hoặc đang được người khác đặt giữ.", ToastKind.Danger, "Không thể mượn");
+                _toasts.Show($"Phiếu đã có một bản của “{copy.Title}”. Mỗi đầu sách chỉ mượn một bản.", ToastKind.Warning, "Sách trùng");
                 return;
             }
 
@@ -196,7 +240,7 @@ public sealed class BorrowDeskViewModel : ViewModelBase
                 return;
             }
 
-            Cart.Add(book);
+            Cart.Add(copy);
             BookCode = string.Empty;
         }
         finally
@@ -215,7 +259,7 @@ public sealed class BorrowDeskViewModel : ViewModelBase
         SetBusy(true);
         try
         {
-            var result = await _loans.CreateLoansAsync(_eligibility.Member.Id, Cart.Select(b => b.Id).ToList());
+            var result = await _loans.CreateLoansAsync(_eligibility.Member.Id, Cart.Select(c => c.Barcode).ToList());
             if (result.Success)
             {
                 _toasts.Show(result.Message ?? "Mượn sách thành công.", ToastKind.Success, "Mượn sách");

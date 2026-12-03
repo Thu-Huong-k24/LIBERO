@@ -17,7 +17,9 @@
                     <TextBlock Text="{Binding Greeting}" Style="{StaticResource HeroTitle}" />
                     <TextBlock Text="{Binding HeroText}" Style="{StaticResource HeroText}" Margin="0,6,0,0" TextWrapping="Wrap" />
                 </StackPanel>
-                <Image Grid.Column="1" Source="{StaticResource Img.MascotFocus}" Height="140" Margin="24,0,0,0" Stretch="Uniform" VerticalAlignment="Center" />
+                <Border Grid.Column="1" Style="{StaticResource MascotCircle}" Margin="24,0,0,0">
+                    <Image Style="{StaticResource MascotCircleImage}" Source="{StaticResource Img.MascotLibrarian}" />
+                </Border>
             </Grid>
         </Border>
 

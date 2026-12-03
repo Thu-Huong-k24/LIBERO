@@ -2,9 +2,15 @@ using LIBERO.Models;
 
 namespace LIBERO.Services.Auth;
 
-public sealed record AuthResult(bool Success, string? ErrorMessage = null)
+/// <summary>Người dùng đã được xác thực: mã, họ tên, email và vai trò do DỮ LIỆU tài khoản quyết định (không do người dùng chọn).</summary>
+public sealed record AuthenticatedUser(string Id, string FullName, string Email, UserRole Role);
+
+public sealed record AuthResult(bool Success, string? ErrorMessage = null, AuthenticatedUser? User = null)
 {
     public static AuthResult Ok() => new(true);
+
+    /// <summary>Đăng nhập thành công, kèm người dùng đã xác thực (vai trò lấy từ tài khoản).</summary>
+    public static AuthResult Ok(AuthenticatedUser user) => new(true, null, user);
 
     public static AuthResult Fail(string message) => new(false, message);
 }
@@ -17,8 +23,8 @@ public sealed record RegistrationRequest(string FullName, string Email, string P
 /// </summary>
 public interface IAuthService
 {
-    /// <param name="demoRole">Vai trò do ô "Vai trò (demo)" chọn; bản thật sẽ lấy từ phản hồi của máy chủ.</param>
-    Task<AuthResult> SignInAsync(string userName, string password, UserRole demoRole, CancellationToken cancellationToken = default);
+    /// <summary>Xác thực bằng tên đăng nhập/email và mật khẩu. Thành công thì <see cref="AuthResult.User"/> chứa vai trò của tài khoản.</summary>
+    Task<AuthResult> SignInAsync(string userName, string password, CancellationToken cancellationToken = default);
 
     Task<AuthResult> RegisterAsync(RegistrationRequest request, CancellationToken cancellationToken = default);
 

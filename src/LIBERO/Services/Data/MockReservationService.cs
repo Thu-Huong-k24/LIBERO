@@ -50,7 +50,8 @@ public sealed class MockReservationService : IReservationService
         }
 
         reservation.Status = ReservationStatus.Confirmed;
-        return ServiceResult.Ok($"Đã xác nhận giữ sách cho {reservation.UserName}.");
+        MockDataSeed.Audit(AuditCategory.Reservation, "Xác nhận đặt giữ", reservation.Id, $"{reservation.UserName} - “{reservation.Book.Title}” ({reservation.CopyBarcode}).");
+        return ServiceResult.Ok($"Đã xác nhận giữ sách cho {reservation.UserName} (bản {reservation.CopyBarcode}).");
     }
 
     public async Task<ServiceResult> RejectAsync(string reservationId, CancellationToken cancellationToken = default)
@@ -70,7 +71,8 @@ public sealed class MockReservationService : IReservationService
         }
 
         reservation.Status = ReservationStatus.Rejected;
-        RestoreCopy(reservation.Book);
+        RestoreCopy(reservation);
+        MockDataSeed.Audit(AuditCategory.Reservation, "Từ chối đặt giữ", reservation.Id, $"{reservation.UserName} - “{reservation.Book.Title}”.");
         return ServiceResult.Ok($"Đã từ chối đơn {reservation.Id}, sách trả về kho.");
     }
 
@@ -93,7 +95,7 @@ public sealed class MockReservationService : IReservationService
         }
 
         // BR-05: nợ tiền phạt (đã ghi nhận khi trả sách, chưa thu) thì bị khóa mượn mới và đặt giữ
-        var hasUnpaidFine = MockDataSeed.Loans.Any(l => l.BorrowerId == userId && l.ReturnDate != null && l.Fine > 0 && !l.IsFinePaid);
+        var hasUnpaidFine = MockDataSeed.Loans.Any(l => l.BorrowerId == userId && l.HasUnpaidRecordedFine);
         if (hasUnpaidFine)
         {
             return ServiceResult<Reservation>.Fail("Bạn đang nợ tiền phạt. Vui lòng thanh toán trực tiếp tại quầy thủ thư trước khi đặt sách mới.");
@@ -111,9 +113,11 @@ public sealed class MockReservationService : IReservationService
             return ServiceResult<Reservation>.Fail($"Bạn đã đặt giữ cuốn sách này (mã {existing.Id}).");
         }
 
-        if (book.AvailableCopies < 1)
+        // Bản hỏng/mất (Unavailable) và bản đang mượn/giữ không tính khả dụng
+        var copy = book.Copies.FirstOrDefault(c => c.Status == CopyStatus.Available);
+        if (copy == null)
         {
-            return ServiceResult<Reservation>.Fail("Sách hiện đã hết bản sao nên không thể đặt giữ.");
+            return ServiceResult<Reservation>.Fail("Sách hiện đã hết bản sao khả dụng nên không thể đặt giữ.");
         }
 
         var now = MockDataSeed.Now;
@@ -124,12 +128,13 @@ public sealed class MockReservationService : IReservationService
             Book = book,
             UserName = user.FullName,
             Status = ReservationStatus.Pending,
+            CopyBarcode = copy.Barcode,
             RequestedAt = now,
             ExpiresAt = now.AddHours(LoanPolicy.ReservationHoldHours)
         };
 
+        copy.Status = CopyStatus.Reserved;
         MockDataSeed.Reservations.Add(reservation);
-        book.AvailableCopies--;
         return ServiceResult<Reservation>.Ok(reservation, $"Đặt giữ thành công (mã {reservation.Id}). Sách được giữ trong {LoanPolicy.ReservationHoldHours} giờ.");
     }
 
@@ -150,7 +155,7 @@ public sealed class MockReservationService : IReservationService
         }
 
         reservation.Status = ReservationStatus.Cancelled;
-        RestoreCopy(reservation.Book);
+        RestoreCopy(reservation);
         return ServiceResult.Ok("Hủy đặt giữ thành công.");
     }
 
@@ -160,15 +165,19 @@ public sealed class MockReservationService : IReservationService
         foreach (var reservation in MockDataSeed.Reservations.Where(r => r.IsActive && r.ExpiresAt <= MockDataSeed.Now).ToList())
         {
             reservation.Status = ReservationStatus.Expired;
-            RestoreCopy(reservation.Book);
+            RestoreCopy(reservation);
         }
     }
 
-    private static void RestoreCopy(Book book)
+    /// <summary>Trả bản sao đang giữ về kho (BR-09). Chỉ đổi khi bản vẫn ở trạng thái Reserved.</summary>
+    private static void RestoreCopy(Reservation reservation)
     {
-        if (book.AvailableCopies < book.TotalCopies)
+        var copy = reservation.Book.Copies.FirstOrDefault(c => c.Barcode == reservation.CopyBarcode);
+        if (copy is { Status: CopyStatus.Reserved })
         {
-            book.AvailableCopies++;
+            copy.Status = CopyStatus.Available;
         }
+
+        reservation.CopyBarcode = string.Empty;
     }
 }

@@ -4,10 +4,19 @@ namespace LIBERO.Models;
 public sealed class LibraryUser
 {
     public required string Id { get; init; }
-    public required string FullName { get; init; }
-    public required string Email { get; init; }
-    public UserRole Role { get; init; }
-    public bool IsActive { get; init; } = true;
+    public required string FullName { get; set; }
+    public required string Email { get; set; }
+    public UserRole Role { get; set; }
+    public bool IsActive { get; set; } = true;
+
+    public string Phone { get; set; } = string.Empty;
+
+    public DateTime CreatedAt { get; init; } = new DateTime(2025, 9, 1);
+
+    /// <summary>Lý do và thời điểm khóa gần nhất (BR-29); rỗng nếu chưa từng khóa hoặc đã mở khóa.</summary>
+    public string LockReason { get; set; } = string.Empty;
+
+    public DateTime? LockedAt { get; set; }
 
     public AccountStatus Status => IsActive ? AccountStatus.Active : AccountStatus.Locked;
 

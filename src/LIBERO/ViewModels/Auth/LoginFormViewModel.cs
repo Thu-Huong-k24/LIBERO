@@ -6,34 +6,22 @@ using LIBERO.ViewModels.Base;
 
 namespace LIBERO.ViewModels.Auth;
 
-/// <summary>Biểu mẫu đăng nhập. Ô "Vai trò (demo)" chỉ có khi IsDemoMode = true.</summary>
+/// <summary>Biểu mẫu đăng nhập. Không có ô chọn vai trò: vai trò do tài khoản đăng nhập quyết định (IAuthService).</summary>
 public sealed class LoginFormViewModel : AuthFormViewModelBase
 {
     private readonly IAuthService _authService;
     private string _userName = string.Empty;
     private string _password = string.Empty;
     private bool _rememberMe = true;
-    private RoleChoice _selectedRole;
     private string _userNameError = string.Empty;
     private string _passwordError = string.Empty;
 
     public LoginFormViewModel(IAuthService authService)
     {
         _authService = authService;
-        Roles = new[]
-        {
-            new RoleChoice(UserRole.Reader, "Độc giả"),
-            new RoleChoice(UserRole.Librarian, "Thủ thư"),
-            new RoleChoice(UserRole.Admin, "Quản trị viên")
-        };
-        _selectedRole = Roles[0];
-
         SignInCommand = new AsyncRelayCommand(SignInAsync);
         ForgotPasswordCommand = new RelayCommand(_ => ForgotRequested?.Invoke(), _ => !IsBusy);
-        ApplyDemoDefaults();
     }
-
-    public IReadOnlyList<RoleChoice> Roles { get; }
 
     public bool IsDemoMode => AppConfig.IsDemoMode;
 
@@ -67,18 +55,6 @@ public sealed class LoginFormViewModel : AuthFormViewModelBase
         set => SetProperty(ref _rememberMe, value);
     }
 
-    public RoleChoice SelectedRole
-    {
-        get => _selectedRole;
-        set
-        {
-            if (value != null)
-            {
-                SetProperty(ref _selectedRole, value);
-            }
-        }
-    }
-
     public string UserNameError
     {
         get => _userNameError;
@@ -97,30 +73,23 @@ public sealed class LoginFormViewModel : AuthFormViewModelBase
 
     public ICommand ForgotPasswordCommand { get; }
 
-    /// <summary>Đăng nhập thành công với vai trò đã chọn.</summary>
-    public event Action<UserRole>? SignedIn;
+    /// <summary>Đăng nhập thành công; mang theo người dùng đã xác thực (gồm vai trò từ tài khoản).</summary>
+    public event Action<AuthenticatedUser>? SignedIn;
 
     /// <summary>Người dùng bấm "Quên mật khẩu?".</summary>
     public event Action? ForgotRequested;
 
-    /// <summary>Đặt lại biểu mẫu (khi đăng xuất): xóa lỗi, đưa về giá trị mẫu của bản demo.</summary>
+    /// <summary>Đặt lại biểu mẫu (khi đăng xuất): xóa lỗi và cả tên đăng nhập/mật khẩu để không giữ lại thông tin phiên cũ.</summary>
     public void Reset()
     {
         UserNameError = string.Empty;
         PasswordError = string.Empty;
         GeneralError = string.Empty;
-        SelectedRole = Roles[0];
-        ApplyDemoDefaults();
+        UserName = string.Empty;
+        Password = string.Empty;
     }
 
     protected override void OnBusyChanged() => OnPropertyChanged(nameof(SignInButtonText));
-
-    private void ApplyDemoDefaults()
-    {
-        // Giá trị điền sẵn của prototype, chỉ ở bản demo
-        UserName = AppConfig.IsDemoMode ? MockAuthService.ExistingEmail : string.Empty;
-        Password = AppConfig.IsDemoMode ? "12345678" : string.Empty;
-    }
 
     private async Task SignInAsync(object? parameter)
     {
@@ -135,12 +104,15 @@ public sealed class LoginFormViewModel : AuthFormViewModelBase
         IsBusy = true;
         try
         {
-            var result = await _authService.SignInAsync(UserName.Trim(), Password, SelectedRole.Role);
-            if (result.Success)
+            var result = await _authService.SignInAsync(UserName.Trim(), Password);
+            if (result.Success && result.User != null)
             {
-                var role = SelectedRole.Role;
                 Password = string.Empty;
-                SignedIn?.Invoke(role);
+                SignedIn?.Invoke(result.User);
+            }
+            else if (result.Success)
+            {
+                GeneralError = "Máy chủ không trả về thông tin tài khoản.";
             }
             else
             {

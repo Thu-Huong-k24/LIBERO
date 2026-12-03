@@ -1,0 +1,153 @@
+<UserControl x:Class="LIBERO.Views.Admin.SystemConfigView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+             xmlns:controls="clr-namespace:LIBERO.Controls"
+             xmlns:helpers="clr-namespace:LIBERO.Helpers">
+
+    <!-- Cấu hình & Audit log, 3 tab. DataContext: SystemConfigViewModel -->
+    <StackPanel>
+        <TextBlock Text="Cấu hình &amp; Audit log" Style="{StaticResource PageTitle}" />
+        <TextBlock Text="Tham số nghiệp vụ, máy chủ email và nhật ký kiểm toán của hệ thống." Style="{StaticResource PageSubtitle}" />
+
+        <controls:BlockTabs Margin="0,16,0,16" SelectedIndex="{Binding TabIndex, Mode=TwoWay}">
+            <ListBoxItem Content="Tham số nghiệp vụ" />
+            <ListBoxItem Content="Email SMTP" />
+            <ListBoxItem Content="Audit log" />
+        </controls:BlockTabs>
+        <Border Style="{StaticResource ErrorPanel}" Margin="0,16,0,0" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+            <Grid>
+                <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,120,0" />
+                <Button Style="{StaticResource OutlineButtonSmall}" Content="Thử lại" HorizontalAlignment="Right" Command="{Binding RetryCommand}" />
+            </Grid>
+        </Border>
+        <TextBlock Text="Đang tải dữ liệu..." Style="{StaticResource Muted}" Margin="0,16,0,0" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}" />
+
+        <!-- Tab 1: tham số nghiệp vụ -->
+        <md:Card Style="{StaticResource AppCard}" Visibility="{Binding IsBusinessTab, Converter={StaticResource BoolToVis}}">
+            <StackPanel>
+                <TextBlock Text="Tham số nghiệp vụ" Style="{StaticResource SectionTitle}" />
+                <TextBlock Text="Giá trị mới chỉ áp dụng cho phiếu mượn, đơn giữ và khoản phạt tạo sau khi lưu; giao dịch cũ giữ nguyên." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,16" />
+                <UniformGrid Columns="2">
+                    <controls:FormField Label="Số sách mượn tối đa (MaxBooks)" Margin="0,0,8,14">
+                        <TextBox Style="{StaticResource AppTextBox}" Text="{Binding MaxLoansText, UpdateSourceTrigger=PropertyChanged}" />
+                    </controls:FormField>
+                    <controls:FormField Label="Số ngày mượn (LoanDays)" Margin="8,0,0,14">
+                        <TextBox Style="{StaticResource AppTextBox}" Text="{Binding LoanDaysText, UpdateSourceTrigger=PropertyChanged}" />
+                    </controls:FormField>
+                    <controls:FormField Label="Mức phạt mỗi ngày trễ, ₫ (FineRate)" Margin="0,0,8,14">
+                        <TextBox Style="{StaticResource AppTextBox}" Text="{Binding FineRateText, UpdateSourceTrigger=PropertyChanged}" />
+                    </controls:FormField>
+                    <controls:FormField Label="Giờ giữ sách (ReserveHours)" Margin="8,0,0,14">
+                        <TextBox Style="{StaticResource AppTextBox}" Text="{Binding HoldHoursText, UpdateSourceTrigger=PropertyChanged}" />
+                    </controls:FormField>
+                </UniformGrid>
+                <controls:FormField Label="Giờ mở cửa thư viện (hiển thị ở màn Đăng nhập)">
+                    <TextBox Style="{StaticResource AppTextBox}" Text="{Binding OpeningHours, UpdateSourceTrigger=PropertyChanged}" />
+                </controls:FormField>
+                <TextBlock Text="{Binding RangeHint}" Style="{StaticResource Muted}" Margin="0,0,0,8" />
+                <TextBlock Text="{Binding BusinessError}" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" Margin="0,0,0,8"
+                           Visibility="{Binding HasBusinessError, Converter={StaticResource BoolToVis}}" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Style="{StaticResource OutlineButton}" Content="Khôi phục mặc định" Margin="0,0,10,0" Command="{Binding ResetBusinessCommand}" />
+                    <Button Style="{StaticResource PrimaryButton}" Content="Lưu cấu hình" Command="{Binding SaveBusinessCommand}" />
+                </StackPanel>
+            </StackPanel>
+        </md:Card>
+
+        <!-- Tab 2: SMTP -->
+        <md:Card Style="{StaticResource AppCard}" Visibility="{Binding IsSmtpTab, Converter={StaticResource BoolToVis}}">
+            <StackPanel>
+                <TextBlock Text="Máy chủ email (SMTP)" Style="{StaticResource SectionTitle}" />
+                <TextBlock Text="Dùng để gửi OTP, thông báo đặt giữ và nhắc hạn. Việc gửi thực tế sẽ có khi nối backend; hiện là mô phỏng." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,16" />
+                <CheckBox Content="Bật gửi email" IsChecked="{Binding SmtpEnabled}" Margin="0,0,0,14" />
+                <UniformGrid Columns="2">
+                    <controls:FormField Label="Máy chủ SMTP" Margin="0,0,8,14">
+                        <TextBox Style="{StaticResource AppTextBox}" Text="{Binding SmtpHost, UpdateSourceTrigger=PropertyChanged}" />
+                    </controls:FormField>
+                    <controls:FormField Label="Cổng" Margin="8,0,0,14">
+                        <TextBox Style="{StaticResource AppTextBox}" Text="{Binding SmtpPortText, UpdateSourceTrigger=PropertyChanged}" />
+                    </controls:FormField>
+                    <controls:FormField Label="Email gửi / tên đăng nhập" Margin="0,0,8,14">
+                        <TextBox Style="{StaticResource AppTextBox}" Text="{Binding SmtpUser, UpdateSourceTrigger=PropertyChanged}" />
+                    </controls:FormField>
+                    <controls:FormField Label="Mật khẩu ứng dụng" Margin="8,0,0,14">
+                        <controls:PasswordField Password="{Binding SmtpPassword, UpdateSourceTrigger=PropertyChanged}" />
+                    </controls:FormField>
+                    <controls:FormField Label="Tên người gửi" Margin="0,0,8,14">
+                        <TextBox Style="{StaticResource AppTextBox}" Text="{Binding SmtpSenderName, UpdateSourceTrigger=PropertyChanged}" />
+                    </controls:FormField>
+                    <CheckBox Content="Dùng SSL/TLS" IsChecked="{Binding SmtpUseSsl}" VerticalAlignment="Center" Margin="8,8,0,0" />
+                </UniformGrid>
+                <TextBlock Text="{Binding SmtpError}" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" Margin="0,0,0,8"
+                           Visibility="{Binding HasSmtpError, Converter={StaticResource BoolToVis}}" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0" Style="{StaticResource AppTextBox}" helpers:InputAssist.Hint="Email nhận thư thử"
+                             Text="{Binding TestRecipient, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Email nhận thư thử" />
+                    <Button Grid.Column="1" Style="{StaticResource OutlineButton}" Content="Gửi email thử" Margin="10,0" Command="{Binding TestEmailCommand}" />
+                    <Button Grid.Column="2" Style="{StaticResource PrimaryButton}" Content="Lưu cấu hình" Command="{Binding SaveSmtpCommand}" />
+                </Grid>
+            </StackPanel>
+        </md:Card>
+
+        <!-- Tab 3: Audit log (chỉ đọc) -->
+        <StackPanel Visibility="{Binding IsAuditTab, Converter={StaticResource BoolToVis}}">
+            <Border Style="{StaticResource ErrorPanel}" BorderBrush="{DynamicResource LineBrush}" Margin="0,0,0,12">
+                <TextBlock Text="{Binding AuditNotice}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+            </Border>
+            <md:Card Style="{StaticResource AppCard}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Người thực hiện / hành động / đối tượng" Style="{StaticResource Label}" />
+                    <TextBlock Grid.Row="0" Grid.Column="1" Text="Nhóm" Style="{StaticResource Label}" Margin="12,0,0,2" />
+                    <TextBlock Grid.Row="0" Grid.Column="2" Text="Kết quả" Style="{StaticResource Label}" Margin="12,0,0,2" />
+                    <TextBox Grid.Row="1" Grid.Column="0" Style="{StaticResource AppTextBox}" helpers:InputAssist.Hint="Tìm trong nhật ký..."
+                             Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Tìm trong nhật ký" />
+                    <ComboBox Grid.Row="1" Grid.Column="1" Style="{StaticResource AppComboBox}" Margin="12,0,0,0"
+                              ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" DisplayMemberPath="Title" AutomationProperties.Name="Nhóm" />
+                    <ComboBox Grid.Row="1" Grid.Column="2" Style="{StaticResource AppComboBox}" Margin="12,0,0,0"
+                              ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" DisplayMemberPath="Title" AutomationProperties.Name="Kết quả" />
+                    <Button Grid.Row="1" Grid.Column="3" Style="{StaticResource OutlineButton}" Margin="12,0,0,0" Content="Xóa bộ lọc" Command="{Binding ClearFiltersCommand}" />
+                </Grid>
+            </md:Card>
+            <TextBlock Text="{Binding ResultText}" Style="{StaticResource SectionTitle}" Margin="0,20,0,12" />
+            <md:Card Style="{StaticResource AppCardFlush}">
+                <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding AuditRows}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Thời gian" Binding="{Binding TimeText}" Width="140" ElementStyle="{StaticResource CenteredCellText}" />
+                        <DataGridTextColumn Header="Người thực hiện" Binding="{Binding Actor}" Width="*" ElementStyle="{StaticResource CenteredCellText}" />
+                        <DataGridTextColumn Header="Nhóm" Binding="{Binding CategoryText}" Width="120" ElementStyle="{StaticResource CenteredCellText}" />
+                        <DataGridTextColumn Header="Hành động" Binding="{Binding Action}" Width="*" ElementStyle="{StaticResource CenteredCellText}" />
+                        <DataGridTextColumn Header="Đối tượng" Binding="{Binding Target}" Width="*" ElementStyle="{StaticResource CenteredCellText}" />
+                        <DataGridTextColumn Header="Chi tiết" Binding="{Binding Detail}" Width="2*" ElementStyle="{StaticResource CenteredCellText}" />
+                        <DataGridTemplateColumn Header="Kết quả" Width="110">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <controls:StatusBadge Kind="{Binding ResultKind}" Text="{Binding ResultText}" HorizontalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </md:Card>
+            <controls:EmptyState Image="{StaticResource Img.MascotFocus}" Title="Không có dòng nhật ký phù hợp"
+                                 Description="Thử đổi từ khóa hoặc bấm Xóa bộ lọc."
+                                 Visibility="{Binding IsAuditEmpty, Converter={StaticResource BoolToVis}}" />
+            <controls:Pager CurrentPage="{Binding CurrentPage, Mode=TwoWay}" PageSize="{Binding PageSize, Mode=TwoWay}" TotalItems="{Binding TotalCount}" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

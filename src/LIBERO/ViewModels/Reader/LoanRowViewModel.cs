@@ -24,6 +24,8 @@ public sealed class LoanRowViewModel
 
     public string Id => Loan.Id;
 
+    public string CopyBarcode => Loan.CopyBarcode;
+
     public string BookId => Loan.BookId;
 
     public string Title => Loan.BookTitle;

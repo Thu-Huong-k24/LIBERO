@@ -21,9 +21,9 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <controls:FormField Label="Mã vạch / ISBN của sách trả" ErrorText="{Binding ScanMessage}" Margin="0">
+                        <controls:FormField Label="Mã vạch bản sao cần trả" ErrorText="{Binding ScanMessage}" Margin="0">
                             <TextBox Style="{StaticResource AppTextBox}"
-                                     helpers:InputAssist.Hint="Quét mã vạch hoặc nhập ISBN, mã sách, mã phiếu"
+                                     helpers:InputAssist.Hint="Quét mã vạch bản sao (LB-000123) hoặc nhập mã phiếu"
                                      Text="{Binding ScanCode, UpdateSourceTrigger=PropertyChanged}">
                                 <TextBox.InputBindings>
                                     <KeyBinding Key="Return" Command="{Binding ScanCommand}" />
@@ -51,6 +51,7 @@
                                                     CellTemplate="{StaticResource BookCellPlainTemplate}"
                                                     HeaderStyle="{StaticResource AppDataGridColumnHeaderLeft}"
                                                     CellStyle="{StaticResource AppDataGridCellStretch}" />
+                            <DataGridTextColumn Header="Mã vạch" Binding="{Binding CopyBarcode}" Width="110" ElementStyle="{StaticResource CenteredCellText}" />
                             <DataGridTextColumn Header="Độc giả" Binding="{Binding BorrowerName}" Width="*" ElementStyle="{StaticResource CenteredCellText}" />
                             <DataGridTextColumn Header="Hạn trả" Binding="{Binding DueDateText}" Width="110" ElementStyle="{StaticResource CenteredCellText}" />
                             <DataGridTemplateColumn Header="Trạng thái" Width="130">
@@ -67,7 +68,7 @@
 
             <controls:EmptyState Image="{StaticResource Img.MascotFocus}"
                                  Title="Chưa chọn phiếu trả"
-                                 Description="Quét mã vạch sách để tìm phiếu mượn tương ứng."
+                                 Description="Quét mã vạch bản sao để tìm phiếu mượn tương ứng."
                                  Visibility="{Binding HasCandidates, Converter={StaticResource InverseBoolToVis}}" />
         </StackPanel>
 
