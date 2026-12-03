@@ -1,10 +1,13 @@
 using System.Windows;
+using LIBERO.Services.Auth;
+using LIBERO.Services.Data;
 using LIBERO.Services.Dialogs;
 using LIBERO.Services.Navigation;
 using LIBERO.Services.Notifications;
 using LIBERO.Services.Session;
 using LIBERO.Services.Theming;
 using LIBERO.Services.Toasts;
+using LIBERO.ViewModels.Auth;
 using LIBERO.ViewModels.Shell;
 
 namespace LIBERO;
@@ -28,12 +31,17 @@ public partial class App : Application
         var toasts = new ToastService();
         var dialogs = new DialogService();
 
+        var users = new MockUserService();
         INavigationService? navigation = null;
-        var pageFactory = new PageFactory(session, toasts, dialogs, () => navigation!);
+        var pageFactory = new PageFactory(
+            session, toasts, dialogs, new MockBookService(), new MockLoanService(), users,
+            new MockReservationService(), new MockFavoriteService(), new CsvBookExportService(), new FileDialogService(),
+            new MockReportService(), new CsvReportExportService(), new MockAuditLogService(), new MockSystemSettingsService(), () => navigation!);
         navigation = new NavigationService(pageFactory);
 
         var notifications = new NotificationDrawerViewModel(session, new MockNotificationService(), navigation);
-        var shell = new ShellViewModel(ThemeManager, session, navigation, dialogs, toasts, notifications);
+        var auth = new AuthViewModel(new MockAuthService(), ThemeManager, toasts, TimeProvider.System);
+        var shell = new ShellViewModel(ThemeManager, session, navigation, dialogs, toasts, notifications, auth, users);
 
         var window = new MainWindow { DataContext = shell };
         MainWindow = window;

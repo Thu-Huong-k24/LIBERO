@@ -1,0 +1,106 @@
+<UserControl x:Class="LIBERO.Views.Librarian.ReturnDeskView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+             xmlns:controls="clr-namespace:LIBERO.Controls"
+             xmlns:helpers="clr-namespace:LIBERO.Helpers">
+
+    <!-- Tab Trả sách. DataContext: ReturnDeskViewModel -->
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="20" />
+            <ColumnDefinition Width="380" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.Column="0">
+            <md:Card Style="{StaticResource AppCard}">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <controls:FormField Label="Mã vạch bản sao cần trả" ErrorText="{Binding ScanMessage}" Margin="0">
+                            <TextBox Style="{StaticResource AppTextBox}"
+                                     helpers:InputAssist.Hint="Quét mã vạch bản sao (LB-000123) hoặc nhập mã phiếu"
+                                     Text="{Binding ScanCode, UpdateSourceTrigger=PropertyChanged}">
+                                <TextBox.InputBindings>
+                                    <KeyBinding Key="Return" Command="{Binding ScanCommand}" />
+                                </TextBox.InputBindings>
+                            </TextBox>
+                        </controls:FormField>
+                        <Button Grid.Column="1" Style="{StaticResource GoldButton}" Margin="12,24,0,0" VerticalAlignment="Top"
+                                Content="Quét" Command="{Binding ScanCommand}" />
+                    </Grid>
+                </StackPanel>
+            </md:Card>
+
+            <!-- Danh sách phiếu khớp (khi một mã khớp nhiều phiếu thì chọn đúng phiếu) -->
+            <md:Card Style="{StaticResource AppCardFlush}" Margin="0,16,0,0" Visibility="{Binding HasCandidates, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <TextBlock Text="Phiếu đang mượn khớp mã" Style="{StaticResource SectionTitle}" Margin="24,18,24,8" />
+                    <DataGrid Style="{StaticResource AppDataGrid}"
+                              ItemsSource="{Binding Candidates}"
+                              SelectedItem="{Binding SelectedLoan, Mode=TwoWay}"
+                              SelectionMode="Single"
+                              SelectionUnit="FullRow">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Mã phiếu" Binding="{Binding Id}" Width="100" ElementStyle="{StaticResource CenteredCellText}" />
+                            <DataGridTemplateColumn Header="Sách" Width="2*"
+                                                    CellTemplate="{StaticResource BookCellPlainTemplate}"
+                                                    HeaderStyle="{StaticResource AppDataGridColumnHeaderLeft}"
+                                                    CellStyle="{StaticResource AppDataGridCellStretch}" />
+                            <DataGridTextColumn Header="Mã vạch" Binding="{Binding CopyBarcode}" Width="110" ElementStyle="{StaticResource CenteredCellText}" />
+                            <DataGridTextColumn Header="Độc giả" Binding="{Binding BorrowerName}" Width="*" ElementStyle="{StaticResource CenteredCellText}" />
+                            <DataGridTextColumn Header="Hạn trả" Binding="{Binding DueDateText}" Width="110" ElementStyle="{StaticResource CenteredCellText}" />
+                            <DataGridTemplateColumn Header="Trạng thái" Width="130">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <controls:StatusBadge Status="{Binding DisplayStatus}" HorizontalAlignment="Center" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </StackPanel>
+            </md:Card>
+
+            <controls:EmptyState Image="{StaticResource Img.MascotFocus}"
+                                 Title="Chưa chọn phiếu trả"
+                                 Description="Quét mã vạch bản sao để tìm phiếu mượn tương ứng."
+                                 Visibility="{Binding HasCandidates, Converter={StaticResource InverseBoolToVis}}" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="2">
+            <md:Card Style="{StaticResource AppCard}" Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <TextBlock Text="Xác nhận trả sách" Style="{StaticResource SectionTitle}" Margin="0,0,0,12" />
+                    <TextBlock Text="{Binding SelectedLoan.Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,0" TextWrapping="Wrap">
+                        <Run Text="{Binding SelectedLoan.Id, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding SelectedLoan.BorrowerName, Mode=OneWay}" />
+                    </TextBlock>
+                    <TextBlock Text="{Binding DueNote, StringFormat='Hạn trả: {0}'}" Style="{StaticResource Muted}" Margin="0,2,0,16" />
+
+                    <controls:FormField Label="Tình trạng sách">
+                        <ComboBox Style="{StaticResource AppComboBox}" ItemsSource="{Binding Conditions}" SelectedIndex="{Binding ConditionIndex, Mode=TwoWay}" />
+                    </controls:FormField>
+
+                    <Grid Margin="0,0,0,6"><TextBlock Text="{Binding LateLabel}" Style="{StaticResource Muted}" TextWrapping="Wrap" MaxWidth="220" HorizontalAlignment="Left" /><TextBlock Text="{Binding LateFineText}" HorizontalAlignment="Right" FontWeight="SemiBold" /></Grid>
+                    <Grid Margin="0,0,0,10"><TextBlock Text="{Binding CompensationLabel}" Style="{StaticResource Muted}" TextWrapping="Wrap" MaxWidth="220" HorizontalAlignment="Left" /><TextBlock Text="{Binding CompensationText}" HorizontalAlignment="Right" FontWeight="SemiBold" /></Grid>
+                    <Separator Margin="0,0,0,10" Background="{DynamicResource LineBrush}" />
+                    <Grid Margin="0,0,0,12"><TextBlock Text="Tổng thu" FontWeight="SemiBold" /><TextBlock Text="{Binding TotalText}" HorizontalAlignment="Right" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource DangerBrush}" /></Grid>
+
+                    <CheckBox Content="Đã thu tiền mặt" IsChecked="{Binding FeeCollected}" Margin="0,0,0,4"
+                              Visibility="{Binding HasFee, Converter={StaticResource BoolToVis}}" />
+                    <TextBlock Text="Nếu chưa thu, khoản phạt được ghi nhận là nợ và khóa mượn mới/đặt giữ của độc giả (BR-05)."
+                               Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,14"
+                               Visibility="{Binding HasFee, Converter={StaticResource BoolToVis}}" />
+
+                    <Button Style="{StaticResource PrimaryButton}" Height="48" FontSize="15" Content="Xác nhận trả sách" Command="{Binding ConfirmReturnCommand}" />
+                    <Button Style="{StaticResource OutlineButton}" Height="40" Margin="0,8,0,0" Content="Hủy" Command="{Binding ClearCommand}" />
+                </StackPanel>
+            </md:Card>
+        </StackPanel>
+    </Grid>
+</UserControl>

@@ -1,0 +1,79 @@
+<UserControl x:Class="LIBERO.Views.Reader.AccountView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+             xmlns:controls="clr-namespace:LIBERO.Controls"
+             xmlns:helpers="clr-namespace:LIBERO.Helpers">
+
+    <!-- Tài khoản của Độc giả. DataContext: AccountViewModel -->
+    <StackPanel>
+        <TextBlock Text="Tài khoản" Style="{StaticResource PageTitle}" />
+        <TextBlock Text="Thông tin cá nhân và mật khẩu của bạn." Style="{StaticResource PageSubtitle}" />
+        <Border Style="{StaticResource ErrorPanel}" Margin="0,16,0,0" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+            <Grid>
+                <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,120,0" />
+                <Button Style="{StaticResource OutlineButtonSmall}" Content="Thử lại" HorizontalAlignment="Right" Command="{Binding RetryCommand}" />
+            </Grid>
+        </Border>
+        <TextBlock Text="Đang tải dữ liệu..." Style="{StaticResource Muted}" Margin="0,16,0,0" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}" />
+
+        <Grid Margin="0,20,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <md:Card Style="{StaticResource AppCard}" Grid.Column="0" Margin="0,0,10,0" VerticalAlignment="Top">
+                <StackPanel>
+                    <Border Width="72" Height="72" CornerRadius="36" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Center">
+                        <TextBlock Text="{Binding Initials}" Foreground="White" FontSize="26" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="{Binding DisplayName}" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,0" TextWrapping="Wrap" TextAlignment="Center" />
+                    <TextBlock Text="{Binding Email}" Style="{StaticResource Muted}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
+                    <controls:StatusBadge Status="{Binding Status}" HorizontalAlignment="Center" Margin="0,10,0,16" />
+                    <Grid Margin="0,0,0,8"><TextBlock Text="Mã người dùng" Style="{StaticResource Muted}" /><TextBlock Text="{Binding UserId}" HorizontalAlignment="Right" FontWeight="SemiBold" /></Grid>
+                    <Grid Margin="0,0,0,8"><TextBlock Text="Vai trò" Style="{StaticResource Muted}" /><TextBlock Text="{Binding RoleName}" HorizontalAlignment="Right" FontWeight="SemiBold" /></Grid>
+                    <Grid Margin="0,0,0,8"><TextBlock Text="Tham gia từ" Style="{StaticResource Muted}" /><TextBlock Text="{Binding MemberSince}" HorizontalAlignment="Right" FontWeight="SemiBold" /></Grid>
+                    <Grid Margin="0,0,0,8"><TextBlock Text="Đang mượn" Style="{StaticResource Muted}" /><TextBlock Text="{Binding ActiveLoansText}" HorizontalAlignment="Right" FontWeight="SemiBold" /></Grid>
+                    <Grid><TextBlock Text="Nợ phạt" Style="{StaticResource Muted}" /><TextBlock Text="{Binding UnpaidFinesText}" HorizontalAlignment="Right" FontWeight="SemiBold" Foreground="{DynamicResource DangerBrush}" /></Grid>
+                </StackPanel>
+            </md:Card>
+
+            <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                <md:Card Style="{StaticResource AppCard}">
+                    <StackPanel>
+                        <TextBlock Text="Hồ sơ cá nhân" Style="{StaticResource SectionTitle}" Margin="0,0,0,14" />
+                        <controls:FormField Label="Họ và tên *" ErrorText="{Binding NameError}">
+                            <TextBox Style="{StaticResource AppTextBox}" Text="{Binding FullName, UpdateSourceTrigger=PropertyChanged}" />
+                        </controls:FormField>
+                        <controls:FormField Label="Số điện thoại" ErrorText="{Binding PhoneError}">
+                            <TextBox Style="{StaticResource AppTextBox}" Text="{Binding Phone, UpdateSourceTrigger=PropertyChanged}" />
+                        </controls:FormField>
+                        <controls:FormField Label="Email (không thể đổi)">
+                            <TextBox Style="{StaticResource AppTextBox}" Text="{Binding Email, Mode=OneWay}" IsReadOnly="True" />
+                        </controls:FormField>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Style="{StaticResource OutlineButton}" Content="Hoàn tác" Margin="0,0,10,0" Command="{Binding ResetProfileCommand}" />
+                            <Button Style="{StaticResource PrimaryButton}" Content="Lưu hồ sơ" Command="{Binding SaveProfileCommand}" />
+                        </StackPanel>
+                    </StackPanel>
+                </md:Card>
+                <md:Card Style="{StaticResource AppCard}" Margin="0,16,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Đổi mật khẩu" Style="{StaticResource SectionTitle}" Margin="0,0,0,14" />
+                        <controls:FormField Label="Mật khẩu hiện tại" ErrorText="{Binding CurrentError}">
+                            <controls:PasswordField Password="{Binding CurrentPassword, UpdateSourceTrigger=PropertyChanged}" />
+                        </controls:FormField>
+                        <controls:FormField Label="Mật khẩu mới (tối thiểu 8 ký tự)" ErrorText="{Binding NewError}">
+                            <controls:PasswordField Password="{Binding NewPassword, UpdateSourceTrigger=PropertyChanged}" />
+                        </controls:FormField>
+                        <controls:FormField Label="Nhập lại mật khẩu mới" ErrorText="{Binding ConfirmError}">
+                            <controls:PasswordField Password="{Binding ConfirmPassword, UpdateSourceTrigger=PropertyChanged}" />
+                        </controls:FormField>
+                        <Button Style="{StaticResource PrimaryButton}" Content="Đổi mật khẩu" HorizontalAlignment="Right" Command="{Binding ChangePasswordCommand}" />
+                    </StackPanel>
+                </md:Card>
+            </StackPanel>
+        </Grid>
+    </StackPanel>
+</UserControl>

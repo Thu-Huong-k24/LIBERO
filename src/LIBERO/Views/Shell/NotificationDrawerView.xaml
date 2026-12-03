@@ -242,14 +242,11 @@
                         </ItemsControl>
                     </ScrollViewer>
 
-                    <!-- Trạng thái rỗng -->
-                    <StackPanel HorizontalAlignment="Center"
-                                VerticalAlignment="Center"
-                                Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
-                        <Image Source="{StaticResource Img.MascotHappy}" Height="110" HorizontalAlignment="Center" />
-                        <TextBlock Text="Không có thông báo" FontWeight="SemiBold" FontSize="16" HorizontalAlignment="Center" Margin="0,8,0,2" />
-                        <TextBlock Text="Bạn đã xem hết thông báo." Style="{StaticResource Muted}" HorizontalAlignment="Center" />
-                    </StackPanel>
+                    <!-- Trạng thái rỗng (control dùng chung) -->
+                    <controls:EmptyState Image="{StaticResource Img.MascotHappy}"
+                                         Title="Không có thông báo"
+                                         Description="Bạn đã xem hết thông báo."
+                                         Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
                 </Grid>
 
             </DockPanel>

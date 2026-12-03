@@ -28,41 +28,6 @@
                     </StackPanel>
                 </Button>
 
-                <!-- Đổi vai trò demo (chỉ khi IsDemoMode = true; KHÔNG phải xác thực) -->
-                <StackPanel Visibility="{Binding IsDemoMode, Converter={StaticResource BoolToVis}}">
-                    <Border Height="1" Margin="0,6" Background="{DynamicResource LineBrush}" />
-                    <TextBlock Text="Xem với vai trò (demo)"
-                               Style="{StaticResource Muted}"
-                               FontSize="11"
-                               Margin="12,4,0,2" />
-                    <ItemsControl ItemsSource="{Binding DemoRoles}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Style="{StaticResource MenuItemButton}"
-                                        HorizontalContentAlignment="Stretch"
-                                        Command="{Binding DataContext.SwitchRoleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                        CommandParameter="{Binding Role}">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <controls:Icon Grid.Column="0" Kind="users" Width="18" Height="18" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Title}" Margin="10,0,0,0" />
-                                        <controls:Icon Grid.Column="2"
-                                                       Kind="check"
-                                                       Width="16"
-                                                       Height="16"
-                                                       Foreground="{DynamicResource SuccessBrush}"
-                                                       Visibility="{Binding IsCurrent, Converter={StaticResource BoolToVis}}" />
-                                    </Grid>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-
                 <Border Height="1" Margin="0,6" Background="{DynamicResource LineBrush}" />
 
                 <Button Style="{StaticResource MenuItemButton}" Command="{Binding LogoutCommand}">

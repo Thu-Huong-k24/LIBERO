@@ -34,8 +34,9 @@
                             CornerRadius="4"
                             SnapsToDevicePixels="True">
                         <Grid>
+                            <!-- KHÔNG gán Margin=Padding ở đây: TextBox đã tự áp Padding cho PART_ContentHost,
+                                 nếu thêm Margin nữa thì lề trái bị cộng đôi (khoảng trống lạ bên trái chữ). -->
                             <ScrollViewer x:Name="PART_ContentHost"
-                                          Margin="{TemplateBinding Padding}"
                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                           HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
                                           VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}"
@@ -103,8 +104,8 @@
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="4"
                             SnapsToDevicePixels="True">
+                        <!-- Như AppTextBox: Padding do PasswordBox tự áp, không thêm Margin. -->
                         <ScrollViewer x:Name="PART_ContentHost"
-                                      Margin="{TemplateBinding Padding}"
                                       VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                       Focusable="False" />
                     </Border>

@@ -1,0 +1,69 @@
+<UserControl x:Class="LIBERO.Views.Dialogs.BookCopiesDialogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:LIBERO.Controls">
+
+    <!-- Quản lý bản sao của một đầu sách (BR-18, BR-19). DataContext: BookCopiesDialogViewModel -->
+    <Border Width="860"
+            Padding="26"
+            Background="{DynamicResource SurfaceBrush}"
+            BorderBrush="{DynamicResource ControlBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="16"
+            Effect="{DynamicResource PopupShadow}">
+        <StackPanel>
+            <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button Grid.Column="0" Style="{StaticResource BackButton}" Command="{Binding BackCommand}">
+                    <controls:Icon Kind="left" Width="20" Height="20" />
+                </Button>
+                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" />
+                    <TextBlock Text="{Binding BookTitle}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Grid>
+            <TextBlock Text="{Binding Summary}" Style="{StaticResource Muted}" Margin="0,0,0,10" />
+
+            <ScrollViewer MaxHeight="420" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding Rows}" VirtualizingStackPanel.IsVirtualizing="True">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,10">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="110" />
+                                        <ColumnDefinition Width="110" />
+                                        <ColumnDefinition Width="60" />
+                                        <ColumnDefinition Width="140" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding Barcode}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <controls:StatusBadge Grid.Column="1" Status="{Binding Status}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{Binding ConditionText}" VerticalAlignment="Center" />
+                                    <TextBox Grid.Column="3" Style="{StaticResource AppTextBox}" Margin="0,0,8,0" Text="{Binding Location, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Vị trí" ToolTip="Vị trí lưu trữ" />
+                                    <TextBox Grid.Column="4" Style="{StaticResource AppTextBox}" Margin="0,0,8,0" Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Ghi chú" ToolTip="Ghi chú / lý do (bắt buộc khi ghi nhận hỏng hoặc mất)" />
+                                    <StackPanel Grid.Column="5" Orientation="Horizontal">
+                                        <Button Style="{StaticResource OutlineButtonSmall}" Content="Lưu" Margin="0,0,4,0"
+                                                Command="{Binding DataContext.SaveLocationCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                        <Button Style="{StaticResource OutlineButtonSmall}" Content="Hỏng" Margin="0,0,4,0" Visibility="{Binding CanMarkProblem, Converter={StaticResource BoolToVis}}"
+                                                Command="{Binding DataContext.MarkDamagedCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                        <Button Style="{StaticResource DangerButtonSmall}" Content="Mất" Margin="0,0,4,0" Visibility="{Binding CanMarkProblem, Converter={StaticResource BoolToVis}}"
+                                                Command="{Binding DataContext.MarkLostCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                        <Button Style="{StaticResource OutlineButtonSmall}" Content="Đưa lại kho" Visibility="{Binding CanRestore, Converter={StaticResource BoolToVis}}"
+                                                Command="{Binding DataContext.RestoreCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <Button Style="{StaticResource PrimaryButton}" Content="Đóng" HorizontalAlignment="Right" Margin="0,16,0,0" Command="{Binding CloseCommand}" />
+        </StackPanel>
+    </Border>
+</UserControl>

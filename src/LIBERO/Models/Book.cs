@@ -1,0 +1,62 @@
+namespace LIBERO.Models;
+
+/// <summary>
+/// Đầu sách (thông tin thư mục). Tồn kho KHÔNG nhập tay: mọi con số được tính từ danh sách <see cref="Copies"/>
+/// (mỗi phần tử là một bản sao vật lý có mã vạch riêng).
+/// </summary>
+public sealed class Book
+{
+    public required string Id { get; set; }
+    public required string Title { get; set; }
+    public required string Author { get; set; }
+    public required string Isbn { get; set; }
+    public required string Category { get; set; }
+    public string Publisher { get; set; } = string.Empty;
+    public int Year { get; set; }
+
+    /// <summary>Các bản sao vật lý (kể cả hỏng/mất, để giữ lịch sử).</summary>
+    public List<BookCopy> Copies { get; } = new();
+
+    /// <summary>Tổng số bản sao vật lý (mọi trạng thái).</summary>
+    public int TotalCopies => Copies.Count;
+
+    /// <summary>Bản sao khả dụng cho mượn/đặt giữ (chỉ trạng thái Available).</summary>
+    public int AvailableCopies => Copies.Count(c => c.Status == CopyStatus.Available);
+
+    public int BorrowedCopies => Copies.Count(c => c.Status == CopyStatus.Borrowed);
+
+    public int ReservedCopies => Copies.Count(c => c.Status == CopyStatus.Reserved);
+
+    /// <summary>Bản hỏng hoặc mất (Unavailable).</summary>
+    public int UnavailableCopies => Copies.Count(c => c.Status == CopyStatus.Unavailable);
+
+    public int DamagedCopies => Copies.Count(c => c.Condition == CopyCondition.Damaged);
+
+    public int LostCopies => Copies.Count(c => c.Condition == CopyCondition.Lost);
+
+    /// <summary>Vị trí trên kệ, vd. "Tầng 3 · A2".</summary>
+    public string Shelf { get; set; } = string.Empty;
+
+    public string CallNumber { get; set; } = string.Empty;
+
+    /// <summary>Điểm đánh giá trung bình (1 - 5).</summary>
+    public double Rating { get; set; }
+
+    /// <summary>Giá sách (VND), dùng tính đền bù khi mất/hỏng.</summary>
+    public decimal Price { get; set; }
+
+    public string Description { get; set; } = string.Empty;
+
+    public BookCoverStyle CoverStyle { get; set; } = BookCoverStyle.Generic;
+
+    /// <summary>Đường dẫn ảnh bìa do người dùng tải lên (nếu có); null thì dùng bìa thiết kế sẵn.</summary>
+    public string? CoverImagePath { get; set; }
+
+    /// <summary>Quy tắc BR-08: hơn 3 bản = sẵn sàng, 1 đến 3 = còn ít, 0 = hết sách.</summary>
+    public StockStatus StockStatus => AvailableCopies switch
+    {
+        > 3 => StockStatus.Available,
+        > 0 => StockStatus.Limited,
+        _ => StockStatus.Unavailable
+    };
+}
