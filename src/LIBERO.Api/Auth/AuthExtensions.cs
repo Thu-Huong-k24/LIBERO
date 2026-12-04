@@ -22,6 +22,8 @@ public static class AuthExtensions
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IJwtTokenService, JwtTokenService>();
+        // D-27: kiểm UserStatus mỗi request đã xác thực. Test thay bản này để không cần DB.
+        services.TryAddScoped<IAccountStatusReader, DbAccountStatusReader>();
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUser, CurrentUser>();
 
@@ -34,6 +36,7 @@ public static class AuthExtensions
                 // Giữ nguyên tên claim "sub"/"role"/"jti", không đổi sang ClaimTypes.* của .NET.
                 bearer.MapInboundClaims = false;
                 bearer.RequireHttpsMetadata = false; // không dùng metadata/OIDC; HTTPS do hạ tầng (BE-401)
+                bearer.Events = AccountStatusGuard.CreateEvents();
                 bearer.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateIssuer = true,

@@ -11,8 +11,18 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- DTO, enum và mã lỗi dùng chung với LIBERO.Api (hợp đồng v2.1.0). Contracts không phụ thuộc WPF. -->
+    <ProjectReference Include="..\LIBERO.Contracts\LIBERO.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Card, DialogHost, PopupBox và theme nền Material Design (quyết định mục 2) -->
     <PackageReference Include="MaterialDesignThemes" Version="5.1.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Cấu hình cục bộ (cờ Api:*), không commit; sao chép từ libero.settings.example.json. Có thì chép cạnh tệp chạy. -->
+    <None Update="libero.settings.json" Condition="Exists('libero.settings.json')" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

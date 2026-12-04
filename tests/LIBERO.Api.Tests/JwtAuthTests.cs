@@ -304,7 +304,7 @@ public class JwtAuthTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task BE_003_BR_32_TokenWithUnknownRole_IsForbidden_OnEveryRolePolicy()
+    public async Task BE_003_BR_32_BR_34_TokenWithUnknownRole_IsRejected_OnEveryRolePolicy()
     {
         var key = new SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(ApiFactory.TestKey));
         var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
@@ -316,8 +316,10 @@ public class JwtAuthTests : IClassFixture<ApiFactory>
             SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256)
         });
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await Send("/_test/auth/any", token)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Send("/_test/auth/admin", token)).StatusCode);
+        // Trước hook BR-34 đây là 403 (policy không khớp role lạ). Giờ role trong token phải trùng users.role nên token này
+        // bị chặn sớm hơn ở bước xác thực: 401 (không bao giờ 200). Chặt hơn, không yếu đi.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Send("/_test/auth/any", token)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Send("/_test/auth/admin", token)).StatusCode);
     }
 
     // ---- Accessor người dùng hiện tại (NFR-06) ----

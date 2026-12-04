@@ -1,0 +1,13 @@
+{
+  "Api": {
+    "BaseUrl": "http://localhost:5080",
+    "TimeoutSeconds": 30,
+    "UseAuth": false,
+    "UseCatalog": false,
+    "UseBooks": false,
+    "UseReservations": false,
+    "UseLoans": false,
+    "UseUsers": false,
+    "UseConfig": false
+  }
+}
