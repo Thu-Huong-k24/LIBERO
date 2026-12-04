@@ -4,6 +4,8 @@ Phạm vi: xây `src/LIBERO.Api` (ASP.NET Core + EF Core + PostgreSQL) theo `LIB
 Nguồn: `docs/libero-srs/` (SRS v1.0), `docs/api-contracts/CONTRACT_MAPPING.md` (55 endpoint), `ARCHITECTURE_DECISIONS.md`, `PARALLEL_WORK_HANDOFF.md`, `database/scripts/0001_init_schema.sql`.
 Quy tắc hoàn thành (bắt buộc có test cho mỗi task): xem `CLAUDE.md` ở gốc repo và §5 bên dưới.
 Hiện trạng khi lập backlog: `src/LIBERO.Api` chỉ có `appsettings.Development.json`; chưa có `.csproj`, controller hay service. `LIBERO.sln` và `docker-compose.yml` (PostgreSQL) đã có ở gốc repo.
+Hiện trạng WPF (`src/LIBERO`): chạy hoàn toàn bằng `Mock*Service`; interface dịch vụ dùng model riêng trong `LIBERO.Models` (id kiểu `string`, `ServiceResult`); **chưa tham chiếu `LIBERO.Contracts`, chưa có `HttpClient`**; `App.xaml.cs` tạo thẳng `new Mock…Service()`.
+Yêu cầu tích hợp: **không làm hết backend rồi mới nối UI một lần.** Mỗi module (lát cắt) gồm endpoint **và** phần nối UI, xong cùng ngày (xem §3.0).
 
 ## 1. Tổng quan và khả năng hoàn thành
 
@@ -15,10 +17,12 @@ Hiện trạng khi lập backlog: `src/LIBERO.Api` chỉ có `appsettings.Develo
 | Nhu cầu: Stretch (làm nếu dư) | 5,7 |
 | Nhu cầu: Could (để sau sprint) | 4,0 |
 | **Tổng toàn bộ backend** | **36,6** |
+| Nối UI theo lát cắt (`FE-001…FE-501`, ước lượng của tôi, chưa kiểm chứng) | **4,0** |
 
 - **Toàn bộ 55 endpoint trong 10 ngày với 3 người không khả thi** theo ước lượng này (cần 36,6 PD, chỉ có 27 PD).
 - **Cam kết:** 35/55 endpoint, cùng job nền, email và Audit Log. Các luồng lõi (đăng nhập, tra cứu, đặt giữ, mượn, trả, gia hạn, phạt, quản lý sách và người dùng) chạy end-to-end trên PostgreSQL.
 - **Stretch:** thêm 16 endpoint nếu bám kịp lịch. **Could:** 4 endpoint và hạ tầng, để sau sprint.
+- **Nối UI vào từng lát cắt (4,0 PD) chưa nằm trong con số 26,9 ở trên.** Còn dư khoảng 0,1 PD nên 3 người không đủ cho cả backend cam kết lẫn nối UI. Phương án ở rủi ro #9. Cần chốt ở họp Ngày 1.
 - PD là người-ngày làm việc tập trung (khoảng 6 giờ), **đã gồm viết test**. Đây là ước lượng của tôi, chưa qua planning poker; nên rà lại ở họp Ngày 1.
 
 **Ưu tiên:** **Must** (bắt buộc xong) · **Should** (cam kết, cắt được nếu trễ) · **Stretch** (làm khi dư) · **Could** (để sau sprint).
@@ -41,6 +45,15 @@ Cách phối hợp:
 
 Ngày 1 là Thứ Hai 07/12/2026 (giả định), Ngày 10 là Thứ Sáu 18/12/2026. Mỗi ngày gồm: việc của từng người, cột **Cần xong trước** (phụ thuộc) và **Đầu ra cuối ngày**. Chi tiết yêu cầu của từng story (lỗi cần xử lý, BR liên quan) ở Phụ lục A. Mã story dạng `BE-xxx`; "(phần)" nghĩa là story kéo dài nhiều ngày.
 
+### 3.0 Nguyên tắc: làm theo lát cắt, nối UI ngay khi endpoint xong
+
+- **Một lát cắt = endpoint backend (có test) + `ApiXxxService` ở WPF + bật cờ + chạy tay trên màn hình thật.** Người làm endpoint nào thì làm luôn phần nối UI của endpoint đó (các story `FE-xxx`, Phụ lục A, EP-F). Không có giai đoạn "tích hợp một lần" ở cuối.
+- **Nối bằng cách thêm `ApiXxxService` implement đúng interface UI đang dùng** (ví dụ `IReservationService`), đổi DTO của Contracts sang `LIBERO.Models` trong adapter. ViewModel và View không phải sửa. Id ở UI là `string`, Contracts dùng `int`: adapter chuyển đổi.
+- **Cờ cấu hình theo nhóm** (`Api:BaseUrl`, `Api:UseAuth`, `Api:UseCatalog`, `Api:UseReservations`, …): nhóm nào đạt thì bật, nhóm còn lại tiếp tục dùng mock. Nhờ vậy lát cắt chưa xong không làm hỏng UI đang chạy.
+- **Nền dùng chung `FE-001` làm một lần ở Ngày 2:** tham chiếu Contracts, `ApiClient` (`HttpClient`, gắn Bearer, đọc `ApiError`), xử lý lỗi dùng chung theo `CLAUDE.md` §5, nơi chọn mock/API trong `App.xaml.cs`.
+- **Mốc M1–M5 đạt khi** endpoint đạt tiêu chí **và** luồng tương ứng chạy trên WPF với API thật (cờ bật), không chỉ khi endpoint pass test.
+- **Giới hạn kiểm chứng:** bộ `LogicHarness` kiểm được adapter và ánh xạ lỗi, không kiểm được XAML. Phần màn hình phải chạy tay và báo rõ "đã chạy tay luồng X" hoặc "chưa chạy WPF".
+
 ### Ngày 1 — Thứ Hai 07/12: Dựng khung
 
 | Người | Việc | Cần xong trước | Đầu ra cuối ngày |
@@ -56,7 +69,7 @@ Chặn người khác: **BE-001** chặn cả ba. Ngày 1 chưa có mốc.
 | Người | Việc | Cần xong trước | Đầu ra cuối ngày |
 |---|---|---|---|
 | A | **BE-002** (phần 2) hoàn thành entity cho 15 bảng, cấu hình EF, migration, helper `SELECT … FOR UPDATE` khóa theo `BookCopyId` tăng dần; kiểm schema EF khớp `0001_init_schema.sql` | BE-001 | `DbContext` + migration chạy được trên PostgreSQL, **đẩy lên `master`** |
-| B | **BE-003** hoàn thành: JWT HS256, policy theo vai trò, hook kiểm `UserStatus` mỗi request. **BE-005** (phần 1) test harness | BE-001; BE-002 cho phần harness | JWT/RBAC có test 401/403 |
+| B | **BE-003** hoàn thành: JWT HS256, policy theo vai trò, hook kiểm `UserStatus` mỗi request. **BE-005** (phần 1) test harness. **FE-001** nền tích hợp WPF (Contracts, `ApiClient`, xử lý lỗi, cờ mock/API; đề xuất B làm vì nắm hình dạng `ApiError`) | BE-001; BE-002 cho phần harness | JWT/RBAC có test 401/403; WPF dựng được `ApiClient` có test ánh xạ lỗi |
 | C | **BE-310** hoàn thành. **BE-301** (phần logic) tiếp tục; **BE-302** (phần logic) kiểm tra điều kiện mượn trên repository giả | – | Logic đặt giữ và mượn có unit test |
 
 Chặn người khác: **BE-002** (DbContext) chặn mọi story có truy cập DB từ Ngày 3.
@@ -75,20 +88,20 @@ Chặn người khác: **BE-002** (DbContext) chặn mọi story có truy cập 
 
 | Người | Việc | Cần xong trước | Đầu ra cuối ngày |
 |---|---|---|---|
-| A | **BE-101** `POST /auth/login`: BCrypt, khóa sau 5 lần sai, reset bộ đếm, thông báo Admin, lỗi `INVALID_CREDENTIALS`/`ACCOUNT_LOCKED` | BE-003, BE-008 | Đăng nhập chạy, có test khóa tài khoản |
-| B | **BE-201** hoàn thành: tìm không phân biệt dấu/hoa thường, ISBN có/không gạch, lọc trạng thái BR-08, phân trang; đo < 2 giây | BE-005 | `GET /books/search`, `GET /categories` đạt tiêu chí endpoint |
-| C | **BE-301** (phần DB) `GET /reservations/mine`, `DELETE /reservations/{id}/cancel`, `GET /reservations`, `PUT …/confirm`, `PUT …/reject`. **BE-303** (phần logic) hoàn thành | BE-301 (create) | 6 endpoint đặt giữ chạy |
+| A | **BE-101** `POST /auth/login`: BCrypt, khóa sau 5 lần sai, reset bộ đếm, thông báo Admin, lỗi `INVALID_CREDENTIALS`/`ACCOUNT_LOCKED`. **FE-101** (phần 1) `ApiAuthService.SignInAsync`, giữ token trong phiên | BE-003, BE-008, FE-001 | Đăng nhập chạy, có test khóa tài khoản; **WPF đăng nhập được bằng API thật** |
+| B | **BE-201** hoàn thành: tìm không phân biệt dấu/hoa thường, ISBN có/không gạch, lọc trạng thái BR-08, phân trang; đo < 2 giây. **FE-201** (phần 1) `ApiBookService` search và categories | BE-005, FE-001 | `GET /books/search`, `GET /categories` đạt tiêu chí endpoint; **màn Tra cứu sách chạy trên API thật** |
+| C | **BE-301** (phần DB) `GET /reservations/mine`, `DELETE /reservations/{id}/cancel`, `GET /reservations`, `PUT …/confirm`, `PUT …/reject`. **BE-303** (phần logic) hoàn thành. **FE-301** `ApiReservationService` (độc giả và thủ thư) | BE-301 (create), FE-001 | 6 endpoint đặt giữ chạy; **WPF đặt giữ, hủy, xác nhận, từ chối trên API thật** |
 
 ### Ngày 5 — Thứ Sáu 11/12: Mốc M1 và M2
 
 | Người | Việc | Cần xong trước | Đầu ra cuối ngày |
 |---|---|---|---|
-| A | **BE-103** `GET/PUT /me`, `PUT /me/password`. **BE-007** bootstrap Admin từ biến môi trường và script `database/dev-seed` | BE-101 | Có dữ liệu seed và tài khoản demo để WPF đăng nhập |
-| B | **BE-202** `GET /books/{id}`. **BE-203** (phần 1) bắt đầu `POST /books` | BE-201 | Chi tiết sách đạt tiêu chí endpoint |
+| A | **BE-103** `GET/PUT /me`, `PUT /me/password`. **BE-007** bootstrap Admin từ biến môi trường và script `database/dev-seed` | BE-101 | Có dữ liệu seed và tài khoản demo để WPF đăng nhập. **FE-101** hoàn thành (`/me`, đổi mật khẩu) |
+| B | **BE-202** `GET /books/{id}`. **BE-203** (phần 1) bắt đầu `POST /books`. **FE-201** hoàn thành (chi tiết sách) | BE-201 | Chi tiết sách đạt tiêu chí endpoint và hiển thị trên WPF |
 | C | **BE-311** (phần 1) test đồng thời đặt giữ bản cuối: một thành công, một 409, tồn kho không âm. **BE-302** (phần DB) `GET /readers/{code}/eligibility` | BE-301 | AC-05 có test pass |
 
-**Mốc M1 (cuối ngày):** login, `/me`, search, detail, categories + dev-seed đạt tiêu chí → WPF thay mock Auth và Catalog.
-**Mốc M2 (cuối ngày):** 6 endpoint đặt giữ + test đồng thời → WPF thay mock Reservations.
+**Mốc M1 (cuối ngày):** login, `/me`, search, detail, categories + dev-seed đạt tiêu chí **và** WPF đã bật cờ Auth + Catalog, đăng nhập và tra cứu bằng API thật.
+**Mốc M2 (cuối ngày):** 6 endpoint đặt giữ + test đồng thời **và** WPF đã bật cờ Reservations, đặt giữ/hủy/xác nhận/từ chối bằng API thật.
 **Kiểm tra giữa sprint:** nếu M1 hoặc M2 chưa xong, cắt Should ngay (xem §4).
 
 ### Ngày 6 — Thứ Hai 14/12
@@ -97,14 +110,14 @@ Chặn người khác: **BE-002** (DbContext) chặn mọi story có truy cập 
 |---|---|---|---|
 | A | **BE-102** `POST /auth/register` (UserCode do server sinh, chặn trùng). **BE-105** (phần 1) danh sách người dùng, tạo tài khoản | BE-103, BE-006 | Đăng ký chạy; admin list/create chạy |
 | B | **BE-203** (phần 2) `POST/PUT /books`: sinh mã vạch liên tiếp, tìm-hoặc-tạo tác giả và thể loại, chặn ISBN/barcode trùng, nhập thêm bản sao | BE-006, BE-202 | Thêm/sửa sách chạy |
-| C | **BE-302** (phần DB) `POST /loans`: một transaction cho cả phiếu, khóa bản sao tăng dần, hoàn tất đơn giữ của đúng độc giả | BE-301, BE-203 (có bản sao) hoặc dữ liệu seed | Mượn nhiều sách trong một transaction |
+| C | **BE-302** (phần DB) `POST /loans`: một transaction cho cả phiếu, khóa bản sao tăng dần, hoàn tất đơn giữ của đúng độc giả. **FE-302** (phần 1) `ApiLoanService`: eligibility và tạo phiếu mượn | BE-301, BE-203 (có bản sao) hoặc dữ liệu seed, FE-001 | Mượn nhiều sách trong một transaction; **màn Mượn sách chạy trên API thật** |
 
 ### Ngày 7 — Thứ Ba 15/12
 
 | Người | Việc | Cần xong trước | Đầu ra cuối ngày |
 |---|---|---|---|
-| A | **BE-105** (phần 2) sửa người dùng và đổi vai trò (Audit), khóa/mở khóa kèm lý do, chặn tự khóa | BE-105 (phần 1) | 4 endpoint admin users đạt tiêu chí |
-| B | **BE-203** hoàn thành + **BE-204** `GET /books/lookup` (theo ISBN hoặc barcode, `ForCheckout` chọn bản sao) | BE-203 | Lookup dùng được cho quầy mượn |
+| A | **BE-105** (phần 2) sửa người dùng và đổi vai trò (Audit), khóa/mở khóa kèm lý do, chặn tự khóa. **FE-105** `ApiUserService` (danh sách, tạo, sửa, khóa/mở khóa) | BE-105 (phần 1), FE-001 | 4 endpoint admin users đạt tiêu chí; **màn Quản lý người dùng chạy trên API thật** |
+| B | **BE-203** hoàn thành + **BE-204** `GET /books/lookup` (theo ISBN hoặc barcode, `ForCheckout` chọn bản sao). **FE-203** `ApiBookService` phần quản lý (thêm/sửa, lookup, thống kê; hoàn thành Ngày 8 cùng BE-205) | BE-203, FE-201 | Lookup dùng được cho quầy mượn; **màn Thêm/sửa sách chạy trên API thật** |
 | C | **BE-303** (phần DB) `GET /loans/by-barcode/{barcode}` và bắt đầu `POST /loans/{id}/return` | BE-302 | Xem phiếu theo barcode, phạt tạm tính đúng |
 
 ### Ngày 8 — Thứ Tư 16/12: Mốc M3 và M4
@@ -113,28 +126,28 @@ Chặn người khác: **BE-002** (DbContext) chặn mọi story có truy cập 
 |---|---|---|---|
 | A | **BE-106** `GET /admin/config` (không trả App Password). **BE-009** (phần 1) dịch vụ email MailKit | BE-008 | Config đọc được; email gửi qua Mailpit |
 | B | **BE-205** `GET /books/inventory/stats`. **BE-304** `GET /loans/mine` (có `CanRenew`), `GET /fines/mine` | BE-203; dữ liệu phiếu từ BE-302 | Độc giả xem được sách đang mượn và phạt |
-| C | **BE-303** hoàn thành (trả sách: Good → `Available` và +1; Damaged/Lost → `Withdrawn`; tạo Fine; thu tiền mặt tại quầy). **BE-305** `POST /loans/{id}/renew`. **BE-311** (phần 2) test đồng thời mượn/trả | BE-302 | Luồng mượn–trả–gia hạn chạy |
+| C | **BE-303** hoàn thành (trả sách: Good → `Available` và +1; Damaged/Lost → `Withdrawn`; tạo Fine; thu tiền mặt tại quầy). **BE-305** `POST /loans/{id}/renew`. **BE-311** (phần 2) test đồng thời mượn/trả. **FE-302** hoàn thành (trả sách, gia hạn, phiếu và phạt của độc giả) | BE-302 | Luồng mượn–trả–gia hạn chạy **trên WPF với API thật** |
 
-**Mốc M3 (cuối ngày):** eligibility, `POST /loans`, return, renew, loans/fines của độc giả → WPF thay mock Loan Desk.
-**Mốc M4 (cuối ngày):** `POST/PUT /books`, lookup, stats, admin users, config GET → WPF thay mock Books và Users.
+**Mốc M3 (cuối ngày):** eligibility, `POST /loans`, return, renew, loans/fines của độc giả **và** WPF bật cờ Loans, Loan Desk chạy bằng API thật.
+**Mốc M4 (cuối ngày):** `POST/PUT /books`, lookup, stats, admin users, config GET **và** WPF bật cờ Books và Users (`FE-203`, `FE-105`).
 
 ### Ngày 9 — Thứ Năm 17/12: Mốc M5
 
 | Người | Việc | Cần xong trước | Đầu ra cuối ngày |
 |---|---|---|---|
 | A | **BE-009** hoàn thành (SMTP đọc từ `system_configs`, App Password mã hóa, lỗi SMTP không làm hỏng giao dịch). **BE-107** `PUT /admin/config` và `POST /admin/config/smtp-test` | BE-106, BE-008 | Cấu hình ghi có Audit; gửi thử email |
-| B | **BE-306** `GET /fines` và `PUT /fines/{id}/collect`. Stretch: **BE-207** wishlist | BE-303 | Thu phạt chạy |
+| B | **BE-306** `GET /fines` và `PUT /fines/{id}/collect`. Stretch: **BE-207** wishlist | BE-303 | Thu phạt chạy; **FE-501** nối thu phạt và cấu hình trên WPF |
 | C | **BE-309** job nền: hết hạn đặt giữ mỗi 15 phút, đánh dấu Overdue, nhắc trả, nhắc đơn giữ sắp hết hạn | BE-301, BE-009 | Job có test, mỗi lần chạy trong transaction có khóa |
 
-**Mốc M5 (cuối ngày):** job nền, email, config ghi, thu phạt chạy được.
+**Mốc M5 (cuối ngày):** job nền, email, config ghi, thu phạt chạy được, thu phạt và cấu hình đã nối WPF.
 
 ### Ngày 10 — Thứ Sáu 18/12: Tích hợp và bàn giao
 
 | Người | Việc |
 |---|---|
-| A | **BE-108** `GET /admin/audit-logs`. Tích hợp WPF thật với M1–M4, sửa lỗi. Stretch nếu dư: BE-104 (OTP), BE-110, BE-111 |
-| B | Tích hợp, sửa lỗi, rà test 401/403 từng endpoint. Stretch nếu dư: BE-208, BE-206, BE-210 |
-| C | Tích hợp, sửa lỗi, chạy lại toàn bộ test đồng thời. Stretch nếu dư: BE-307 |
+| A | **BE-108** `GET /admin/audit-logs`. Chạy lại toàn bộ luồng M1–M5 trên WPF thật, sửa lỗi (không phải lần tích hợp đầu). Stretch nếu dư: BE-104 (OTP), BE-110, BE-111 |
+| B | Chạy lại luồng, sửa lỗi, rà test 401/403 từng endpoint. Stretch nếu dư: BE-208, BE-206, BE-210 |
+| C | Chạy lại luồng, sửa lỗi, chạy lại toàn bộ test đồng thời. Stretch nếu dư: BE-307 |
 | Cả nhóm | Chạy WPF thật trên DB seed cho các luồng M1–M4. Cập nhật "Đã triển khai" trong `CONTRACT_MAPPING.md` cho các endpoint đã có test pass. Viết báo cáo phần chưa làm. |
 
 ## 4. Backlog chưa xếp ngày (Stretch và Could) và cách cắt
@@ -163,6 +176,13 @@ Chi tiết và các loại test tối thiểu: `CLAUDE.md` §1.
 5. Không trả trường bí mật; build sạch, không thêm cảnh báo nullable.
 6. Cập nhật "Trạng thái BE" trong `CONTRACT_MAPPING.md` thành "Đã triển khai" trong cùng PR, chỉ khi test đã pass.
 
+**Mỗi lát cắt (module) chỉ xong khi** ngoài các điều trên còn đủ:
+1. Có `ApiXxxService` implement đúng interface UI đang dùng; ViewModel và View không phải sửa vì lý do tích hợp.
+2. Có test ở `LogicHarness` cho adapter: DTO → model UI, id `int` ↔ `string`, `ApiError` (401/403/400/409/500/mất mạng) → kết quả cho UI.
+3. Cờ nhóm trong cấu hình bật được và tắt được; tắt thì UI quay về mock mà không lỗi.
+4. Đã chạy tay luồng chính trên WPF với API và dev-seed; báo cáo ghi "đã chạy tay luồng X". Chưa chạy thì ghi "chưa chạy WPF", không báo "đã tích hợp".
+5. `LIBERO` (WPF) build xanh.
+
 **Mỗi thao tác tranh chấp** (đặt giữ, mượn, trả, hủy, từ chối, hết hạn, thu phạt, gia hạn): một transaction, khóa `BookCopy` tăng dần rồi mới khóa `Book`, có test đồng thời.
 
 **Mỗi PR:** `LIBERO.Contracts`, `LIBERO.Api`, `LIBERO` (WPF) build xanh; `dotnet test` pass; có người khác review; không có secret trong repo.
@@ -176,9 +196,10 @@ Chi tiết và các loại test tối thiểu: `CLAUDE.md` §1.
 | 3 | Gói NuGet chưa chắc chạy trên `net10.0` | Mất thời gian Ngày 1 | BE-001 thử trước; nếu lỗi dùng `net8.0` + gói 8.x, không đổi Contracts |
 | 4 | SMTP thật cần App Password | Không thể kiểm email thật | Dev dùng Mailpit (`docker compose --profile mail up -d`); kiểm SMTP thật một lần ở Ngày 9; không commit credential |
 | 5 | Schema SQL và migration EF có thể lệch | Hỏng dữ liệu khi triển khai | BE-002 kiểm tự động; coi script SQL là chuẩn |
-| 6 | WPF chưa có `HttpClient` và lớp `Services/Api` | Ngày 10 không tích hợp được nếu FE chưa sẵn sàng | Việc FE (Task F1 trong handoff) nằm ngoài backlog; cần người nhận từ Ngày 3 |
+| 6 | WPF chưa có `HttpClient` và lớp `Services/Api`; interface UI dùng model riêng, không dùng DTO Contracts | Không nối UI được nếu thiếu nền | **Đã đưa vào backlog:** `FE-001` ở Ngày 2, `FE-xxx` theo từng lát cắt (EP-F). Cần chốt người làm `FE-001` trước Ngày 2 |
 | 7 | Thư mục `LIBERO/` ở gốc repo (chưa theo dõi bởi git) có vẻ là bản sao của repo | Dễ sửa nhầm bản | Xác nhận và xóa/di chuyển trước Ngày 1 |
 | 8 | Ước lượng chưa qua planning poker | Lệch tiến độ | Rà lại ở họp Ngày 1; kiểm tra tiến độ ở cuối Ngày 5 |
+| 9 | **Công sức nối UI chưa nằm trong ước lượng 26,9 PD** (xem §1) | Thiếu khoảng 4 PD nếu không thêm người | Chọn một: (a) thêm một người FE, (b) cắt Should theo §4 và dùng Ngày 10 làm đệm, (c) chỉ nối UI cho M1–M3 trong sprint này |
 
 ---
 
@@ -247,6 +268,21 @@ Logic nghiệp vụ đã có bản mock ở client (`src/LIBERO/Models/LoanPolic
 | BE-309 | Job nền (`BackgroundService`): hết hạn đặt giữ mỗi 15 phút (hoàn tồn, thông báo), đánh dấu phiếu Overdue, nhắc trả trước 2 ngày, nhắc đơn giữ sắp hết hạn 12 giờ. Mỗi lần chạy trong transaction có khóa. | FR-RES-06, FR-NTF-03, FR-JOB-01; BR-04, BR-09, BR-17; UC-20 | 1,0 | C | Should | 9 | BE-301, BE-009 |
 | BE-307 | `GET /dashboard` (một phần theo vai trò trong token) và `GET /reports/summary` (Last3Months/Last6Months/ThisYear, KPI so với kỳ trước, xu hướng, top sách, danh sách quá hạn, doanh thu phạt, kỳ rỗng trả KPI 0). | #39, #40; FR-RPT-01…04, FR-LOAN-04; UC-14 | 1,8 | C | Stretch | – | BE-303 |
 | BE-308 | `GET /reports/export` (PDF/Excel theo cờ `Include*`, Audit "Export"). Cần thư viện PDF (đề xuất QuestPDF). | #41; FR-RPT-05 | 1,0 | C | Could | – | BE-307 |
+
+### EP-F. Nối UI WPF theo lát cắt (người làm endpoint làm luôn phần này)
+
+Nguyên tắc ở §3.0. Mỗi story tạo `ApiXxxService` trong `src/LIBERO/Services/Api/`, implement interface hiện có, thêm adapter và test ở `tests/LogicHarness`, thêm cờ cấu hình. Ước lượng PD của tôi, chưa qua planning poker.
+
+| ID | Story | Interface UI / Contract # | PD | Chủ | Ưu tiên | Ngày | Phụ thuộc |
+|---|---|---|---|---|---|---|---|
+| FE-001 | Nền: `ProjectReference` tới `LIBERO.Contracts`; `ApiClient` (`HttpClient`, handler gắn Bearer, đọc `ApiError`); xử lý lỗi dùng chung theo `CLAUDE.md` §5 (401 về đăng nhập, 403 `ACCOUNT_LOCKED` thì báo rồi đăng xuất, 400 hiện `FieldErrors`, 409 toast theo `Code`); quy ước đổi id `int` ↔ `string`; nơi chọn mock/API trong `App.xaml.cs` và cờ `Api:*`. Test: gắn Bearer, ánh xạ từng loại lỗi, cờ chọn đúng service. | `App.xaml.cs`, mọi service | 0,5 | B (đề xuất) | Must | 2 | BE-001, BE-004 |
+| FE-101 | `ApiAuthService` (`SignInAsync`, `RegisterAsync`; giữ token trong `ISessionContext`), tài khoản và đổi mật khẩu. | `IAuthService`; #1, #2, #6–#8 | 0,5 | A | Must | 4–5 | FE-001, BE-101, BE-103 |
+| FE-201 | `ApiBookService` phần đọc: search, categories, chi tiết sách. | `IBookService`; #13, #14, #20 | 0,5 | B | Must | 4–5 | FE-001, BE-201, BE-202 |
+| FE-301 | `ApiReservationService`: đặt giữ, hủy, danh sách của độc giả, hàng đợi thủ thư, xác nhận, từ chối. | `IReservationService`; #21–#26 | 0,4 | C | Must | 4–5 | FE-001, BE-301 |
+| FE-302 | `ApiLoanService`: eligibility, tạo phiếu mượn (Ngày 6); trả sách, gia hạn, phiếu và phạt của độc giả (Ngày 8). | `ILoanService`; #32–#38 | 0,8 | C | Must | 6, 8 | FE-001, BE-302, BE-303, BE-305 |
+| FE-203 | `ApiBookService` phần quản lý: thêm/sửa sách, lookup, thống kê tồn. | `IBookService`; #15–#17, #50 | 0,5 | B | Must | 7–8 | FE-201, BE-203, BE-204, BE-205 |
+| FE-105 | `ApiUserService`: danh sách, tạo, sửa, đổi vai trò, khóa/mở khóa. | `IUserService`; #9–#12 | 0,4 | A | Must | 7–8 | FE-001, BE-105 |
+| FE-501 | Thu phạt, cấu hình hệ thống (đọc/ghi). Nhóm khác của M5 nối theo cùng quy tắc nếu còn thời gian. | `ILoanService`, `ISystemSettingsService`; #42–#43, #54–#55 | 0,4 | B | Should | 9 | FE-001, BE-306, BE-107 |
 
 ### EP-4. Phi chức năng và vận hành (Could, không có phụ thuộc)
 
