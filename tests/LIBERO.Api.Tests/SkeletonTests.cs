@@ -3,18 +3,18 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using LIBERO.Contracts.Common;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Mvc.Testing;
+using LIBERO.Api.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace LIBERO.Api.Tests;
 
 /// <summary>BE-001 / NFR-13: skeleton LIBERO.Api dựng được và các gói D-A2 chạy trên net10.0.</summary>
-public class SkeletonTests : IClassFixture<WebApplicationFactory<Program>>
+public class SkeletonTests : IClassFixture<ApiFactory>
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly ApiFactory _factory;
 
-    public SkeletonTests(WebApplicationFactory<Program> factory) => _factory = factory;
+    public SkeletonTests(ApiFactory factory) => _factory = factory;
 
     [Fact]
     public async Task BE_001_NFR_13_Health_ReturnsOk_WithContractVersion()
