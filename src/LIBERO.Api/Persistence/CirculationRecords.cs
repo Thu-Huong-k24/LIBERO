@@ -17,6 +17,8 @@ public sealed class ReaderRecord
 
     public string FullName { get; init; } = string.Empty;
 
+    public string Email { get; init; } = string.Empty;
+
     public required UserStatus Status { get; set; }
 
     /// <summary>Tổng nợ phạt chưa thu (BR-05).</summary>
@@ -26,6 +28,8 @@ public sealed class ReaderRecord
 public sealed class BookRecord
 {
     public required int BookId { get; init; }
+    public string Title { get; init; } = string.Empty;
+    public decimal Price { get; set; }
     public bool IsActive { get; set; } = true;
     public required int TotalCopies { get; set; }
 

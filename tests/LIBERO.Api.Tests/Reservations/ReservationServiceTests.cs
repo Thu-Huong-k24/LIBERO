@@ -1,9 +1,11 @@
-using LIBERO.Api.Persistence;
 using LIBERO.Api.Domain;
+using LIBERO.Api.Notifications;
+using LIBERO.Api.Persistence;
 using LIBERO.Api.Reservations;
 using LIBERO.Api.Tests.Infrastructure;
 using LIBERO.Contracts.Books;
 using LIBERO.Contracts.Common;
+using LIBERO.Contracts.Notifications;
 using LIBERO.Contracts.Reservations;
 using LIBERO.Contracts.Users;
 using Xunit;
@@ -856,5 +858,61 @@ public class ReservationServiceTests
 
             _repo.AssertConsistent();
         }
+    }
+
+    // ================= BE-301: tích hợp IEmailSender và INotificationService =================
+
+    private sealed class SpyEmailSender : IEmailSender
+    {
+        public List<EmailMessage> Sent { get; } = [];
+        public Task<bool> QueueAsync(EmailMessage message, CancellationToken ct = default)
+        {
+            Sent.Add(message);
+            return Task.FromResult(true);
+        }
+    }
+
+    private sealed class SpyNotificationService : INotificationService
+    {
+        public List<(int UserId, NotificationContent Content)> UserNotifications { get; } = [];
+        public List<(UserRole Role, NotificationContent Content)> RoleNotifications { get; } = [];
+
+        public void Add(int userId, NotificationContent content) => UserNotifications.Add((userId, content));
+
+        public Task<int> AddForRoleAsync(UserRole role, NotificationContent content, CancellationToken ct = default)
+        {
+            RoleNotifications.Add((role, content));
+            return Task.FromResult(1);
+        }
+    }
+
+    [Fact]
+    public async Task BE_301_BR_11_BR_25_Create_QueuesConfirmationEmailAndNotifiesLibrarians_OnSuccessOnly()
+    {
+        var emails = new SpyEmailSender();
+        var notifications = new SpyNotificationService();
+        var service = new ReservationService(_repo, _parameters, _clock, emailSender: emails, notifications: notifications);
+
+        var ok = await service.CreateAsync(1, 10);
+
+        Assert.True(ok.IsSuccess);
+        var mail = Assert.Single(emails.Sent);
+        Assert.Equal("reader1@test.local", mail.To);
+        Assert.Contains(ok.Value.Code, mail.Subject);
+        Assert.Contains(ok.Value.Code, mail.Body);
+        Assert.Contains(_repo.Copies[ok.Value.BookCopyId].Barcode, mail.Body);
+        Assert.Equal($"reservation-created:{ok.Value.Code}", mail.DedupeKey);
+
+        var (role, notif) = Assert.Single(notifications.RoleNotifications);
+        Assert.Equal(UserRole.Librarian, role);
+        Assert.Equal(NotificationTargets.Desk, notif.TargetScreen);
+        Assert.Equal(NotificationTargets.DeskReservations, notif.TargetTab);
+        Assert.Equal(ok.Value.Code, notif.TargetRefId);
+
+        // Thất bại (trùng đơn) không được xếp email hoặc tạo thông báo mới
+        var dup = await service.CreateAsync(1, 10);
+        Assert.False(dup.IsSuccess);
+        Assert.Single(emails.Sent);
+        Assert.Single(notifications.RoleNotifications);
     }
 }
