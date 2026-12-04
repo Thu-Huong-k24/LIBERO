@@ -75,7 +75,24 @@ Bảng `email_outbox` là hàng đợi gửi email: service ghi dòng `Pending` 
 
 ## Tìm kiếm không dấu (FR-CAT-01) — hoãn đến BE-201
 
-Cột `books.search_text` đã có trong schema nhưng **chưa có chỉ mục GIN**. SRS (§8.7, NFR-02) chỉ nói "cột `search_text` có GIN index" mà không nêu: dùng `pg_trgm` hay `tsvector` (quyết định loại truy vấn, vd. tìm chuỗi con hay theo từ), có bật extension `unaccent` không (hàm này không `IMMUTABLE` nên không dùng được trong cột sinh), và ai cập nhật cột (trigger hay service). Chọn sai sẽ phải đổi lại schema, nên để BE-201 quyết cùng truy vấn tìm kiếm thật.
+Cột `books.search_text` đã có trong schema nhưng **đang rỗng và chưa có chỉ mục GIN**. Comment trong schema đã chọn hướng **API tự điền** cột này (qua `TextNormalizer.BuildBookSearchText`), nhưng lớp đó **chưa được viết** (BE-203 điền khi thêm/sửa sách, BE-201 chuẩn hóa từ khóa tìm kiếm bằng cùng hàm). Phần còn mở cho BE-201: loại chỉ mục (đề xuất `pg_trgm` với `gin_trgm_ops` để tìm chuỗi con, cần `CREATE EXTENSION pg_trgm` trong script và migration) và chuẩn hóa (bỏ dấu bằng NFD, đổi `đ` thành `d`, chữ thường, ISBN bỏ dấu gạch). Cần sửa script SQL, migration và test parity cùng lúc.
+
+## Audit Log, thông báo và email (BE-006, BE-008)
+
+Ba dịch vụ dùng chung, đã đăng ký trong `Program.cs`; story khác chỉ việc inject interface.
+
+| Interface | Dùng để | Ghi vào |
+|---|---|---|
+| `IAuditLogWriter.Add(AuditEntry)` | Audit Log (BR-36) | `audit_logs` |
+| `INotificationService.Add(userId, content)` / `AddForRoleAsync(role, content)` | Thông báo trong ứng dụng (BR-25) | `notifications` |
+| `IEmailSender.QueueAsync(EmailMessage)` | Xếp email vào hàng đợi (BR-11) | bản mặc định chỉ ghi log; `OutboxEmailSender` ghi `email_outbox` |
+
+Quy tắc dùng:
+- **Audit và thông báo chỉ thêm vào `DbContext`, không tự lưu.** Chúng được lưu khi service nghiệp vụ gọi `SaveChanges` trong cùng giao dịch, nên nghiệp vụ rollback thì log và thông báo cũng mất. Vì vậy chúng phải được gọi **trước** lần `SaveChanges` cuối của giao dịch.
+- Audit: người thực hiện lấy từ JWT của request; không có request (job nền) thì là "hệ thống" (null). Chỉ truyền `ActorUserId` khi người thực hiện khác người của request (ví dụ đăng nhập sai chưa có JWT). IP và User-Agent tự lấy từ request (User-Agent cắt còn 500 ký tự). Tên hành động phải là hằng trong `AuditActions`. `Details` là đối tượng JSON, khuyến nghị `{ before, after, note }`; khóa chứa `password`, `otp`, `token`, `secret`, `hash` (kể cả lồng nhau) bị từ chối bằng `ArgumentException`.
+- Thông báo: `TargetScreen`/`TargetTab` phải đúng `NotificationTargets` và tab phải thuộc màn hình (D-17), tiêu đề tối đa 150, nội dung tối đa 500 ký tự. `AddForRoleAsync` chỉ báo tài khoản **đang hoạt động** (ví dụ báo Admin khi tài khoản bị khóa do đăng nhập sai, BR-28).
+- Email là **hàng đợi**, không gửi đồng bộ và không bao giờ làm hỏng giao dịch vì SMTP (D-29). `DedupeKey` chống gửi trùng cho job lặp; trả `false` nếu khóa đã có. Bản mặc định `LoggingEmailSender` không gửi, không lưu và **không ghi nội dung email** vào log (có thể là OTP), địa chỉ nhận bị che. `OutboxEmailSender` ghi ngay bằng `INSERT … ON CONFLICT DO NOTHING` trong giao dịch đang mở (ngoài giao dịch thì bị từ chối), nên trùng khóa không ném lỗi và không hỏng giao dịch nghiệp vụ. Đổi sang outbox khi worker gửi email (BE-009) sẵn sàng: nếu đăng ký trước đó thì `TryAdd` giữ nguyên; nếu không thì thay dòng đăng ký trong `NotificationsExtensions`.
+- Đọc Audit Log (endpoint Admin), đọc/đánh dấu đã đọc thông báo và worker gửi email **chưa làm**: thuộc story riêng.
 
 ## Cơ sở dữ liệu và EF Core (BE-002)
 
