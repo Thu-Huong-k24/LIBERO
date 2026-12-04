@@ -1,5 +1,6 @@
 using LIBERO.Api.Auditing;
 using LIBERO.Api.Auth;
+using LIBERO.Api.Catalog;
 using LIBERO.Api.Data;
 using LIBERO.Api.Middleware;
 using LIBERO.Api.Notifications;
@@ -12,6 +13,7 @@ builder.Services.AddLiberoAuth(builder.Configuration);
 builder.Services.AddLiberoDatabase(builder.Configuration);
 builder.Services.AddLiberoAuditing();
 builder.Services.AddLiberoNotifications();
+builder.Services.AddLiberoCatalog();
 builder.Services.AddLiberoForwardedHeaders(builder.Configuration);
 builder.Services.AddLiberoRateLimiting(builder.Configuration);
 
