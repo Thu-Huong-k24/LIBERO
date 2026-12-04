@@ -1,6 +1,8 @@
+using LIBERO.Api.Auditing;
 using LIBERO.Api.Auth;
 using LIBERO.Api.Data;
 using LIBERO.Api.Middleware;
+using LIBERO.Api.Notifications;
 using LIBERO.Contracts.Common;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -8,6 +10,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddLiberoControllers();
 builder.Services.AddLiberoAuth(builder.Configuration);
 builder.Services.AddLiberoDatabase(builder.Configuration);
+builder.Services.AddLiberoAuditing();
+builder.Services.AddLiberoNotifications();
 builder.Services.AddLiberoForwardedHeaders(builder.Configuration);
 builder.Services.AddLiberoRateLimiting(builder.Configuration);
 
