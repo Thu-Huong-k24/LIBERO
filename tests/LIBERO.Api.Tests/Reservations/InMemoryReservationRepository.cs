@@ -1,3 +1,4 @@
+using LIBERO.Api.Persistence;
 using LIBERO.Api.Domain;
 using LIBERO.Api.Loans;
 using LIBERO.Api.Reservations;
@@ -155,11 +156,12 @@ public sealed partial class InMemoryReservationRepository : IReservationReposito
         return Task.FromResult(Reservations.GetValueOrDefault(reservationId));
     }
 
-    public Task<IReadOnlyList<ReservationRecord>> FindOpenExpiredAsync(DateTimeOffset now, int limit, CancellationToken ct = default)
+    public Task<IReadOnlyList<ReservationRecord>> FindOpenExpiredAsync(
+        DateTimeOffset now, int afterReservationId, int limit, CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<ReservationRecord>>(
             Reservations.Values
-                .Where(r => ReservationStateMachine.IsOpen(r.Status) && r.ExpiresAt < now)
-                .OrderBy(r => r.ExpiresAt).ThenBy(r => r.ReservationId)
+                .Where(r => ReservationStateMachine.IsOpen(r.Status) && r.ExpiresAt < now && r.ReservationId > afterReservationId)
+                .OrderBy(r => r.ReservationId)
                 .Take(limit).Select(Clone).ToList());
 
     private static ReservationRecord Clone(ReservationRecord r) => new()

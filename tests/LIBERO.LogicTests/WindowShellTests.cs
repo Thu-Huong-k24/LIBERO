@@ -38,7 +38,7 @@ public static class WindowShellTests
         Group("Window · Hồ sơ cá nhân (Thủ thư / Quản trị)");
         MockDataSeed.Reset();
         var users = new MockUserService();
-        var user = Await(users.GetUserAsync("NV0007"))!;
+        var user = Await(users.GetUserAsync("NV0007")).ValueOrThrow()!;
         var toasts = new V.FakeToasts();
 
         var vm = new StaffProfileDialogViewModel(user, users, toasts);
@@ -72,7 +72,7 @@ public static class WindowShellTests
         vm.NewPassword = "matkhaumoi1";
         vm.SaveCommand.Execute(null);
         V.WaitFor(() => closed != null);
-        var saved = Await(users.GetUserAsync("NV0007"))!;
+        var saved = Await(users.GetUserAsync("NV0007")).ValueOrThrow()!;
         Check(closed == true && saved.FullName == "Nguyễn Thị Lan (Trưởng quầy)", "lưu thành công: đóng hộp thoại và ghi họ tên qua IUserService");
         Check(saved.Email == "lan.nt@library.edu.vn", "email không bị đổi");
         Check(MockDataSeed.Passwords.TryGetValue("NV0007", out var pw) && pw == "matkhaumoi1", "mật khẩu mới được ghi qua IUserService");

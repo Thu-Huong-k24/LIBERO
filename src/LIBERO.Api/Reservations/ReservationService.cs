@@ -1,3 +1,4 @@
+using LIBERO.Api.Persistence;
 using LIBERO.Api.Domain;
 using LIBERO.Contracts.Books;
 using LIBERO.Contracts.Reservations;
@@ -27,7 +28,6 @@ public sealed class ReservationService(
         => repository.InTransactionAsync<ReservationRecord>(async () =>
         {
             var parameters = await parametersProvider.GetAsync(ct);
-            var now = clock.GetUtcNow();
 
             var reader = await repository.FindReaderAsync(readerId, ct);
             if (reader is null) return Violations.ReaderNotFound();
@@ -53,6 +53,9 @@ public sealed class ReservationService(
 
             var lockedBook = await repository.LockBookAsync(bookId, ct);
             if (lockedBook is null) return Violations.BookNotFound();
+
+            // Đọc đồng hồ sau khi đã có đủ khóa: chờ khóa có thể lâu, ReservedAt và hạn giữ phải tính từ lúc thật sự giữ được bản sao.
+            var now = clock.GetUtcNow();
 
             var transition = CopyStateMachine.Apply(copy.Status, CopyEvent.Reserve);
             if (!transition.IsSuccess) return transition.Violation!;
@@ -101,23 +104,29 @@ public sealed class ReservationService(
     public async Task<Result<int>> ExpireDueAsync(CancellationToken ct = default)
     {
         var total = 0;
+        var cursor = 0; // phân trang theo khóa: lô sau chỉ lấy đơn có ReservationId lớn hơn đơn cuối của lô trước
         while (true)
         {
-            var batch = await repository.InTransactionAsync<BatchOutcome>(() => ExpireBatchAsync(ct), ct);
+            var after = cursor;
+            var batch = await repository.InTransactionAsync<BatchOutcome>(() => ExpireBatchAsync(after, ct), ct);
             if (!batch.IsSuccess) return batch.Violation!;
 
             total += batch.Value.Expired;
-            // Hết đơn, hoặc lô này không xử lý được đơn nào (chỉ còn đơn lỗi): dừng, tránh lặp vô hạn.
-            if (batch.Value.Found < ExpireBatchSize || batch.Value.Expired == 0) return total;
+            // Hết đơn thì dừng. Đơn lỗi bị bỏ qua nhưng con trỏ vẫn tiến, nên lô toàn đơn lỗi không chặn các đơn hợp lệ
+            // đứng sau và vòng lặp luôn kết thúc.
+            if (batch.Value.Found < ExpireBatchSize) return total;
+            cursor = batch.Value.LastReservationId;
         }
     }
 
-    private readonly record struct BatchOutcome(int Found, int Expired);
+    private readonly record struct BatchOutcome(int Found, int Expired, int LastReservationId);
 
-    private async Task<Result<BatchOutcome>> ExpireBatchAsync(CancellationToken ct)
+    private async Task<Result<BatchOutcome>> ExpireBatchAsync(int afterReservationId, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        var due = (await repository.FindOpenExpiredAsync(now, ExpireBatchSize, ct)).OrderBy(r => r.BookCopyId).ToList();
+        var due = (await repository.FindOpenExpiredAsync(now, afterReservationId, ExpireBatchSize, ct))
+            .OrderBy(r => r.BookCopyId).ToList();
+        var lastId = due.Count == 0 ? afterReservationId : due.Max(r => r.ReservationId);
 
         // BR-38, thứ tự khóa chung: mọi bản sao (BookCopyId tăng dần) → các đơn → mọi đầu sách (BookId tăng dần).
         var copies = new Dictionary<int, CopyRecord?>();
@@ -153,15 +162,13 @@ public sealed class ReservationService(
         }
 
         await repository.SaveChangesAsync(ct);
-        return new BatchOutcome(due.Count, expired);
+        return new BatchOutcome(due.Count, expired, lastId);
     }
 
     private Task<Result<ReservationRecord>> TransitionAsync(
         int reservationId, ReservationEvent ev, int? ownerId, CancellationToken ct)
         => repository.InTransactionAsync<ReservationRecord>(async () =>
         {
-            var now = clock.GetUtcNow();
-
             // Đọc không khóa chỉ để biết chủ đơn và bản sao cần khóa (cả hai không đổi suốt đời đơn).
             var peek = await repository.FindReservationAsync(reservationId, ct);
             if (peek is null) return Violations.ReservationNotFound();
@@ -177,6 +184,9 @@ public sealed class ReservationService(
             // Trạng thái chỉ đáng tin sau khi đã khóa: đơn có thể vừa bị giao dịch khác hủy/hết hạn.
             var reservation = await repository.LockReservationAsync(reservationId, ct);
             if (reservation is null) return Violations.ReservationNotFound();
+
+            // Đọc đồng hồ sau khi đã khóa bản sao và đơn: thời gian chờ khóa không được làm lệch phép kiểm hạn giữ.
+            var now = clock.GetUtcNow();
 
             // Đơn quá hạn mà job chưa chạy vẫn không thao tác được ("trước thời điểm hết hạn", BR-04).
             // Dùng "sau" thay vì "từ": đúng thời điểm ExpiresAt vẫn còn trong "tối đa 72 giờ".

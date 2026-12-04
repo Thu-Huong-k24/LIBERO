@@ -292,6 +292,22 @@ public class ErrorHandlingTests : IClassFixture<ApiFactory>
 
     // ---- Quy ước chung của mọi lỗi ----
 
+    [Fact]
+    public async Task BE_004_ErrorResponse_DoesNotInheritDownloadOrCacheHeadersOfTheFailedResponse()
+    {
+        var response = await _client.GetAsync("/_test/headers-then-throw");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.StartsWith("application/json", response.Content.Headers.ContentType!.MediaType);
+        // Thân lỗi JSON không được bị trình duyệt tải về như tệp hay bị cache theo header của phản hồi thành công dự định.
+        Assert.False(response.Content.Headers.Contains("Content-Disposition"));
+        Assert.False(response.Headers.Contains("Cache-Control"));
+        Assert.False(response.Content.Headers.Contains("Expires"));
+        Assert.False(response.Headers.Contains("Pragma"));
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+        Assert.Equal("keep-me", Assert.Single(response.Headers.GetValues("X-Correlation-Id"))); // vẫn giữ header khác (CORS, v.v.)
+    }
+
     [Theory]
     [InlineData("/_test/not-found", 404)]
     [InlineData("/_test/conflict", 409)]

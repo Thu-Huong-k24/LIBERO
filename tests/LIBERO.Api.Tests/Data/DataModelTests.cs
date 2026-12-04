@@ -446,6 +446,125 @@ public class DataModelTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Equal("loans_user_id_fkey", ex.ConstraintName);
     }
 
+    // ---------- Outbox email (NFR 10.6, BR-11) ----------
+
+    private static EmailOutbox NewEmail(string? dedupeKey = null) => new()
+    {
+        ToAddress = "doc.gia@test.local", Subject = "Đặt giữ thành công", Body = "Nội dung", DedupeKey = dedupeKey
+    };
+
+    [Fact]
+    public async Task BE_009_NFR_10_6_EmailOutbox_DefaultsToPending_AttemptsZero_DueNow_StoredAsString()
+    {
+        await using var db = NewDb();
+        var before = DateTimeOffset.UtcNow.AddSeconds(-5);
+        var email = NewEmail();
+        db.EmailOutbox.Add(email);
+        await db.SaveChangesAsync();
+
+        Assert.Equal("Pending", await ScalarAsync($"SELECT status FROM email_outbox WHERE email_id = {email.EmailId}"));
+        await using var read = NewDb();
+        var loaded = await read.EmailOutbox.SingleAsync(e => e.EmailId == email.EmailId);
+        Assert.Equal(EmailStatus.Pending, loaded.Status);
+        Assert.Equal(0, loaded.Attempts);
+        Assert.True(loaded.NextAttemptAt > before && loaded.NextAttemptAt <= DateTimeOffset.UtcNow.AddSeconds(5));
+        Assert.Null(loaded.SentAt);
+    }
+
+    [Fact]
+    public async Task BE_009_EmailOutbox_PendingWithoutBody_IsRejected()
+    {
+        await using var db = NewDb();
+        var email = NewEmail();
+        email.Body = null;
+        db.EmailOutbox.Add(email);
+
+        await AssertViolationAsync(db, PostgresErrorCodes.CheckViolation, "ck_email_outbox_pending_has_body");
+    }
+
+    [Fact]
+    public async Task BE_009_EmailOutbox_SentRequiresSentAt_AndOnlySentMayHaveIt()
+    {
+        await using var db = NewDb();
+        var sentWithoutTime = NewEmail();
+        sentWithoutTime.Status = EmailStatus.Sent;
+        db.EmailOutbox.Add(sentWithoutTime);
+        await AssertViolationAsync(db, PostgresErrorCodes.CheckViolation, "ck_email_outbox_sent_fields");
+
+        await using var db2 = NewDb();
+        var pendingWithTime = NewEmail();
+        pendingWithTime.SentAt = DateTimeOffset.UtcNow;
+        db2.EmailOutbox.Add(pendingWithTime);
+        await AssertViolationAsync(db2, PostgresErrorCodes.CheckViolation, "ck_email_outbox_sent_fields");
+    }
+
+    [Fact]
+    public async Task BE_009_EmailOutbox_AfterSending_BodyCanBeCleared_SoOtpIsNotKept()
+    {
+        await using var db = NewDb();
+        var email = NewEmail();
+        email.Body = "Mã OTP của bạn: 123456";
+        db.EmailOutbox.Add(email);
+        await db.SaveChangesAsync();
+
+        email.Status = EmailStatus.Sent;
+        email.SentAt = DateTimeOffset.UtcNow;
+        email.Body = null;
+        email.Attempts = 1;
+        await db.SaveChangesAsync();
+
+        Assert.Null(await ScalarAsync($"SELECT body FROM email_outbox WHERE email_id = {email.EmailId}"));
+    }
+
+    [Fact]
+    public async Task BE_009_EmailOutbox_FailedKeepsLastError_AndNegativeAttemptsAreRejected()
+    {
+        await using var db = NewDb();
+        var email = NewEmail();
+        email.Status = EmailStatus.Failed;
+        email.Attempts = 5;
+        email.LastError = "SMTP timeout";
+        db.EmailOutbox.Add(email);
+        await db.SaveChangesAsync();
+
+        await using var db2 = NewDb();
+        var negative = NewEmail();
+        negative.Attempts = -1;
+        db2.EmailOutbox.Add(negative);
+        await AssertViolationAsync(db2, PostgresErrorCodes.CheckViolation, "email_outbox_attempts_check");
+    }
+
+    [Fact]
+    public async Task BE_009_BR_11_EmailOutbox_SameDedupeKeyTwice_IsRejected_ButNullKeysAreUnlimited()
+    {
+        await using var db = NewDb();
+        var key = "reservation-expiring:" + Guid.NewGuid().ToString("N");
+        db.EmailOutbox.Add(NewEmail(key));
+        db.EmailOutbox.AddRange(NewEmail(), NewEmail(), NewEmail());
+        await db.SaveChangesAsync();
+
+        db.EmailOutbox.Add(NewEmail(key)); // job nhắc chạy lặp: lần hai bị chặn, không gửi trùng
+        await AssertViolationAsync(db, PostgresErrorCodes.UniqueViolation, "uq_email_outbox_dedupe");
+    }
+
+    [Fact]
+    public async Task BE_009_EmailOutbox_DeletingTheUser_KeepsTheEmail_WithUserIdNull()
+    {
+        await using var db = NewDb();
+        var user = await Seed.AddUserAsync(db);
+        var email = NewEmail();
+        email.UserId = user.UserId;
+        db.EmailOutbox.Add(email);
+        await db.SaveChangesAsync();
+
+        await db.Users.Where(u => u.UserId == user.UserId).ExecuteDeleteAsync();
+
+        await using var read = NewDb();
+        var loaded = await read.EmailOutbox.SingleAsync(e => e.EmailId == email.EmailId);
+        Assert.Null(loaded.UserId);
+        Assert.Equal("doc.gia@test.local", loaded.ToAddress);
+    }
+
     // ---------- Hỗ trợ ----------
 
     private static async Task AssertViolationAsync(LiberoDbContext db, string sqlState, string constraintName)
@@ -461,7 +580,8 @@ public class DataModelTests(PostgresFixture postgres) : IAsyncLifetime
         await using var connection = new NpgsqlConnection(_connectionString);
         await connection.OpenAsync();
         await using var cmd = new NpgsqlCommand(sql, connection);
-        return (string?)await cmd.ExecuteScalarAsync();
+        var value = await cmd.ExecuteScalarAsync();
+        return value is DBNull ? null : (string?)value;
     }
 
     private async Task ExecAsync(string sql)

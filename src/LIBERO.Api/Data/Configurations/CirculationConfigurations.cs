@@ -216,3 +216,33 @@ internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Notif
             .IsDescending(false, true).HasFilter("is_read = FALSE");
     }
 }
+
+internal sealed class EmailOutboxConfiguration : IEntityTypeConfiguration<EmailOutbox>
+{
+    public void Configure(EntityTypeBuilder<EmailOutbox> b)
+    {
+        b.ToTable("email_outbox", t =>
+        {
+            t.HasCheckConstraint("email_outbox_status_check", "status IN ('Pending','Sent','Failed')");
+            t.HasCheckConstraint("email_outbox_attempts_check", "attempts >= 0");
+            t.HasCheckConstraint("ck_email_outbox_sent_fields", "(status = 'Sent') = (sent_at IS NOT NULL)");
+            t.HasCheckConstraint("ck_email_outbox_pending_has_body", "status <> 'Pending' OR body IS NOT NULL");
+        });
+
+        b.HasKey(x => x.EmailId).HasName("email_outbox_pkey");
+        b.Property(x => x.ToAddress).HasMaxLength(255);
+        b.Property(x => x.Subject).HasMaxLength(200);
+        b.Property(x => x.DedupeKey).HasMaxLength(100);
+        b.Property(x => x.Status).HasConversion<string>().HasMaxLength(10).DefaultSql("'Pending'");
+        b.Property(x => x.Attempts).DefaultSql("0");
+        b.Property(x => x.NextAttemptAt).DefaultNow();
+        b.Property(x => x.LastError).HasMaxLength(500);
+        b.Property(x => x.CreatedAt).DefaultNow();
+
+        b.HasOne<User>().WithMany().HasForeignKey(x => x.UserId)
+            .HasConstraintName("email_outbox_user_id_fkey").OnDelete(DeleteBehavior.SetNull);
+
+        b.HasIndex(x => x.NextAttemptAt, "ix_email_outbox_due").HasFilter("status = 'Pending'");
+        b.HasIndex(x => x.DedupeKey, "uq_email_outbox_dedupe").IsUnique().HasFilter("dedupe_key IS NOT NULL");
+    }
+}

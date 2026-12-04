@@ -56,17 +56,23 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
         }
     }
 
+    /// <summary>Header mô tả thân/cách lưu của phản hồi thành công dự định; phản hồi lỗi JSON không được thừa hưởng chúng.</summary>
+    private static readonly string[] BodyAndCacheHeaders =
+    [
+        "Content-Encoding", "Content-Disposition", "ETag", "Last-Modified",
+        "Cache-Control", "Expires", "Pragma", "Set-Cookie"
+    ];
+
     /// <summary>
-    /// Chỉ bỏ những gì mô tả thân phản hồi cũ. Không gọi <c>Response.Clear()</c> vì nó xóa luôn mọi header đã đặt
-    /// (CORS, v.v.) khiến client không đọc được phản hồi lỗi.
+    /// Chỉ bỏ những gì mô tả thân phản hồi cũ hoặc cách lưu nó (<see cref="BodyAndCacheHeaders"/>). Không gọi
+    /// <c>Response.Clear()</c> vì nó xóa luôn mọi header đã đặt (CORS, v.v.) khiến client không đọc được phản hồi lỗi.
     /// </summary>
     private static void ResetResponse(HttpContext context)
     {
         var response = context.Response;
         response.ContentLength = null;
         response.ContentType = null;
-        response.Headers.Remove("Content-Encoding");
-        response.Headers.Remove("ETag");
-        response.Headers.Remove("Last-Modified");
+        foreach (var header in BodyAndCacheHeaders)
+            response.Headers.Remove(header);
     }
 }

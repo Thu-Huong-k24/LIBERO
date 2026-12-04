@@ -1,3 +1,4 @@
+using LIBERO.Api.Persistence;
 using LIBERO.Api.Domain;
 using LIBERO.Api.Reservations;
 using LIBERO.Api.Tests.Infrastructure;
@@ -677,6 +678,59 @@ public class ReservationServiceTests
         AssertViolation(result, ViolationKind.Conflict, ApiErrorCodes.ReservationNotActionable);
         Assert.Equal(ReservationStatus.Cancelled, _repo.Reservations[r.ReservationId].Status); // không bị ghi đè thành Confirmed
         _repo.AssertConsistent();
+    }
+
+    [Fact]
+    public async Task BR_04_ExpireDue_MoreThanOneBatchOfInconsistentItems_DoesNotStarveValidExpiredOnes()
+    {
+        // Review M2: 100 đơn lỗi đứng đầu hàng đợi (bản sao không còn Reserved) làm lô đầu không hết hạn được đơn nào.
+        // Trước đây job dừng ngay ở lô đó nên đơn hợp lệ thứ 101 không bao giờ được xử lý.
+        var total = ReservationService.ExpireBatchSize + 1;
+        _repo.AddBook(30, copyCount: total, firstCopyId: 1000);
+        var created = new List<ReservationRecord>();
+        for (var reader = 100; reader < 100 + total; reader++)
+        {
+            _repo.AddReader(reader);
+            created.Add((await _service.CreateAsync(reader, 30)).Value);
+        }
+        foreach (var broken in created.Take(ReservationService.ExpireBatchSize))
+            _repo.Copies[broken.BookCopyId].Status = CopyStatus.Borrowed;
+        _clock.Now = T0.AddHours(100);
+
+        var result = await _service.ExpireDueAsync();
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, result.Value);
+        var last = created[^1];
+        Assert.Equal(ReservationStatus.Expired, _repo.Reservations[last.ReservationId].Status);
+        Assert.Equal(CopyStatus.Available, _repo.Copies[last.BookCopyId].Status);
+        Assert.All(created.Take(ReservationService.ExpireBatchSize),
+            r => Assert.Equal(ReservationStatus.Pending, _repo.Reservations[r.ReservationId].Status)); // đơn lỗi giữ nguyên
+    }
+
+    [Fact]
+    public async Task BR_04_BR_38_Cancel_ClockIsReadAfterTheLocks_ReservationThatExpiredWhileWaiting_IsRejected()
+    {
+        // Review L1: chờ khóa lâu, trong lúc chờ đơn quá hạn giữ. Kiểm tra hạn phải dùng thời điểm sau khi có khóa.
+        var r = await Create();
+        _repo.BeforeLockReservation = (_, _) => _clock.Now = r.ExpiresAt.AddSeconds(1);
+
+        var result = await _service.CancelAsync(1, r.ReservationId);
+
+        AssertViolation(result, ViolationKind.Conflict, ApiErrorCodes.ReservationNotActionable);
+        Assert.Equal(ReservationStatus.Pending, _repo.Reservations[r.ReservationId].Status);
+        _repo.AssertConsistent();
+    }
+
+    [Fact]
+    public async Task BR_04_BR_38_Create_ReservedAtAndExpiryUseTheTimeAfterTheLocks()
+    {
+        _repo.BeforeLockCopies = (_, _) => _clock.Now = T0.AddMinutes(10); // chờ khóa 10 phút
+
+        var r = (await _service.CreateAsync(1, 10)).Value;
+
+        Assert.Equal(T0.AddMinutes(10), r.ReservedAt);
+        Assert.Equal(T0.AddMinutes(10).AddHours(72), r.ExpiresAt); // BR-04: hạn tính từ lúc thật sự giữ được bản sao
     }
 
     [Fact]

@@ -85,9 +85,11 @@ public sealed class WishlistViewModel : AsyncPageViewModelBase
 
     protected override async Task LoadCoreAsync(CancellationToken cancellationToken)
     {
-        var ids = await _favorites.GetFavoriteBookIdsAsync(_session.UserId, cancellationToken);
-        var books = await Task.WhenAll(ids.Select(id => _books.GetBookAsync(id, cancellationToken)));
+        var ids = (await _favorites.GetFavoriteBookIdsAsync(_session.UserId, cancellationToken)).ValueOrThrow();
+        var lookups = await Task.WhenAll(ids.Select(id => _books.GetBookAsync(id, cancellationToken)));
         cancellationToken.ThrowIfCancellationRequested();
+        // Một lần tra cứu lỗi (khác với sách không còn tồn tại = null) làm cả trang vào trạng thái lỗi, không hiện danh sách thiếu.
+        var books = lookups.Select(r => r.ValueOrThrow());
         _all.Clear();
         _all.AddRange(books.Where(b => b != null).OrderBy(b => b!.Title, StringComparer.CurrentCulture).Select(b => b!));
         ApplyFilter();

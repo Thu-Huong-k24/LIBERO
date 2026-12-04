@@ -412,6 +412,95 @@ namespace LIBERO.Api.Data.Migrations
                     b.ToTable("categories", (string)null);
                 });
 
+            modelBuilder.Entity("LIBERO.Api.Data.Entities.EmailOutbox", b =>
+                {
+                    b.Property<long>("EmailId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("email_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("EmailId"));
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts")
+                        .HasDefaultValueSql("0");
+
+                    b.Property<string>("Body")
+                        .HasColumnType("text")
+                        .HasColumnName("body");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("DedupeKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("dedupe_key");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("last_error");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("status")
+                        .HasDefaultValueSql("'Pending'");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("subject");
+
+                    b.Property<string>("ToAddress")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("to_address");
+
+                    b.Property<long?>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("EmailId")
+                        .HasName("email_outbox_pkey");
+
+                    b.HasIndex(new[] { "NextAttemptAt" }, "ix_email_outbox_due")
+                        .HasFilter("status = 'Pending'");
+
+                    b.HasIndex(new[] { "DedupeKey" }, "uq_email_outbox_dedupe")
+                        .IsUnique()
+                        .HasFilter("dedupe_key IS NOT NULL");
+
+                    b.ToTable("email_outbox", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_email_outbox_pending_has_body", "status <> 'Pending' OR body IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_email_outbox_sent_fields", "(status = 'Sent') = (sent_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("email_outbox_attempts_check", "attempts >= 0");
+
+                            t.HasCheckConstraint("email_outbox_status_check", "status IN ('Pending','Sent','Failed')");
+                        });
+                });
+
             modelBuilder.Entity("LIBERO.Api.Data.Entities.Fine", b =>
                 {
                     b.Property<long>("FineId")
@@ -984,9 +1073,9 @@ namespace LIBERO.Api.Data.Migrations
                         {
                             t.HasCheckConstraint("ck_system_configs_boolean", "CASE WHEN config_key = 'SmtpEnableSsl' THEN jsonb_typeof(config_value) = 'boolean' ELSE TRUE END");
 
-                            t.HasCheckConstraint("ck_system_configs_business_positive", "CASE WHEN config_key IN ('MaxBooks','LoanDays','FineRate','ReserveHours')\n     THEN CASE WHEN jsonb_typeof(config_value) = 'number' THEN (config_value #>> '{}')::numeric > 0 ELSE FALSE END\n     ELSE TRUE END");
+                            t.HasCheckConstraint("ck_system_configs_business_positive", "CASE WHEN config_key IN ('MaxBooks','LoanDays','FineRate','ReserveHours')\r\n     THEN CASE WHEN jsonb_typeof(config_value) = 'number' THEN (config_value #>> '{}')::numeric > 0 ELSE FALSE END\r\n     ELSE TRUE END");
 
-                            t.HasCheckConstraint("ck_system_configs_other_numeric", "CASE WHEN config_key IN ('CompensationRate','CompensationFixedFee','OtpTtlMinutes','OtpMaxAttempts',\n                         'MaxFailedLoginAttempts','ReservationExpiryJobMinutes','ReservationExpiryReminderHours',\n                         'LoanDueReminderDays','SmtpPort')\n     THEN CASE WHEN jsonb_typeof(config_value) = 'number' THEN (config_value #>> '{}')::numeric >= 0 ELSE FALSE END\n     ELSE TRUE END");
+                            t.HasCheckConstraint("ck_system_configs_other_numeric", "CASE WHEN config_key IN ('CompensationRate','CompensationFixedFee','OtpTtlMinutes','OtpMaxAttempts',\r\n                         'MaxFailedLoginAttempts','ReservationExpiryJobMinutes','ReservationExpiryReminderHours',\r\n                         'LoanDueReminderDays','SmtpPort')\r\n     THEN CASE WHEN jsonb_typeof(config_value) = 'number' THEN (config_value #>> '{}')::numeric >= 0 ELSE FALSE END\r\n     ELSE TRUE END");
                         });
                 });
 
@@ -1182,6 +1271,15 @@ namespace LIBERO.Api.Data.Migrations
                         .HasConstraintName("book_copies_book_id_fkey");
 
                     b.Navigation("Book");
+                });
+
+            modelBuilder.Entity("LIBERO.Api.Data.Entities.EmailOutbox", b =>
+                {
+                    b.HasOne("LIBERO.Api.Data.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("email_outbox_user_id_fkey");
                 });
 
             modelBuilder.Entity("LIBERO.Api.Data.Entities.Fine", b =>

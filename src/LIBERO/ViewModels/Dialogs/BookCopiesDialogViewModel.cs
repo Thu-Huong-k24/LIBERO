@@ -92,9 +92,16 @@ public sealed class BookCopiesDialogViewModel : DialogViewModelBase
 
     private async Task LoadAsync()
     {
-        var copies = await _books.GetCopiesAsync(_bookId);
+        var loaded = await _books.GetCopiesAsync(_bookId);
+        if (!loaded.Success)
+        {
+            // Giữ nguyên danh sách đang hiện, không thay bằng danh sách rỗng như thể sách không có bản sao.
+            Summary = loaded.Message ?? "Không tải được danh sách bản sao.";
+            return;
+        }
+
         Rows.Clear();
-        foreach (var copy in copies)
+        foreach (var copy in loaded.Value!)
         {
             Rows.Add(new CopyRowViewModel(copy));
         }

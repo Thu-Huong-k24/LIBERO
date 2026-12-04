@@ -37,6 +37,7 @@ public static class ApiFoundationTests
         ErrorMapping();
         TransportErrors();
         UiHandler();
+        TokenLifetime();
         ServiceResultMapping();
         Ids();
         Options();
@@ -268,6 +269,28 @@ public static class ApiFoundationTests
 
         Check(threw, "người dùng chủ động hủy thì ném OperationCanceledException (không phải lỗi mạng)");
         Eq(0, failures3.Failures.Count, "hủy chủ động không gọi bộ xử lý lỗi");
+
+        // Review H1: 2xx mà thân là trang HTML (proxy/captive portal) không được ném ngoại lệ ra khỏi ApiClient,
+        // vì ngoại lệ sẽ văng lên dispatcher của WPF thay vì thành ApiFailure. (Đã kiểm: trên .NET 8 đây là JsonException
+        // nên vốn đã được bắt; test giữ lại để khóa hành vi.)
+        var (htmlOk, _, htmlOkFailures) = NewClient(Respond(HttpStatusCode.OK, "<html>Login to Wi-Fi</html>", "text/html"));
+        ApiResult<UserDto>? htmlOkResult = null;
+        Exception? htmlOkThrown = null;
+        try { htmlOkResult = Await(htmlOk.GetAsync<UserDto>("api/x")); }
+        catch (Exception ex) { htmlOkThrown = ex; }
+        Check(htmlOkThrown is null, "200 text/html không ném ngoại lệ ra khỏi ApiClient" + (htmlOkThrown is null ? "" : $" (ném {htmlOkThrown.GetType().Name})"));
+        Check(htmlOkResult is { IsSuccess: false } && Failure(htmlOkResult).Kind == ApiFailureKind.Unexpected
+            && Failure(htmlOkResult).Message == ApiFailure.UnexpectedMessage, "200 text/html → Unexpected, thông báo chung");
+        Eq(1, htmlOkFailures.Failures.Count, "200 text/html cũng qua bộ xử lý lỗi chung");
+
+        var (ioClient, _, ioFailures) = NewClient(new StubHandler(_ => throw new System.IO.IOException("connection reset")));
+        ApiResult<UserDto>? ioResult = null;
+        Exception? ioThrown = null;
+        try { ioResult = Await(ioClient.GetAsync<UserDto>("api/x")); }
+        catch (Exception ex) { ioThrown = ex; }
+        Check(ioThrown is null, "IOException khi đọc/ghi không ném ra khỏi ApiClient" + (ioThrown is null ? "" : $" (ném {ioThrown.GetType().Name})"));
+        Check(ioResult is { IsSuccess: false } && Failure(ioResult).Kind == ApiFailureKind.Network, "IOException → Network");
+        Eq(1, ioFailures.Failures.Count, "IOException cũng qua bộ xử lý lỗi chung");
     }
 
     // ---------- Bộ xử lý lỗi của giao diện ----------
@@ -376,6 +399,40 @@ public static class ApiFoundationTests
             .ToList();
         var missing = conflictCodes.Where(c => ConflictTitles.For(c) == ConflictTitles.Default).ToList();
         Check(missing.Count == 0, "mọi mã 409 trong ApiErrorCodes đều có tiêu đề toast", string.Join(", ", missing));
+    }
+
+    private static void TokenLifetime()
+    {
+        Group("FE-001 · Token gắn với vòng đời phiên (review M3)");
+
+        var tokens = new InMemoryTokenStore();
+        var session = new DemoSessionContext();
+        SessionTokenBinding.Attach(session, tokens);
+
+        // Đăng nhập thật: adapter ghi token rồi mới bắt đầu phiên; sự kiện đăng nhập không được xóa token vừa ghi.
+        tokens.Set("jwt-a");
+        session.SignIn(new AuthenticatedUser("U1", "Nguyễn Văn A", "a@b.c", UiRole.Reader));
+        Eq("jwt-a", tokens.Token, "đăng nhập không xóa token vừa ghi");
+
+        // Người dùng chủ động đăng xuất (ShellViewModel gọi session.SignOut, không qua UiApiFailureHandler).
+        session.SignOut();
+        Check(tokens.Token is null, "đăng xuất chủ động xóa token: request sau đó không gửi JWT cũ");
+
+        // Người kế tiếp dùng cùng ứng dụng
+        tokens.Set("jwt-b");
+        session.SignIn(new AuthenticatedUser("U2", "Trần Thị B", "b@b.c", UiRole.Librarian));
+        Eq("jwt-b", tokens.Token, "phiên kế tiếp dùng token của mình");
+        session.SignOut();
+        Check(tokens.Token is null, "đăng xuất lần hai cũng xóa token");
+
+        // Cuối cùng: request thật sau khi đăng xuất không mang Authorization
+        var stub = Respond(HttpStatusCode.OK, "{}");
+        var client = ApiClientFactory.Create(new ApiOptions { BaseUrl = Base.ToString() }, tokens, null, stub);
+        tokens.Set("jwt-c");
+        session.SignIn(new AuthenticatedUser("U3", "Lê C", "c@b.c", UiRole.Admin));
+        session.SignOut();
+        Await(client.GetAsync<object>("api/x"));
+        Check(stub.Requests.Single().Headers.Authorization is null, "sau đăng xuất, request không có header Authorization");
     }
 
     private static void ServiceResultMapping()
@@ -515,6 +572,18 @@ public static class ApiFoundationTests
         catch (InvalidOperationException ex)
         {
             Check(ex.Message.Contains("Api:UseLoans") && ex.Message.Contains("Loans"), "cờ bật mà chưa có adapter → báo lỗi nêu rõ cờ và nhóm");
+        }
+
+        // Review L4: nhóm gộp nhiều cờ phải nêu đúng tên cờ có thật, không ghép tên nhóm thành cờ không tồn tại.
+        try
+        {
+            ServiceSelector.Pick<object>("Catalog/Books", true, () => new MockThing(), api: null, flags: "Api:UseCatalog hoặc Api:UseBooks");
+            Check(false, "nhóm gộp cờ: bật mà chưa có adapter phải báo lỗi");
+        }
+        catch (InvalidOperationException ex)
+        {
+            Check(ex.Message.Contains("Api:UseCatalog hoặc Api:UseBooks") && !ex.Message.Contains("Api:UseCatalog/Books"),
+                "nhóm gộp cờ → thông báo nêu đúng các cờ có thật");
         }
 
         // Đường đi đầu-cuối từ cấu hình tới lựa chọn.

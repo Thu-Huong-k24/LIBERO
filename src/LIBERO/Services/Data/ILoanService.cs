@@ -4,12 +4,12 @@ namespace LIBERO.Services.Data;
 
 public interface ILoanService
 {
-    Task<PagedResult<Loan>> GetLoansAsync(LoanQuery query, CancellationToken cancellationToken = default);
+    Task<ServiceResult<PagedResult<Loan>>> GetLoansAsync(LoanQuery query, CancellationToken cancellationToken = default);
 
-    Task<LoanSummary> GetSummaryAsync(CancellationToken cancellationToken = default);
+    Task<ServiceResult<LoanSummary>> GetSummaryAsync(CancellationToken cancellationToken = default);
 
     /// <summary>BR-07 / UC-10: độc giả hợp lệ (Active, dưới 5 cuốn, không sách quá hạn, không nợ phạt đã ghi nhận).</summary>
-    Task<BorrowEligibility> GetBorrowEligibilityAsync(string memberId, CancellationToken cancellationToken = default);
+    Task<ServiceResult<BorrowEligibility>> GetBorrowEligibilityAsync(string memberId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Quét MÃ VẠCH bản sao để mượn (UC-10): chỉ nhận mã vạch bản sao (BR-19); ISBN/mã đầu sách bị từ chối.
@@ -36,5 +36,5 @@ public interface ILoanService
     Task<ServiceResult> RenewAsync(string loanId, CancellationToken cancellationToken = default);
 
     /// <summary>Kiểm tra trước từng phiếu đang mượn của độc giả có gia hạn được không (Success = được; Message = lý do nếu không).</summary>
-    Task<IReadOnlyDictionary<string, ServiceResult>> GetRenewalChecksAsync(string userId, CancellationToken cancellationToken = default);
+    Task<ServiceResult<IReadOnlyDictionary<string, ServiceResult>>> GetRenewalChecksAsync(string userId, CancellationToken cancellationToken = default);
 }

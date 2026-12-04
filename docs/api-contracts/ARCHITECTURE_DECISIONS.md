@@ -8,11 +8,11 @@
 
 | Trạng thái | Số mục |
 |---|---|
-| Decided | 15 |
-| Provisional | 18 |
+| Decided | 20 |
+| Provisional | 19 |
 | Blocked | 0 |
 | Not applicable | 2 |
-| **Tổng** | **35** |
+| **Tổng** | **41** |
 
 **Không có mục `Blocked`.** Các mục `Provisional` không chặn bắt đầu; BE agent cần xác minh D-A2 (gói trên net10) ngay ở bước tạo project.
 
@@ -55,6 +55,12 @@
 | **D-24** | Thông báo/luồng chỉ có trong prototype | Not applicable | Không triển khai 'Yêu cầu đổi vai trò chờ phê duyệt' (BR-34: Admin đổi trực tiếp) và 'Sách bạn quan tâm có bản mới' (không có BR). Thông báo BE tạo chỉ gồm sự kiện có trong BR-11/BR-25/FR-NTF-03/BR-28/UC-20. |
 | **D-25** | Sinh barcode và nhập Excel | Provisional | Barcode liên tiếp = tăng cụm chữ số cuối của `StartBarcode`, giữ độ dài (LB-000123 → LB-000124); không có cụm chữ số → 400 `FieldErrors.StartBarcode`. Import: cột tùy chọn 'Mã vạch bắt đầu' (`BookImportRowDto.StartBarcode`); thiếu thì server sinh tiếp sau mã lớn nhất tiền tố `LB-`. |
 | **D-26** | Phạm vi thay đổi 2.0 → 2.1 | Decided | Đổi tên duy nhất: `InventoryStatsDto.DamagedOrLostCopies` → `DamagedCopies` + `LostCopies`. Phần còn lại là bổ sung. |
+| **D-28** | Kiểu id ở từng ranh giới | Decided | DB và entity dùng `long` (BIGINT); `LIBERO.Contracts` và các record nghiệp vụ (`ReaderRecord`…) dùng `int`; WPF dùng `string` (`ApiIds`). Đổi kiểu **chỉ** ở adapter, bằng `IdConversion` (`ToContract` ném `OverflowException` khi id ngoài khoảng `int`, không cắt cụt im lặng). |
+| **D-29** | Gửi email qua outbox | Decided | Mọi email đi qua bảng `email_outbox` (Pending/Sent/Failed), ghi **cùng transaction** với nghiệp vụ; một worker gửi và thử lại theo `next_attempt_at`. Chống trùng bằng `dedupe_key` duy nhất. Thân email OTP bị xóa ngay sau khi gửi (`body = NULL`, BR-31). |
+| **D-30** | Bản ghi và đơn vị công việc dùng chung | Decided | `ReaderRecord/BookRecord/CopyRecord/ReservationRecord` và `BookStock` ở `LIBERO.Api.Persistence`, không thuộc riêng Reservations hay Loans; `IReservationRepository` và `ILoanRepository` cùng kế thừa `IUnitOfWork` để một transaction bao cả hai nghiệp vụ. Có `ArchitectureTests` chặn phụ thuộc vòng giữa các module. |
+| **D-31** | Giới hạn tần suất và proxy | Provisional | Endpoint công khai (đăng nhập, OTP, quên mật khẩu) gắn `[EnableRateLimiting("public-auth")]`: mặc định 10 request/60 giây/IP, cấu hình `RateLimiting:PublicAuth`; vượt → 429 `ApiError` (không có `Code`) kèm `Retry-After`. `ForwardedHeaders` **tắt mặc định**, bật phải khai `KnownProxies`/`KnownNetworks`. Con số 10/60 là mặc định thực dụng, SRS không nêu. |
+| **D-32** | Job nền và tham số nghiệp vụ | Decided | Bản 1.0 chạy **một** instance API; job nền không có khóa phân tán nên không chạy nhiều instance. Tham số nghiệp vụ (`IBusinessParametersProvider`) đọc lại ở mỗi lần dùng trong transaction, chưa cache; nếu sau này cache phải có cách làm mới ngay khi Admin đổi cấu hình. Không dùng Redis ở 1.0 (SRS ghi tùy chọn). |
+| **D-33** | Phương thức đọc của dịch vụ UI | Decided | Mọi phương thức đọc trong `Services/Data` (`Get…`, `Find…`, `Is…`) trả `ServiceResult<T>`, không trả giá trị trần. Không tìm thấy = thành công với `Value = null`; lỗi tải (mất mạng, 500, 403…) = `Success = false`. Trang dùng `ValueOrThrow()` để vào trạng thái lỗi có Thử lại; lệnh và hộp thoại kiểm `Success` và báo toast. |
 
 ## Chi tiết (căn cứ và tác động)
 
@@ -294,7 +300,7 @@
 
 ### D-18 — Nền tảng Web hay WPF  `Provisional`
 
-- **Quyết định:** Hợp đồng không phụ thuộc client. Triển khai hiện tại: WPF (theo yêu cầu dự án). Cần sửa Vision/Test Plan ghi 'Web'.
+- **Quyết định:** Hợp đồng không phụ thuộc client. Triển khai hiện tại: WPF (theo yêu cầu dự án). Cần sửa Vision/Test Plan ghi 'Web'. **Xác nhận của chủ dự án (04/12/2026): chưa có client Web**; SRS (`02-yeu-cau-kinh-doanh.md`, ghi chú D-01) cũng đã loại phiên bản web khỏi bản 1.0.
 - **Căn cứ:** Vision/List of Requirements nói trình duyệt, yêu cầu dự án nói WPF.
 - **Contract/DTO:** Không đổi
 - **Tác động FE:** —
@@ -373,6 +379,60 @@
 - **Tác động BE:** —
 - **Tác động kiểm thử:** —
 
+### D-28 — Kiểu id ở từng ranh giới  `Decided`
+
+- **Quyết định:** `long` trong DB/entity, `int` trong Contracts và record nghiệp vụ, `string` trong UI. `IdConversion.ToContract(long)` ném `OverflowException` nếu ngoài `int`; `ToDb(int)` mở rộng. Không chỗ nào khác được tự đổi kiểu id.
+- **Căn cứ:** Schema chuẩn dùng BIGINT; Contracts v2.1.0 đã chốt `int`; UI prototype dùng id chuỗi.
+- **Contract/DTO:** Không đổi
+- **Tác động FE:** `ApiIds` đổi `int` ↔ `string` ở adapter `ApiXxxService`
+- **Tác động BE:** Repository EF phải dùng `IdConversion` khi ánh xạ entity → record
+- **Tác động kiểm thử:** `IdConversionTests` (biên `int.MaxValue`, vượt khoảng)
+
+### D-29 — Gửi email qua outbox  `Decided`
+
+- **Quyết định:** Bảng `email_outbox` (schema + migration `AddEmailOutbox`). Service chỉ ghi dòng `Pending` trong transaction nghiệp vụ; worker (chưa viết) gửi, đánh dấu `Sent`/`Failed`, thử lại theo `next_attempt_at`. `dedupe_key` duy nhất có điều kiện chống gửi trùng khi job chạy lại. Ràng buộc CHECK: `Sent` bắt buộc có `sent_at`; `Pending` bắt buộc còn `body`.
+- **Căn cứ:** Gửi SMTP trong transaction làm giữ khóa hàng lâu (BR-38) và mất email nếu rollback; gửi sau commit thì mất email nếu tiến trình chết.
+- **Contract/DTO:** Không có API
+- **Tác động FE:** —
+- **Tác động BE:** Worker gửi (thuộc BE-309, chưa viết) đọc theo `ix_email_outbox_due`; OTP phải xóa `body` sau khi gửi
+- **Tác động kiểm thử:** 7 test `BE_009_*` trên PostgreSQL thật + 5 ca trong `sqlite_logic_simulation.py`; worker chưa có nên chưa test luồng gửi
+
+### D-30 — Bản ghi và đơn vị công việc dùng chung  `Decided`
+
+- **Quyết định:** Xem bảng tổng hợp. `IUnitOfWork` có `InTransactionAsync` và `SaveChangesAsync`; hai repository kế thừa nó thay vì tự khai báo lại.
+- **Căn cứ:** Loans phụ thuộc kiểu của Reservations (`BookStock`, `IBusinessParametersProvider`) tạo phụ thuộc ngầm; mượn từ đơn đặt giữ cần một transaction duy nhất cho cả hai.
+- **Contract/DTO:** Không đổi
+- **Tác động FE:** —
+- **Tác động BE:** Module mới dùng `Persistence`/`Domain`, không tham chiếu module khác
+- **Tác động kiểm thử:** `ArchitectureTests` (reflection)
+
+### D-31 — Giới hạn tần suất và proxy  `Provisional`
+
+- **Quyết định:** Xem bảng tổng hợp. Thứ tự middleware: xử lý lỗi → `UseForwardedHeaders` → `UseRateLimiter` → xác thực, nên request bị chặn không tốn truy vấn DB của hook D-27. Khóa theo IP kết nối; sau reverse proxy mà không bật `ForwardedHeaders` thì mọi người dùng chung một bộ đếm của proxy.
+- **Căn cứ:** BR-28 khóa tài khoản sau 5 lần sai nhưng kẻ tấn công có thể dò nhiều tài khoản mỗi tài khoản vài lần, và OTP 6 chữ số (BR-31) dễ bị đoán nếu không giới hạn.
+- **Contract/DTO:** 429 không có `ApiError.Code` (không thêm mã mới vào `ApiErrorCodes` nên không đổi Contracts); client xử lý theo HTTP 429 và `Retry-After`
+- **Tác động FE:** Xử lý lỗi dùng chung cần hiển thị thông báo cho 429 (hiện chưa có)
+- **Tác động BE:** Endpoint công khai mới phải gắn policy; chưa có endpoint nào ở trạng thái này nên policy mới được kiểm bằng endpoint thử
+- **Tác động kiểm thử:** `RateLimitingTests` (13 test)
+
+### D-32 — Job nền và tham số nghiệp vụ  `Decided`
+
+- **Quyết định:** Xem bảng tổng hợp. Chạy nhiều instance API cùng lúc sẽ làm job chạy trùng; cần khóa phân tán (ví dụ `pg_advisory_lock`) **trước** khi nâng số instance. Job hiện đã idempotent nhờ khóa hàng, nên chạy trùng không sai dữ liệu nhưng tốn tài nguyên và có thể gửi thông báo lặp (đã có `dedupe_key`).
+- **Căn cứ:** Bản 1.0 chỉ cho một thư viện đơn lẻ (SRS §2); Redis chỉ là tùy chọn ở SRS §3.
+- **Contract/DTO:** Không đổi
+- **Tác động FE:** —
+- **Tác động BE:** `Dockerfile` và hướng dẫn triển khai ghi rõ một instance
+- **Tác động kiểm thử:** —
+
+### D-33 — Phương thức đọc của dịch vụ UI  `Decided`
+
+- **Quyết định:** Xem bảng tổng hợp. `ServiceFailureException` + `ServiceResult<T>.ValueOrThrow()` (trong `Models/ServiceResult.cs`); `AsyncPageViewModelBase` hiện thông báo của dịch vụ nguyên văn khi gặp `ServiceFailureException`.
+- **Căn cứ:** Trả danh sách rỗng khi lỗi làm UI hiện "không có dữ liệu", hoặc coi lỗi kiểm tra thẻ là "không đủ điều kiện" (BR-29), gây quyết định sai ở quầy.
+- **Contract/DTO:** Không đổi (chỉ interface phía WPF)
+- **Tác động FE:** 9 + 4 + 3 + 3 + 2 + 1 + 1 + 2 phương thức đọc đổi chữ ký; `INotificationService.GetNotifications` vẫn đồng bộ, không có nguồn API (D-17)
+- **Tác động BE:** —
+- **Tác động kiểm thử:** `ReadFailureTests` (22 kiểm tra) bằng proxy giả lỗi; đã thử đột biến để chắc test bắt được
+
 ## Mâu thuẫn tài liệu còn tồn tại (đã chọn mặc định, chưa "sửa" tài liệu gốc)
 
 | Chủ đề | Nguồn A | Nguồn B | Mặc định đang dùng |
@@ -382,4 +442,5 @@
 | Framework | SDD: ASP.NET Core 8 / EF Core 8 | .NET 8 và 9 hết hỗ trợ 10/11/2026 | API net10.0, Contracts net8.0 (D-A2) |
 | Thao tác UC-10/11 | SRS gốc: Librarian, Admin | BR-32: chỉ Librarian | Chỉ Librarian (theo SDD §4) |
 | Thông báo mẫu trong prototype | Prototype: 'đổi vai trò chờ duyệt', 'có bản mới' | SRS/BR: không có | Không triển khai (D-24) |
-
+| Redis cache | SRS §3: Redis tùy chọn, không bắt buộc ở 1.0; SE104 audit: không tái sử dụng | NFR-02: "cache Redis cho báo cáo" | Không dùng Redis ở 1.0 (D-32) |
+| Tìm kiếm không dấu | SRS §8.7 và NFR-02: cột `search_text` sinh từ `unaccent(lower(…))` có GIN index | Schema đã có cột `search_text` nhưng chưa có extension, chỉ mục hay cách cập nhật cột | Hoãn đến BE-201: chưa đủ thông tin để chọn `pg_trgm` hay `tsvector`, và ai điền cột (trigger hay service) |

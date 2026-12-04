@@ -8,6 +8,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddLiberoControllers();
 builder.Services.AddLiberoAuth(builder.Configuration);
 builder.Services.AddLiberoDatabase(builder.Configuration);
+builder.Services.AddLiberoForwardedHeaders(builder.Configuration);
+builder.Services.AddLiberoRateLimiting(builder.Configuration);
 
 var app = builder.Build();
 
@@ -16,6 +18,9 @@ await app.Services.InitializeLiberoDatabaseAsync();
 
 // Đặt đầu pipeline và trước xác thực: bắt ngoại lệ, đổi 401/403/404… thành ApiError (BE-004).
 app.UseLiberoErrorHandling();
+// Thứ tự: IP thật (forwarded headers) → giới hạn tần suất → xác thực, để request bị chặn không tốn truy vấn DB của hook D-27.
+app.UseLiberoForwardedHeaders();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 

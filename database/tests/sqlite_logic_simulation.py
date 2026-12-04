@@ -179,8 +179,8 @@ def t_schema_and_seed():
     conn = new_db()
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
     expected = {'users', 'categories', 'authors', 'books', 'book_authors', 'book_copies', 'reservations', 'loans', 'fines',
-                'reviews', 'wishlists', 'notifications', 'system_configs', 'password_reset_otps', 'audit_logs'}
-    record('schema: all 15 tables are created', tables == expected, 'missing/extra: %s' % (tables ^ expected))
+                'reviews', 'wishlists', 'notifications', 'email_outbox', 'system_configs', 'password_reset_otps', 'audit_logs'}
+    record('schema: all 16 tables are created', tables == expected, 'missing/extra: %s' % (tables ^ expected))
     run_script(conn, read(SEED))
     n_cat = conn.execute('SELECT COUNT(*) FROM categories').fetchone()[0]
     n_cfg = conn.execute('SELECT COUNT(*) FROM system_configs').fetchone()[0]
@@ -398,6 +398,11 @@ def t_misc():
     expect_fail('wishlists: duplicate pair rejected', c, "INSERT INTO wishlists(user_id,book_id) VALUES(?,?)", (f['r1'], f['b1']), 'UNIQUE')
     expect_fail('notifications: is_read=1 without read_at rejected', c, "INSERT INTO notifications(user_id,notification_type,title,message,is_read) VALUES(?,'Info','t','m',1)", (f['r1'],), 'ck_notification_read_fields')
     expect_fail('notifications: unknown type rejected', c, "INSERT INTO notifications(user_id,notification_type,title,message) VALUES(?,'Fatal','t','m')", (f['r1'],), 'CHECK')
+    expect_fail('email_outbox: Pending without body rejected', c, "INSERT INTO email_outbox(to_address,subject,body) VALUES('a@b.c','s',NULL)", (), 'ck_email_outbox_pending_has_body')
+    expect_fail('email_outbox: Sent without sent_at rejected', c, "INSERT INTO email_outbox(to_address,subject,body,status) VALUES('a@b.c','s','b','Sent')", (), 'ck_email_outbox_sent_fields')
+    expect_ok('email_outbox: Sent with body cleared is allowed', c, "INSERT INTO email_outbox(to_address,subject,body,status,sent_at) VALUES('a@b.c','s',NULL,'Sent','2026-10-20 08:00:00')", ())
+    expect_ok('email_outbox: first dedupe key accepted', c, "INSERT INTO email_outbox(to_address,subject,body,dedupe_key) VALUES('a@b.c','s','b','k1')", ())
+    expect_fail('email_outbox: duplicate dedupe key rejected', c, "INSERT INTO email_outbox(to_address,subject,body,dedupe_key) VALUES('a@b.c','s','b','k1')", (), 'UNIQUE')
     expect_ok('notifications: Contracts target fields (screen/tab/ref) are storable', c,
               "INSERT INTO notifications(user_id,notification_type,title,message,target_screen,target_tab,target_ref_id) VALUES(?,'Warning','t','m','loans','fines','TX-2401')", (f['r1'],))
     # OTP

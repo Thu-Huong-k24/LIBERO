@@ -7,19 +7,19 @@ public sealed class MockReportService : IReportService
 {
     private static readonly TimeSpan Latency = TimeSpan.FromMilliseconds(180);
 
-    public async Task<ReportData> GetReportAsync(ReportPeriod period, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<ReportData>> GetReportAsync(ReportPeriod period, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
-        return Build(period);
+        return ServiceResult<ReportData>.Ok(Build(period));
     }
 
-    public async Task<AdminOverview> GetAdminOverviewAsync(CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<AdminOverview>> GetAdminOverviewAsync(CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
         var users = MockDataSeed.Users;
         var months = BuildMonths(6);
         var current = months[^1];
-        return new AdminOverview(
+        return ServiceResult<AdminOverview>.Ok(new AdminOverview(
             users.Count,
             users.Count(u => !u.IsActive),
             users.Count(u => u.Role == UserRole.Reader),
@@ -28,7 +28,7 @@ public sealed class MockReportService : IReportService
             current.FinesCollected,
             current.Borrowed,
             months,
-            MockDataSeed.AuditLog.OrderByDescending(e => e.Time).ThenByDescending(e => e.Id).Take(5).ToList());
+            MockDataSeed.AuditLog.OrderByDescending(e => e.Time).ThenByDescending(e => e.Id).Take(5).ToList()));
     }
 
     /// <summary>Số tháng của kỳ báo cáo, tính đến tháng hiện tại của dữ liệu mẫu.</summary>
