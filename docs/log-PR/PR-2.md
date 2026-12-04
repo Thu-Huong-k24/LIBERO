@@ -43,4 +43,3 @@ Ngoài ra đã chạy một test tạm trên PostgreSQL 16 (Docker, cổng 5433)
 - Backlog ghi `tests/LIBERO.Api.Tests` do BE-005 tạo. PR này tạo bản tối thiểu để BE-001 có test, nên BE-005 cần mở rộng project này thay vì tạo mới.
 - Contracts, DB và `CONTRACT_MAPPING.md` không đổi.
 
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
