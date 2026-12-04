@@ -39,7 +39,8 @@ Gói 11.x chỉ hỗ trợ net11.0, **ghim 10.x**, đừng nâng lên 11.x khi c
 - `Jwt:Key` bắt buộc, tối thiểu 32 byte; thiếu hoặc quá ngắn thì ứng dụng **không khởi động** (có thông báo hướng dẫn user-secrets).
 - Mặc định mọi endpoint cần JWT (fallback policy): endpoint công khai phải ghi `[AllowAnonymous]`. Hệ quả: route không tồn tại mà **không có token** trả 401 (không lộ danh sách route), có token trả 404.
 - Policy: `ReaderOnly`, `LibrarianOnly`, `AdminOnly`, `ReaderOrLibrarian`, `LibrarianOrAdmin`, `AnyRole` (`Auth/Policies.cs`). Danh tính lấy qua `ICurrentUser`, request không nhận `UserId`.
-- **Chưa làm (BE-003 phần 2):** hook `OnTokenValidated` kiểm `UserStatus == Active` (D-27, 403 `ACCOUNT_LOCKED`), cần `DbContext` của BE-002.
+- **Kiểm `UserStatus` mỗi request (BE-003 phần 2, D-27):** hook `OnTokenValidated` (`Auth/AccountStatusGuard.cs`) đọc `users.status` và `users.role` qua `IAccountStatusReader` cho **mọi** request mang token hợp lệ, không cache, nên khóa tài khoản có hiệu lực ở request kế tiếp (BR-28). Tài khoản `Locked` → 403 `ACCOUNT_LOCKED`; tài khoản không còn → 401; lỗi khi đọc DB → 500 (đóng, không cho qua khi không kiểm chứng được). Endpoint `[AllowAnonymous]` không bị ảnh hưởng; token sai chữ ký/hết hạn bị loại trước đó và không chạm DB. Test thay `IAccountStatusReader` bằng `FakeAccountStatusReader` để không cần DB.
+- **Vai trò trong token phải khớp `users.role` (BR-34):** cùng hook đó so claim `role` với `users.role` (cùng một truy vấn, lấy thêm cột). Khác nhau (nâng hay hạ quyền đều vậy) → 401, không có mã lỗi riêng; client đăng nhập lại để nhận token đúng vai trò. Khóa tài khoản được xét trước vai trò (403 `ACCOUNT_LOCKED`). Hệ quả: token có claim `role` ngoài enum cũng bị 401 thay vì 403 như trước.
 
 ## Cơ sở dữ liệu và EF Core (BE-002)
 
@@ -67,3 +68,26 @@ Sửa schema = sửa script SQL **và** entity/cấu hình **và** thêm migrati
 ### Test cần Docker
 
 `dotnet test tests/LIBERO.Api.Tests` dùng Testcontainers (`postgres:16-alpine`, cùng bản với `docker-compose.yml`): cần Docker Desktop đang chạy. Fixture dùng chung ở `tests/LIBERO.Api.Tests/Infrastructure/PostgresFixture.cs` (`CreateMigratedDatabaseAsync`, `CreateScriptDatabaseAsync`), dữ liệu mẫu ở `Seed.cs`.
+
+### Test harness (BE-005)
+
+Trong `tests/LIBERO.Api.Tests/Infrastructure/`:
+
+| Thành phần | Dùng để |
+|---|---|
+| `PostgresFixture` | Container PostgreSQL thật (Testcontainers), tạo DB riêng cho mỗi nhóm test, từ migration hoặc từ script SQL |
+| `ApiFactory` | Host API không cần DB; `AccountStatus` (reader giả) điều khiển trạng thái tài khoản |
+| `PostgresApiFactory` | Host API nối PostgreSQL thật, hook D-27 đọc DB thật; dùng cho test end-to-end, kiểm quyền theo chủ sở hữu, tranh chấp |
+| `HttpClient.AsRole(role, userId)` / `Anonymous()` | Token thật theo vai trò và người dùng |
+| `Seed` | Dữ liệu mẫu (người dùng, sách + bản sao, đơn, phiếu) với khóa duy nhất ngẫu nhiên |
+| `Concurrent.RunTogetherAsync` / `SendTogetherAsync` | Chạy N thao tác **cùng lúc** (cổng mở một lần cho tất cả) cho test "hai request → đúng một thành công, một nhận 409" |
+
+Mẫu test tranh chấp:
+
+```csharp
+var responses = await Concurrent.SendTogetherAsync(
+    () => readerA.PostAsJsonAsync("/api/reservations", request),
+    () => readerB.PostAsJsonAsync("/api/reservations", request));
+Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
+Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
+```

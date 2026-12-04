@@ -96,7 +96,7 @@
 
 ### D-27 — Kiểm tra trạng thái tài khoản khi dùng token cũ  `Provisional`
 
-- **Quyết định:** BE kiểm `UserStatus == Active` ở mỗi request đã xác thực (hook `OnTokenValidated`) và khi mượn/đặt giữ; tài khoản `Locked` → 403 `ACCOUNT_LOCKED`.
+- **Quyết định:** BE kiểm `UserStatus == Active` ở mỗi request đã xác thực (hook `OnTokenValidated`) và khi mượn/đặt giữ; tài khoản `Locked` → 403 `ACCOUNT_LOCKED`. Cùng hook so claim `role` của token với `users.role` (BR-34: Admin đổi vai trò trực tiếp); khác nhau → 401 để client đăng nhập lại (bổ sung theo quyết định của chủ dự án, 04/12/2026).
 - **Căn cứ:** BR-29: tài khoản bị khóa không mượn/đặt được; JWT không trạng thái sẽ tiếp tục hợp lệ nếu không kiểm. Chỉ ~700 người dùng nên một truy vấn khóa chính mỗi request chấp nhận được.
 - **Contract/DTO:** Dùng `ApiErrorCodes.AccountLocked`
 - **Tác động FE:** FE xử lý 403 ACCOUNT_LOCKED = đăng xuất + thông báo BR-29
