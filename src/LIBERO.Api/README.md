@@ -40,3 +40,30 @@ Gói 11.x chỉ hỗ trợ net11.0, **ghim 10.x**, đừng nâng lên 11.x khi c
 - Mặc định mọi endpoint cần JWT (fallback policy): endpoint công khai phải ghi `[AllowAnonymous]`. Hệ quả: route không tồn tại mà **không có token** trả 401 (không lộ danh sách route), có token trả 404.
 - Policy: `ReaderOnly`, `LibrarianOnly`, `AdminOnly`, `ReaderOrLibrarian`, `LibrarianOrAdmin`, `AnyRole` (`Auth/Policies.cs`). Danh tính lấy qua `ICurrentUser`, request không nhận `UserId`.
 - **Chưa làm (BE-003 phần 2):** hook `OnTokenValidated` kiểm `UserStatus == Active` (D-27, 403 `ACCOUNT_LOCKED`), cần `DbContext` của BE-002.
+
+## Cơ sở dữ liệu và EF Core (BE-002)
+
+`LiberoDbContext` (`Data/`) có 15 entity khớp `database/scripts/0001_init_schema.sql` (schema chuẩn). Khóa BIGINT ↔ `long` (Contracts dùng `int`; adapter đổi kiểu có kiểm tràn); enum lưu chuỗi đúng giá trị CHECK của SQL; thời gian là `DateTimeOffset` UTC (`timestamptz`, Npgsql từ chối offset khác 0).
+
+- **Cấu hình:** `Data/Configurations/`, mỗi bảng khai báo tường minh tên ràng buộc, index một phần, thứ tự DESC, CHECK và default giống script. `DefaultSql(...)` giữ default trong DDL nhưng luôn ghi giá trị của entity (tránh lỗi EF coi `false`/enum đầu tiên là "chưa gán" rồi để DB điền `TRUE`). Cột `*_at` để trống (`default`) thì DB gán `CURRENT_TIMESTAMP`; `ReservationCode`/`LoanCode` để trống thì DB sinh `RS-xxxx`/`TX-xxxx`.
+- **Phần EF không mô hình hóa được**, có trong migration `InitialSchema` bằng SQL thô: index biểu thức `lower(category_name)`/`lower(title)`, khóa ngoại composite `fk_loans_reservation_match` (tham chiếu cột nullable), hàm và trigger `audit_logs` chỉ-thêm (BR-36). Hai điểm lệch cố ý so với script mà catalog không phân biệt được: các `UNIQUE` là unique index thay vì unique constraint (trừ `uq_book_copies_id_book`), và `Loan.ReservationId` không có navigation property.
+- **Khóa hàng** (`Data/RowLockExtensions.cs`): `LockBookCopiesAsync`, `LockCopiesOfBookAsync`, `LockBooksAsync`, `LockReservationAsync`, `LockLoanAsync`. Luôn sắp tăng dần và `ORDER BY` cùng khóa; thứ tự toàn hệ thống **bản sao → đơn/phiếu → đầu sách** (BR-38, BR-39). Phải gọi trong transaction đang mở (ngoài transaction ném `InvalidOperationException`). Thực thể đã được EF theo dõi được nạp lại sau khi khóa, nên khóa **trước** khi sửa.
+
+### Cấu hình và khởi tạo
+
+`ConnectionStrings:Default` lấy từ user-secrets/biến môi trường (xem trên). `Database:Initialization`: `None` (mặc định) hoặc `Migrate` (áp migration lúc khởi động). **DB dev tạo từ `docker compose` đã có sẵn schema từ script SQL** (không có `__EFMigrationsHistory`), nên dùng `None`; `Migrate` chỉ dùng cho DB trống.
+
+### Migration
+
+```powershell
+dotnet tool restore                                  # cài dotnet-ef 10.0.15 theo dotnet-tools.json
+dotnet dotnet-ef migrations add <Ten> --project src/LIBERO.Api --output-dir Data/Migrations
+$env:LIBERO_DESIGN_CONNECTION = "Host=localhost;Port=5433;Database=<db trống>;Username=libero;Password=<mật khẩu dev>"
+dotnet dotnet-ef database update --project src/LIBERO.Api
+```
+
+Sửa schema = sửa script SQL **và** entity/cấu hình **và** thêm migration. Test `SchemaParityTests` tạo hai DB trống (một từ script, một từ migration) rồi so catalog PostgreSQL (cột, khóa chính/ngoại, CHECK, index, sequence, trigger, hàm); lệch là fail. `HasNoPendingChanges` fail nếu mô hình khác snapshot.
+
+### Test cần Docker
+
+`dotnet test tests/LIBERO.Api.Tests` dùng Testcontainers (`postgres:16-alpine`, cùng bản với `docker-compose.yml`): cần Docker Desktop đang chạy. Fixture dùng chung ở `tests/LIBERO.Api.Tests/Infrastructure/PostgresFixture.cs` (`CreateMigratedDatabaseAsync`, `CreateScriptDatabaseAsync`), dữ liệu mẫu ở `Seed.cs`.

@@ -14,6 +14,15 @@ Một task chỉ được coi là **xong** khi đủ cả bốn điều kiện s
 
 Nếu không thể chạy test (thiếu Docker, thiếu SDK…), nói rõ là **chưa kiểm chứng**, không viết như đã đạt.
 
+**Module có endpoint chỉ xong khi đã nối UI.** Ngoài bốn điều kiện trên, một module (lát cắt) chỉ được báo "xong" khi phần WPF tương ứng đã nối vào API thật, không để tích hợp dồn về cuối. Cụ thể:
+- Có `ApiXxxService` trong `src/LIBERO/Services/Api/`, implement đúng interface UI đang dùng; ViewModel và View không phải sửa vì lý do tích hợp.
+- Có test ở `tests/LogicHarness` cho adapter (DTO của Contracts → model UI, id `int` ↔ `string`, `ApiError` → kết quả cho UI).
+- Cờ cấu hình của nhóm bật được và tắt được; tắt thì UI quay về mock mà không lỗi.
+- Đã chạy tay luồng chính trên WPF với API và dữ liệu seed, và báo rõ "đã chạy tay luồng X". Chưa chạy thì ghi "chưa chạy WPF", không báo "đã tích hợp".
+- `src/LIBERO` build xanh.
+
+Backend-only hoặc job nền không có màn hình tương ứng thì ghi rõ "không có UI" trong báo cáo. Chi tiết các story nối UI: `docs/BACKEND_PRODUCT_BACKLOG.md` §3.0 và Phụ lục A (EP-F).
+
 ### Test tối thiểu theo loại module
 
 | Loại | Phải có |
@@ -23,6 +32,7 @@ Nếu không thể chạy test (thiếu Docker, thiếu SDK…), nói rõ là **
 | **Thao tác tranh chấp** (đặt giữ, mượn, trả, hủy, từ chối, hết hạn, thu phạt, gia hạn) | Test **đồng thời** trên PostgreSQL thật: hai request cùng lúc → đúng một thành công, một nhận 409; tồn kho không bao giờ âm. |
 | **Service / domain logic** | Unit test không cần DB cho phần tính toán và máy trạng thái. |
 | **ViewModel (WPF)** | Test logic trong bộ `tests/LIBERO.LogicTests`; không test được XAML/giao diện bằng bộ này. |
+| **Adapter nối UI (`ApiXxxService`)** | Test ở `tests/LogicHarness`: ánh xạ DTO → model UI, đổi id `int` ↔ `string`, từng loại lỗi (401, 403, 400 có `FieldErrors`, 409 theo `Code`, 500, mất mạng) → kết quả cho UI. |
 | **Sửa lỗi (bug fix)** | Viết test tái hiện lỗi **trước**, thấy nó fail, rồi mới sửa. |
 
 Tên test ghi mã yêu cầu liên quan, ví dụ `FR_DESK_05_BR_05_ReturnOnDueDate_NoFine`, và commit message cũng ghi mã FR/BR/UC.
@@ -89,6 +99,7 @@ Ghi ngắn gọn, đúng theo mẫu:
 Task: BE-xxx <tên>
 Đã làm: <việc chính, file chính>
 Test: <tên/số test mới>; lệnh đã chạy: <lệnh>; kết quả: <n pass / m fail>
+Nối UI: <ApiXxxService nào, cờ nào, đã chạy tay luồng nào trên WPF; hoặc "không có UI">
 Chưa kiểm chứng: <nếu có, vd. chưa chạy trên WPF, chưa chạy test đồng thời vì thiếu Docker>
 Ảnh hưởng: <Contracts/DB/tài liệu có đổi không>
 ```
