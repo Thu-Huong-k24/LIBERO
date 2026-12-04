@@ -1,0 +1,219 @@
+using LIBERO.Api.Domain;
+using LIBERO.Api.Reservations;
+using LIBERO.Contracts.Books;
+using LIBERO.Contracts.Reservations;
+using LIBERO.Contracts.Users;
+using Xunit;
+
+namespace LIBERO.Api.Tests.Reservations;
+
+/// <summary>
+/// Repository giả trong bộ nhớ, tuân cùng hợp đồng với bản PostgreSQL: transaction rollback khi thất bại,
+/// khóa bản sao tăng dần rồi mới khóa đầu sách (ghi vào <see cref="LockLog"/>), sequence không rollback.
+/// Không thay thế test đồng thời trên PostgreSQL thật (BE-311).
+/// </summary>
+public sealed class InMemoryReservationRepository : IReservationRepository
+{
+    public Dictionary<int, ReaderRecord> Readers { get; private set; } = [];
+    public Dictionary<int, BookRecord> Books { get; private set; } = [];
+    public Dictionary<int, CopyRecord> Copies { get; private set; } = [];
+    public Dictionary<int, ReservationRecord> Reservations { get; private set; } = [];
+
+    public List<string> LockLog { get; } = [];
+    public int Commits { get; private set; }
+    public int Rollbacks { get; private set; }
+
+    /// <summary>Mô phỏng giao dịch khác commit xen vào giữa lúc đọc tồn và lúc khóa bản sao.</summary>
+    public Action<InMemoryReservationRepository, int>? BeforeLockCopies { get; set; }
+
+    /// <summary>Gây lỗi hệ thống sau khi service đã đổi trạng thái bản sao, để kiểm tra rollback (BR-38).</summary>
+    public bool ThrowOnAddReservation { get; set; }
+
+    private int _nextNumber;
+    private int _nextId;
+    private Snapshot_? _inFlight;
+
+    /// <summary>
+    /// Một giao dịch khác đã commit xong (vd. trong lúc giao dịch hiện tại đang chờ khóa). Thay đổi được áp cả lên
+    /// trạng thái sống lẫn snapshot của giao dịch đang chạy, nên không bị hoàn lại khi giao dịch đó rollback.
+    /// </summary>
+    public void ExternalCommit(Action<InMemoryReservationRepository> change)
+    {
+        if (_inFlight is not null)
+        {
+            var live = (Readers, Books, Copies, Reservations);
+            Restore(_inFlight);
+            change(this);
+            (Readers, Books, Copies, Reservations) = live;
+        }
+        change(this);
+    }
+
+    // ---------- Dữ liệu mẫu ----------
+
+    public ReaderRecord AddReader(int id, UserStatus status = UserStatus.Active, decimal fines = 0m)
+        => Readers[id] = new ReaderRecord { UserId = id, Status = status, UnpaidFineAmount = fines };
+
+    /// <summary>Tạo đầu sách với <paramref name="copyCount"/> bản sao Available/Good, id bản sao liên tiếp từ <paramref name="firstCopyId"/>.</summary>
+    public BookRecord AddBook(int bookId, int copyCount, int firstCopyId = 1)
+    {
+        var book = Books[bookId] = new BookRecord { BookId = bookId, TotalCopies = copyCount, AvailableCopies = copyCount };
+        for (var i = 0; i < copyCount; i++)
+        {
+            var id = firstCopyId + i;
+            Copies[id] = new CopyRecord { BookCopyId = id, BookId = bookId, Barcode = $"LB-{id:D6}" };
+        }
+        return book;
+    }
+
+    // ---------- IReservationRepository ----------
+
+    public async Task<Result<T>> InTransactionAsync<T>(Func<Task<Result<T>>> work, CancellationToken ct = default)
+    {
+        var snapshot = _inFlight = Snapshot();
+        Result<T> result;
+        try
+        {
+            result = await work();
+        }
+        catch
+        {
+            Restore(snapshot);
+            Rollbacks++;
+            throw;
+        }
+        finally
+        {
+            _inFlight = null;
+        }
+
+        if (result.IsSuccess)
+        {
+            Commits++;
+        }
+        else
+        {
+            Restore(snapshot);
+            Rollbacks++;
+        }
+        return result;
+    }
+
+    public Task<ReaderRecord?> FindReaderAsync(int userId, CancellationToken ct = default)
+        => Task.FromResult(Readers.GetValueOrDefault(userId));
+
+    public Task<BookRecord?> FindBookAsync(int bookId, CancellationToken ct = default)
+        => Task.FromResult(Books.GetValueOrDefault(bookId));
+
+    public Task<IReadOnlyList<CopyRecord>> LockCopiesOfBookAsync(int bookId, CancellationToken ct = default)
+    {
+        BeforeLockCopies?.Invoke(this, bookId);
+        var copies = Copies.Values.Where(c => c.BookId == bookId).OrderBy(c => c.BookCopyId).ToList();
+        LockLog.Add($"copies:{string.Join(',', copies.Select(c => c.BookCopyId))}");
+        return Task.FromResult<IReadOnlyList<CopyRecord>>(copies);
+    }
+
+    public Task<CopyRecord?> LockCopyAsync(int bookCopyId, CancellationToken ct = default)
+    {
+        LockLog.Add($"copy:{bookCopyId}");
+        return Task.FromResult(Copies.GetValueOrDefault(bookCopyId));
+    }
+
+    public Task<BookRecord?> LockBookAsync(int bookId, CancellationToken ct = default)
+    {
+        LockLog.Add($"book:{bookId}");
+        return Task.FromResult(Books.GetValueOrDefault(bookId));
+    }
+
+    public Task<bool> HasOpenReservationAsync(int readerId, int bookId, CancellationToken ct = default)
+        => Task.FromResult(Reservations.Values.Any(r =>
+            r.ReaderId == readerId && r.BookId == bookId && ReservationStateMachine.IsOpen(r.Status)));
+
+    public Task<ReservationRecord?> FindReservationAsync(int reservationId, CancellationToken ct = default)
+        => Task.FromResult(Reservations.GetValueOrDefault(reservationId));
+
+    public Task<IReadOnlyList<ReservationRecord>> FindOpenExpiredAsync(DateTimeOffset now, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<ReservationRecord>>(
+            Reservations.Values.Where(r => ReservationStateMachine.IsOpen(r.Status) && r.ExpiresAt < now).ToList());
+
+    public Task<int> NextReservationNumberAsync(CancellationToken ct = default) => Task.FromResult(++_nextNumber);
+
+    public Task AddReservationAsync(ReservationRecord reservation, CancellationToken ct = default)
+    {
+        if (ThrowOnAddReservation) throw new InvalidOperationException("Lỗi hệ thống giả lập khi ghi đơn.");
+        reservation.ReservationId = ++_nextId;
+        Reservations[reservation.ReservationId] = reservation;
+        return Task.CompletedTask;
+    }
+
+    public Task SaveChangesAsync(CancellationToken ct = default) => Task.CompletedTask;
+
+    // ---------- Snapshot cho rollback (sequence _nextNumber/_nextId không rollback, như sequence của PostgreSQL) ----------
+
+    private Snapshot_ Snapshot() => new(
+        Readers.ToDictionary(p => p.Key, p => new ReaderRecord
+        {
+            UserId = p.Value.UserId, Status = p.Value.Status, UnpaidFineAmount = p.Value.UnpaidFineAmount
+        }),
+        Books.ToDictionary(p => p.Key, p => new BookRecord
+        {
+            BookId = p.Value.BookId, IsActive = p.Value.IsActive,
+            TotalCopies = p.Value.TotalCopies, AvailableCopies = p.Value.AvailableCopies
+        }),
+        Copies.ToDictionary(p => p.Key, p => new CopyRecord
+        {
+            BookCopyId = p.Value.BookCopyId, BookId = p.Value.BookId, Barcode = p.Value.Barcode,
+            Status = p.Value.Status, Condition = p.Value.Condition
+        }),
+        Reservations.ToDictionary(p => p.Key, p => new ReservationRecord
+        {
+            ReservationId = p.Value.ReservationId, Code = p.Value.Code, ReaderId = p.Value.ReaderId,
+            BookId = p.Value.BookId, BookCopyId = p.Value.BookCopyId, Status = p.Value.Status,
+            ReservedAt = p.Value.ReservedAt, ExpiresAt = p.Value.ExpiresAt, ProcessedAt = p.Value.ProcessedAt
+        }));
+
+    private void Restore(Snapshot_ s)
+    {
+        Readers = s.Readers;
+        Books = s.Books;
+        Copies = s.Copies;
+        Reservations = s.Reservations;
+    }
+
+    private sealed record Snapshot_(
+        Dictionary<int, ReaderRecord> Readers,
+        Dictionary<int, BookRecord> Books,
+        Dictionary<int, CopyRecord> Copies,
+        Dictionary<int, ReservationRecord> Reservations);
+
+    // ---------- Bất biến tồn kho (AC-04, BR-09, BR-40) ----------
+
+    public void AssertConsistent()
+    {
+        foreach (var book in Books.Values)
+        {
+            var copies = Copies.Values.Where(c => c.BookId == book.BookId).ToList();
+            Assert.InRange(book.AvailableCopies, 0, book.TotalCopies);
+            Assert.Equal(copies.Count(c => c.Status == CopyStatus.Available), book.AvailableCopies);
+        }
+
+        // Mỗi đơn mở giữ đúng một bản sao đang Reserved, và không hai đơn mở nào cùng giữ một bản sao.
+        var open = Reservations.Values.Where(r => ReservationStateMachine.IsOpen(r.Status)).ToList();
+        Assert.Equal(open.Count, open.Select(r => r.BookCopyId).Distinct().Count());
+        foreach (var r in open) Assert.Equal(CopyStatus.Reserved, Copies[r.BookCopyId].Status);
+
+        // Mỗi bản sao Reserved đều thuộc về đúng một đơn mở.
+        foreach (var copy in Copies.Values.Where(c => c.Status == CopyStatus.Reserved))
+            Assert.Contains(open, r => r.BookCopyId == copy.BookCopyId);
+
+        // Mỗi độc giả tối đa một đơn mở cho mỗi đầu sách (BR-15).
+        Assert.All(open.GroupBy(r => (r.ReaderId, r.BookId)), g => Assert.Single(g));
+    }
+}
+
+public sealed class FixedParametersProvider(BusinessParameters parameters) : IBusinessParametersProvider
+{
+    public BusinessParameters Current { get; set; } = parameters;
+
+    public Task<BusinessParameters> GetAsync(CancellationToken ct = default) => Task.FromResult(Current);
+}
