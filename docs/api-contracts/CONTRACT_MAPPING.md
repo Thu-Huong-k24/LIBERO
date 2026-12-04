@@ -134,6 +134,7 @@ Ngoài bảng: **mọi** endpoint (trừ login, register, quên mật khẩu và
 | Chủ đề | Quy ước | Căn cứ |
 |---|---|---|
 | Lỗi | Mọi 4xx/502 trả `ApiError { Status, Message, Code?, FieldErrors? }`; `Code` ∈ `ApiErrorCodes` | BR-41…45, D-02 |
+| Giới hạn tần suất | Endpoint công khai về xác thực (đăng nhập, OTP, quên mật khẩu) có thể trả **429** `ApiError { Status = 429, Message }` **không có `Code`** kèm header `Retry-After` (giây). Không thêm mã vào `ApiErrorCodes`; client xử lý theo HTTP 429. Hợp đồng v2.1.0 không đổi. | BR-28, BR-31, D-31 |
 | 400 | `FieldErrors`: tên trường (PascalCase như DTO) → danh sách thông báo; FE hiển thị cạnh ô nhập | BR-45 |
 | 401/403/404 | Chỉ cần HTTP + `Message`; khóa tài khoản dùng 403 `ACCOUNT_LOCKED` | BR-29, 41–43 |
 | 409 | Vi phạm luật nghiệp vụ; `Message` tiếng Việt theo BR, `Code` để FE phân nhánh | BR-44 |

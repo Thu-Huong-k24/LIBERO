@@ -1,5 +1,4 @@
-using LIBERO.Api.Domain;
-using LIBERO.Api.Reservations;
+using LIBERO.Api.Persistence;
 
 namespace LIBERO.Api.Loans;
 
@@ -11,11 +10,8 @@ namespace LIBERO.Api.Loans;
 /// đầu sách (BookId tăng dần). Thao tác khác không được khóa ngược thứ tự này.
 /// </para>
 /// </summary>
-public interface ILoanRepository
+public interface ILoanRepository : IUnitOfWork
 {
-    /// <summary>BR-38: một transaction; commit khi và chỉ khi kết quả thành công, vi phạm hoặc ngoại lệ thì rollback toàn bộ.</summary>
-    Task<Result<T>> InTransactionAsync<T>(Func<Task<Result<T>>> work, CancellationToken ct = default);
-
     /// <summary>Đọc thường (không khóa) theo mã thẻ (BR-26); null nếu không có.</summary>
     Task<ReaderRecord?> FindReaderByCodeAsync(string userCode, CancellationToken ct = default);
 
@@ -49,11 +45,8 @@ public interface ILoanRepository
     Task<int> NextLoanNumberAsync(CancellationToken ct = default);
 
     /// <summary>
-    /// Thêm phiếu. Bản DB phải đổi vi phạm <c>uq_loans_copy_active</c> (một phiếu mở mỗi bản sao) thành
+    /// Thêm phiếu. Bản DB phải đổi vi phạm <c>uq_loans_active_copy</c> (một phiếu mở mỗi bản sao) thành
     /// <c>CONCURRENCY_CONFLICT</c> thay vì để thành lỗi 500.
     /// </summary>
     Task AddLoanAsync(LoanRecord loan, CancellationToken ct = default);
-
-    /// <summary>Ghi các thay đổi trên bản ghi đã nạp (bản sao, đầu sách, đơn).</summary>
-    Task SaveChangesAsync(CancellationToken ct = default);
 }

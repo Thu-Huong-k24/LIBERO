@@ -125,3 +125,37 @@ public class Notification
     public DateTimeOffset? ReadAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }
+
+/// <summary>Trạng thái một dòng trong <see cref="EmailOutbox"/>: chờ gửi, đã gửi, hoặc bỏ cuộc sau quá số lần thử.</summary>
+public enum EmailStatus
+{
+    Pending,
+    Sent,
+    Failed
+}
+
+/// <summary>
+/// Bảng <c>email_outbox</c> (NFR 10.6, BR-11). Giao dịch nghiệp vụ chỉ ghi dòng <see cref="EmailStatus.Pending"/> cùng
+/// transaction; job nền gửi sau khi commit và thử lại khi lỗi. <see cref="DedupeKey"/> chống gửi trùng khi job nhắc chạy lặp.
+/// </summary>
+public class EmailOutbox
+{
+    public long EmailId { get; set; }
+
+    /// <summary>Người nhận trong hệ thống; null nếu tài khoản đã bị xóa (địa chỉ vẫn nằm ở <see cref="ToAddress"/>).</summary>
+    public long? UserId { get; set; }
+
+    public required string ToAddress { get; set; }
+    public required string Subject { get; set; }
+
+    /// <summary>Bắt buộc khi Pending; xóa (null) sau khi gửi để không giữ lại nội dung nhạy cảm như mã OTP.</summary>
+    public string? Body { get; set; }
+
+    public string? DedupeKey { get; set; }
+    public EmailStatus Status { get; set; }
+    public int Attempts { get; set; }
+    public DateTimeOffset NextAttemptAt { get; set; }
+    public string? LastError { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? SentAt { get; set; }
+}

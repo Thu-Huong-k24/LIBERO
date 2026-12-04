@@ -9,7 +9,7 @@ public sealed class MockLoanService : ILoanService
     private static readonly TimeSpan Latency = TimeSpan.FromMilliseconds(150);
     private static int _nextNumber = 2500;
 
-    public async Task<PagedResult<Loan>> GetLoansAsync(LoanQuery query, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<PagedResult<Loan>>> GetLoansAsync(LoanQuery query, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
 
@@ -25,25 +25,25 @@ public sealed class MockLoanService : ILoanService
         var page = Math.Clamp(query.Page, 1, pageCount);
         var items = filtered.Skip((page - 1) * pageSize).Take(pageSize).ToList();
 
-        return new PagedResult<Loan>(items, filtered.Count, page, pageSize);
+        return ServiceResult<PagedResult<Loan>>.Ok(new PagedResult<Loan>(items, filtered.Count, page, pageSize));
     }
 
-    public async Task<LoanSummary> GetSummaryAsync(CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<LoanSummary>> GetSummaryAsync(CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
         var loans = MockDataSeed.Loans;
-        return new LoanSummary(
+        return ServiceResult<LoanSummary>.Ok(new LoanSummary(
             loans.Count(l => l.Status == LoanStatus.Borrowing),
             loans.Count(l => l.Status == LoanStatus.Overdue),
             loans.Sum(l => l.Fine),
             loans.Count(l => l.BorrowDate.Date == MockDataSeed.Now.Date),
-            loans.Count(l => l.ReturnDate?.Date == MockDataSeed.Now.Date));
+            loans.Count(l => l.ReturnDate?.Date == MockDataSeed.Now.Date)));
     }
 
-    public async Task<BorrowEligibility> GetBorrowEligibilityAsync(string memberId, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<BorrowEligibility>> GetBorrowEligibilityAsync(string memberId, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
-        return Evaluate(memberId);
+        return ServiceResult<BorrowEligibility>.Ok(Evaluate(memberId));
     }
 
     /// <summary>
@@ -350,12 +350,12 @@ public sealed class MockLoanService : ILoanService
         return ServiceResult.Ok($"Gia hạn thành công. Hạn trả mới: {loan.DueDate:dd/MM/yyyy}.");
     }
 
-    public async Task<IReadOnlyDictionary<string, ServiceResult>> GetRenewalChecksAsync(string userId, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<IReadOnlyDictionary<string, ServiceResult>>> GetRenewalChecksAsync(string userId, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
-        return MockDataSeed.Loans
+        return ServiceResult<IReadOnlyDictionary<string, ServiceResult>>.Ok(MockDataSeed.Loans
             .Where(l => l.BorrowerId == userId && l.Status != LoanStatus.Returned)
-            .ToDictionary(l => l.Id, EvaluateRenewal);
+            .ToDictionary(l => l.Id, EvaluateRenewal));
     }
 
     /// <summary>BR-03: tối đa 1 lần; phiếu chưa quá hạn; (SRS) tài khoản không có sách quá hạn/nợ phạt; sách không bị độc giả khác đặt giữ.</summary>

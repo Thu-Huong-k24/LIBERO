@@ -143,8 +143,8 @@ public sealed class MyLoansViewModel : AsyncPageViewModelBase
         await Task.WhenAll(loansTask, checksTask);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var checks = checksTask.Result;
-        _all = loansTask.Result.Items
+        var checks = checksTask.Result.ValueOrThrow();
+        _all = loansTask.Result.ValueOrThrow().Items
             .Select(l => new LoanRowViewModel(l, MockDataSeed.Now, checks.TryGetValue(l.Id, out var check) ? check : null))
             .ToList();
         ApplyFilter();

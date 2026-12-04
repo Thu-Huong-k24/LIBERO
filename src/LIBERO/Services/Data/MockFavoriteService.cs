@@ -1,3 +1,4 @@
+using LIBERO.Models;
 using LIBERO.Data.Mock;
 
 namespace LIBERO.Services.Data;
@@ -6,10 +7,10 @@ public sealed class MockFavoriteService : IFavoriteService
 {
     private static readonly TimeSpan Latency = TimeSpan.FromMilliseconds(100);
 
-    public async Task<bool> IsFavoriteAsync(string userId, string bookId, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<bool>> IsFavoriteAsync(string userId, string bookId, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
-        return MockDataSeed.Favorites.Contains((userId, bookId));
+        return ServiceResult<bool>.Ok(MockDataSeed.Favorites.Contains((userId, bookId)));
     }
 
     public async Task<bool> ToggleFavoriteAsync(string userId, string bookId, CancellationToken cancellationToken = default)
@@ -25,9 +26,9 @@ public sealed class MockFavoriteService : IFavoriteService
         return false;
     }
 
-    public async Task<IReadOnlyList<string>> GetFavoriteBookIdsAsync(string userId, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<IReadOnlyList<string>>> GetFavoriteBookIdsAsync(string userId, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
-        return MockDataSeed.Favorites.Where(f => f.UserId == userId).Select(f => f.BookId).ToList();
+        return ServiceResult<IReadOnlyList<string>>.Ok(MockDataSeed.Favorites.Where(f => f.UserId == userId).Select(f => f.BookId).ToList());
     }
 }

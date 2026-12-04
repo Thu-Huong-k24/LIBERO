@@ -1,3 +1,4 @@
+using LIBERO.Api.Persistence;
 using LIBERO.Api.Domain;
 using LIBERO.Api.Loans;
 using LIBERO.Api.Reservations;
@@ -465,6 +466,56 @@ public class LoanServiceTests
         var other = await ConfirmedReservation(2, 20);
         _clock.Now = other.ExpiresAt.AddSeconds(1);
         AssertViolation(await Borrow(2, other.BookCopyId), ViolationKind.Conflict, ApiErrorCodes.CopyNotAvailable);
+    }
+
+    [Theory]
+    [InlineData(CopyCondition.Damaged)]
+    [InlineData(CopyCondition.Lost)]
+    public async Task FR_DESK_02_BR_07_BR_13_Create_FromConfirmedReservation_CopyTurnedUnusableAfterReserving_Is409(CopyCondition condition)
+    {
+        // Review M1: nhánh Reserved cũng phải kiểm tình trạng bản sao như nhánh Available (D-05).
+        var reservation = await ConfirmedReservation(1, 10);
+        _repo.Copies[reservation.BookCopyId].Condition = condition;
+
+        var result = await Borrow(1, reservation.BookCopyId);
+
+        AssertViolation(result, ViolationKind.Conflict, ApiErrorCodes.CopyNotAvailable);
+        Assert.Equal(CopyStatus.Reserved, _repo.Copies[reservation.BookCopyId].Status);
+        Assert.Equal(ReservationStatus.Confirmed, _repo.Reservations[reservation.ReservationId].Status);
+        AssertNothingChanged();
+    }
+
+    [Fact]
+    public async Task FR_DESK_02_BR_13_Create_FromConfirmedReservation_MinorDamageIsStillBorrowable()
+    {
+        var reservation = await ConfirmedReservation(1, 10);
+        _repo.Copies[reservation.BookCopyId].Condition = CopyCondition.MinorDamage;
+
+        Assert.True((await Borrow(1, reservation.BookCopyId)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task FR_DESK_02_BR_04_BR_13_Create_ExpiryCheckUsesTheClockAfterTheLocks()
+    {
+        // Review L1: đơn quá hạn giữ trong lúc chờ khóa thì không được mượn.
+        var reservation = await ConfirmedReservation(1, 10);
+        _repo.BeforeLockCopyIds = (_, _) => _clock.Now = reservation.ExpiresAt.AddSeconds(1);
+
+        var result = await Borrow(1, reservation.BookCopyId);
+
+        AssertViolation(result, ViolationKind.Conflict, ApiErrorCodes.CopyNotAvailable);
+        AssertNothingChanged();
+    }
+
+    [Fact]
+    public async Task FR_DESK_02_BR_02_Create_BorrowDateAndDueDateUseTheClockAfterTheLocks()
+    {
+        _repo.BeforeLockCopyIds = (_, _) => _clock.Now = T0.AddMinutes(5); // chờ khóa 5 phút
+
+        var loan = (await Borrow(1, 1)).Value.Single();
+
+        Assert.Equal(T0.AddMinutes(5), loan.BorrowDate);
+        Assert.Equal(T0.AddMinutes(5).AddDays(14), loan.DueDate);
     }
 
     [Fact]

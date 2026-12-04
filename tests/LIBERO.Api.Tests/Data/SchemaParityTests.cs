@@ -75,8 +75,9 @@ public class SchemaParityTests(PostgresFixture postgres)
         var fromScript = await DumpCatalogAsync(await postgres.CreateScriptDatabaseAsync());
         var fromMigration = await DumpCatalogAsync(await postgres.CreateMigratedDatabaseAsync());
 
-        // Phòng trường hợp truy vấn trả rỗng làm test pass oan: schema phải có đủ 15 bảng.
-        Assert.Equal(15, fromScript.Count(l => l.StartsWith("constraint ", StringComparison.Ordinal) && l.Contains("[p]")));
+        // Phòng trường hợp truy vấn trả rỗng làm test pass oan: schema phải có đủ mọi bảng của mô hình EF (mỗi bảng một khóa chính).
+        await using var model = PostgresFixture.NewContext("Host=localhost;Database=unused");
+        Assert.Equal(model.Model.GetEntityTypes().Count(), fromScript.Count(l => l.StartsWith("constraint ", StringComparison.Ordinal) && l.Contains("[p]")));
 
         var onlyInScript = fromScript.Except(fromMigration).ToList();
         var onlyInMigration = fromMigration.Except(fromScript).ToList();
@@ -103,13 +104,47 @@ public class SchemaParityTests(PostgresFixture postgres)
         var connectionString = await postgres.CreateEmptyDatabaseAsync();
         await using var db = PostgresFixture.NewContext(connectionString);
 
-        Assert.Single(await db.Database.GetPendingMigrationsAsync());
+        var allMigrations = db.Database.GetMigrations().Count();
+        Assert.True(allMigrations >= 2);
+        Assert.Equal(allMigrations, (await db.Database.GetPendingMigrationsAsync()).Count());
 
         await db.Database.MigrateAsync();
         await db.Database.MigrateAsync(); // lần hai không làm gì, không lỗi
 
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
-        Assert.Single(await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal(allMigrations, (await db.Database.GetAppliedMigrationsAsync()).Count());
+    }
+
+    [Fact]
+    public async Task BE_002_Migration_UpgradeFromFirstMigration_ToLatest_KeepsExistingRows_AndAddsNewTables()
+    {
+        // Đường nâng cấp thật: DB đã chạy migration đầu và đang có dữ liệu, sau đó áp migration mới (vd. AddEmailOutbox).
+        var connectionString = await postgres.CreateEmptyDatabaseAsync();
+        await using var db = PostgresFixture.NewContext(connectionString);
+        var migrator = Microsoft.EntityFrameworkCore.Infrastructure.AccessorExtensions.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>(db);
+        var first = db.Database.GetMigrations().First();
+        await migrator.MigrateAsync(first);
+
+        await using (var connection = new Npgsql.NpgsqlConnection(connectionString))
+        {
+            await connection.OpenAsync();
+            await using var insert = new Npgsql.NpgsqlCommand(
+                "INSERT INTO users(user_code, full_name, email, password_hash) VALUES ('UPGRADE1','Người cũ','cu@test.local','h')", connection);
+            await insert.ExecuteNonQueryAsync();
+            await using var noOutboxYet = new Npgsql.NpgsqlCommand("SELECT to_regclass('public.email_outbox') IS NULL", connection);
+            Assert.True((bool)(await noOutboxYet.ExecuteScalarAsync())!);
+        }
+
+        await db.Database.MigrateAsync();
+
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+        await using var check = new Npgsql.NpgsqlConnection(connectionString);
+        await check.OpenAsync();
+        await using var count = new Npgsql.NpgsqlCommand("SELECT (SELECT count(*) FROM users WHERE user_code = 'UPGRADE1'), to_regclass('public.email_outbox') IS NOT NULL", check);
+        await using var reader = await count.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal(1L, reader.GetInt64(0));
+        Assert.True(reader.GetBoolean(1));
     }
 
     [Fact]

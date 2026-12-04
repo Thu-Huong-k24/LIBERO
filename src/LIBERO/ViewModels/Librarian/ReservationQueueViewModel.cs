@@ -72,7 +72,7 @@ public sealed class ReservationQueueViewModel : AsyncPageViewModelBase
 
     protected override async Task LoadCoreAsync(CancellationToken cancellationToken)
     {
-        var items = await _reservations.GetAllReservationsAsync(new ReservationQuery(_keyword), cancellationToken);
+        var items = (await _reservations.GetAllReservationsAsync(new ReservationQuery(_keyword), cancellationToken)).ValueOrThrow();
         cancellationToken.ThrowIfCancellationRequested();
 
         Rows.Clear();

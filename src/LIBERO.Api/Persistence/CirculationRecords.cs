@@ -2,10 +2,11 @@ using LIBERO.Contracts.Books;
 using LIBERO.Contracts.Reservations;
 using LIBERO.Contracts.Users;
 
-namespace LIBERO.Api.Reservations;
+namespace LIBERO.Api.Persistence;
 
-// Bản ghi tối thiểu mà logic đặt giữ cần. Phần DB (BE-301 phần DB) ánh xạ các lớp này từ entity EF; không dùng
-// entity EF trực tiếp để logic chạy được trên repository giả mà không cần DbContext.
+// Bản ghi tối thiểu mà logic đặt giữ và mượn/trả cần, dùng chung cho mọi repository của lưu thông (đặt giữ, mượn, sau này trả
+// và job). Phần DB ánh xạ các lớp này từ entity EF; không dùng entity EF trực tiếp để logic chạy được trên repository giả
+// mà không cần DbContext. Nằm ngoài namespace của từng tính năng để Loans không phụ thuộc vào Reservations.
 
 public sealed class ReaderRecord
 {

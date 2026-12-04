@@ -42,6 +42,41 @@ Gói 11.x chỉ hỗ trợ net11.0, **ghim 10.x**, đừng nâng lên 11.x khi c
 - **Kiểm `UserStatus` mỗi request (BE-003 phần 2, D-27):** hook `OnTokenValidated` (`Auth/AccountStatusGuard.cs`) đọc `users.status` và `users.role` qua `IAccountStatusReader` cho **mọi** request mang token hợp lệ, không cache, nên khóa tài khoản có hiệu lực ở request kế tiếp (BR-28). Tài khoản `Locked` → 403 `ACCOUNT_LOCKED`; tài khoản không còn → 401; lỗi khi đọc DB → 500 (đóng, không cho qua khi không kiểm chứng được). Endpoint `[AllowAnonymous]` không bị ảnh hưởng; token sai chữ ký/hết hạn bị loại trước đó và không chạm DB. Test thay `IAccountStatusReader` bằng `FakeAccountStatusReader` để không cần DB.
 - **Vai trò trong token phải khớp `users.role` (BR-34):** cùng hook đó so claim `role` với `users.role` (cùng một truy vấn, lấy thêm cột). Khác nhau (nâng hay hạ quyền đều vậy) → 401, không có mã lỗi riêng; client đăng nhập lại để nhận token đúng vai trò. Khóa tài khoản được xét trước vai trò (403 `ACCOUNT_LOCKED`). Hệ quả: token có claim `role` ngoài enum cũng bị 401 thay vì 403 như trước.
 
+## Giới hạn tần suất và reverse proxy (D-31)
+
+- **Rate limiting:** policy `public-auth` (`Middleware/RateLimitingExtensions.cs`) giới hạn theo IP, mặc định 10 request/60 giây, cấu hình `RateLimiting:PublicAuth:PermitLimit` / `WindowSeconds` (giá trị `< 1` làm API không khởi động). Vượt giới hạn → 429 `ApiError` (không có `Code`) kèm `Retry-After`. **Endpoint công khai mới (đăng nhập, gửi/đổi OTP, quên mật khẩu) phải gắn `[EnableRateLimiting(RateLimitPolicies.PublicAuth)]`**; endpoint không gắn thì không bị giới hạn. Bộ đếm nằm trong bộ nhớ một instance (xem mục Triển khai).
+- **Forwarded headers:** mặc định **tắt**, vì tin `X-Forwarded-For` từ nguồn không rõ cho phép giả mạo IP để né giới hạn. Khi API chạy sau nginx/load balancer, bật và khai proxy được tin, nếu không mọi người dùng chung một bộ đếm của IP proxy:
+
+```json
+"ForwardedHeaders": { "Enabled": true, "KnownProxies": ["10.0.0.5"], "KnownNetworks": ["10.1.0.0/16"] }
+```
+
+Bật mà không khai proxy nào thì chỉ tin loopback. Địa chỉ không hợp lệ làm API không khởi động.
+
+## Triển khai (BE-401, một phần)
+
+```powershell
+docker build -t libero-api .      # từ thư mục gốc repo; image alpine, chạy bằng user không phải root, có HEALTHCHECK /health
+docker run -p 8080:8080 -e Jwt__Key="<>=32 ký tự>" -e ConnectionStrings__Default="<chuỗi kết nối>" libero-api
+```
+
+- Image không chứa secret; truyền `Jwt__Key` và `ConnectionStrings__Default` bằng biến môi trường.
+- **Chỉ chạy một instance API.** Job nền (BE-309) chưa có khóa phân tán: nhiều instance sẽ chạy job trùng (dữ liệu vẫn đúng nhờ khóa hàng và `dedupe_key`, nhưng tốn tài nguyên và rate limiter đếm riêng từng instance). Cần `pg_advisory_lock` hoặc tương đương trước khi nâng số instance.
+- **Chuyển HTTP → HTTPS (308) chưa làm**: nên để reverse proxy xử lý TLS, kèm cấu hình `ForwardedHeaders` ở trên. `restart: always` thuộc tệp compose/hệ thống triển khai, chưa có tệp compose cho API.
+- **Tham số nghiệp vụ** (`IBusinessParametersProvider`) hiện đọc lại từ DB mỗi lần dùng, chưa cache. Nếu sau này cache, phải làm mới ngay khi Admin đổi cấu hình, nếu không `FineRate`, hạn mượn… sẽ lệch so với cấu hình.
+
+### Sao lưu (BE-402, NFR-10)
+
+`tools/backup/backup-db.sh` chạy `pg_dump` định dạng custom, kiểm tra bản dump đọc được rồi mới nhận, và giữ `KEEP` bản mới nhất (mặc định 7). Dump lỗi thì không xóa bản cũ. Đây là **script lên lịch ngoài** (cron `0 2 * * *`, xem đầu tệp), không phải `BackupJob` trong API. Khôi phục: `pg_restore -d <db> libero-<thời điểm>.dump`. Chưa có lịch chạy thật và chưa có sao lưu ra máy khác (bản sao lưu cùng máy chủ không bảo vệ khi hỏng đĩa).
+
+## Email outbox (D-29)
+
+Bảng `email_outbox` là hàng đợi gửi email: service ghi dòng `Pending` trong **cùng transaction** nghiệp vụ, worker gửi sau. **Worker chưa được viết** (thuộc BE-309); hiện chỉ có schema, entity, migration `AddEmailOutbox` và test ràng buộc. Thân email OTP phải được xóa (`body = NULL`) ngay sau khi gửi.
+
+## Tìm kiếm không dấu (FR-CAT-01) — hoãn đến BE-201
+
+Cột `books.search_text` đã có trong schema nhưng **chưa có chỉ mục GIN**. SRS (§8.7, NFR-02) chỉ nói "cột `search_text` có GIN index" mà không nêu: dùng `pg_trgm` hay `tsvector` (quyết định loại truy vấn, vd. tìm chuỗi con hay theo từ), có bật extension `unaccent` không (hàm này không `IMMUTABLE` nên không dùng được trong cột sinh), và ai cập nhật cột (trigger hay service). Chọn sai sẽ phải đổi lại schema, nên để BE-201 quyết cùng truy vấn tìm kiếm thật.
+
 ## Cơ sở dữ liệu và EF Core (BE-002)
 
 `LiberoDbContext` (`Data/`) có 15 entity khớp `database/scripts/0001_init_schema.sql` (schema chuẩn). Khóa BIGINT ↔ `long` (Contracts dùng `int`; adapter đổi kiểu có kiểm tràn); enum lưu chuỗi đúng giá trị CHECK của SQL; thời gian là `DateTimeOffset` UTC (`timestamptz`, Npgsql từ chối offset khác 0).

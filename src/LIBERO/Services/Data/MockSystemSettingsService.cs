@@ -8,10 +8,10 @@ public sealed class MockSystemSettingsService : ISystemSettingsService
 {
     private static readonly TimeSpan Latency = TimeSpan.FromMilliseconds(150);
 
-    public async Task<SystemSettings> GetAsync(CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<SystemSettings>> GetAsync(CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
-        return MockDataSeed.Settings.Clone();
+        return ServiceResult<SystemSettings>.Ok(MockDataSeed.Settings.Clone());
     }
 
     public async Task<ServiceResult> SaveBusinessAsync(SystemSettings settings, CancellationToken cancellationToken = default)

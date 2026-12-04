@@ -148,7 +148,7 @@ public sealed class BookDetailViewModel : AsyncPageViewModelBase
             return;
         }
 
-        var book = await _books.GetBookAsync(_bookId, cancellationToken);
+        var book = (await _books.GetBookAsync(_bookId, cancellationToken)).ValueOrThrow();
         if (book == null)
         {
             Book = null;
@@ -157,8 +157,8 @@ public sealed class BookDetailViewModel : AsyncPageViewModelBase
         }
 
         var userId = _session.UserId;
-        var reservation = await _reservations.GetActiveReservationAsync(userId, book.Id, cancellationToken);
-        var favorite = await _favorites.IsFavoriteAsync(userId, book.Id, cancellationToken);
+        var reservation = (await _reservations.GetActiveReservationAsync(userId, book.Id, cancellationToken)).ValueOrThrow();
+        var favorite = (await _favorites.IsFavoriteAsync(userId, book.Id, cancellationToken)).ValueOrThrow();
         cancellationToken.ThrowIfCancellationRequested();
 
         IsNotFound = false;

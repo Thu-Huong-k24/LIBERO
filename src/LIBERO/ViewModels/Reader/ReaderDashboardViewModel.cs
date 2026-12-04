@@ -123,7 +123,7 @@ public sealed class ReaderDashboardViewModel : AsyncPageViewModelBase
         cancellationToken.ThrowIfCancellationRequested();
 
         var now = MockDataSeed.Now;
-        var rows = loansTask.Result.Items
+        var rows = loansTask.Result.ValueOrThrow().Items
             .Where(l => l.Status != LoanStatus.Returned)
             .Select(l => new LoanRowViewModel(l, now, null))
             .OrderBy(r => r.Loan.DueDate)
@@ -132,7 +132,7 @@ public sealed class ReaderDashboardViewModel : AsyncPageViewModelBase
         _activeLoans = rows.Count;
         _dueSoon = rows.Count(r => r.IsDueSoon);
         _overdue = rows.Count(r => r.IsOverdue);
-        _activeReservations = reservationsTask.Result.Count(r => r.IsActive);
+        _activeReservations = reservationsTask.Result.ValueOrThrow().Count(r => r.IsActive);
 
         DueLoans.Clear();
         foreach (var row in rows.Take(5))
@@ -141,7 +141,7 @@ public sealed class ReaderDashboardViewModel : AsyncPageViewModelBase
         }
 
         FeaturedBooks.Clear();
-        foreach (var book in featuredTask.Result)
+        foreach (var book in featuredTask.Result.ValueOrThrow())
         {
             FeaturedBooks.Add(book);
         }

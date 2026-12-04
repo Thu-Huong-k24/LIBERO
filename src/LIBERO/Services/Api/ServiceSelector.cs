@@ -7,14 +7,19 @@ namespace LIBERO.Services.Api;
 /// </summary>
 public static class ServiceSelector
 {
-    public static T Pick<T>(string group, bool useApi, Func<T> mock, Func<T>? api)
+    /// <param name="group">Tên nhóm để hiển thị trong thông báo lỗi.</param>
+    /// <param name="flags">
+    /// Tên cờ thật nêu trong thông báo lỗi khi nhóm không có đúng một cờ <c>Api:Use{group}</c> (vd. nhóm Catalog/Books
+    /// bật bởi <c>UseCatalog</c> hoặc <c>UseBooks</c>). Bỏ trống thì dùng <c>Api:Use{group}</c>.
+    /// </param>
+    public static T Pick<T>(string group, bool useApi, Func<T> mock, Func<T>? api, string? flags = null)
     {
         if (!useApi)
             return mock();
 
         return api is null
             ? throw new InvalidOperationException(
-                $"Cờ Api:Use{group} đang bật nhưng nhóm '{group}' chưa có ApiXxxService. Tắt cờ để dùng mock.")
+                $"Cờ {flags ?? $"Api:Use{group}"} đang bật nhưng nhóm '{group}' chưa có ApiXxxService. Tắt cờ để dùng mock.")
             : api();
     }
 }

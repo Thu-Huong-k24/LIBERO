@@ -175,9 +175,9 @@ public sealed class DataControlsGalleryViewModel : PageViewModelBase
 
     private async Task LoadSummariesAsync()
     {
-        var stock = await _books.GetStockSummaryAsync();
-        var loans = await _loans.GetSummaryAsync();
-        var users = await _users.GetSummaryAsync();
+        var stock = (await _books.GetStockSummaryAsync()).ValueOrThrow();
+        var loans = (await _loans.GetSummaryAsync()).ValueOrThrow();
+        var users = (await _users.GetSummaryAsync()).ValueOrThrow();
 
         TotalTitlesText = stock.TotalTitles.ToString(Vietnamese);
         AvailableCopiesText = $"{stock.AvailableCopies} / {stock.TotalCopies}";
@@ -201,7 +201,7 @@ public sealed class DataControlsGalleryViewModel : PageViewModelBase
             {
                 case 0:
                 {
-                    var result = await _books.GetBooksAsync(new BookQuery(_keyword, null, null, _currentPage, _pageSize), token);
+                    var result = (await _books.GetBooksAsync(new BookQuery(_keyword, null, null, _currentPage, _pageSize), token)).ValueOrThrow();
                     token.ThrowIfCancellationRequested();
                     Replace(Books, result.Items);
                     TotalBooks = result.TotalCount;
@@ -216,7 +216,7 @@ public sealed class DataControlsGalleryViewModel : PageViewModelBase
 
                 case 1:
                 {
-                    var result = await _loans.GetLoansAsync(new LoanQuery(_keyword), token);
+                    var result = (await _loans.GetLoansAsync(new LoanQuery(_keyword), token)).ValueOrThrow();
                     token.ThrowIfCancellationRequested();
                     Replace(Loans, result.Items);
                     break;
@@ -224,7 +224,7 @@ public sealed class DataControlsGalleryViewModel : PageViewModelBase
 
                 default:
                 {
-                    var result = await _users.GetUsersAsync(new UserQuery(_keyword), token);
+                    var result = (await _users.GetUsersAsync(new UserQuery(_keyword), token)).ValueOrThrow();
                     token.ThrowIfCancellationRequested();
                     Replace(Users, result.Items);
                     break;

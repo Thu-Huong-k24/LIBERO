@@ -12,6 +12,7 @@ public static class ApiMessages
     public const string Conflict = "Thao tác xung đột với trạng thái hiện tại của dữ liệu.";
     public const string UnsupportedMediaType = "Định dạng dữ liệu gửi lên không được hỗ trợ.";
     public const string PayloadTooLarge = "Dữ liệu gửi lên quá lớn.";
+    public const string TooManyRequests = "Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.";
     public const string InternalError = "Hệ thống gặp sự cố. Vui lòng thử lại sau.";
     public const string Generic = "Không thể xử lý yêu cầu.";
 
@@ -30,6 +31,7 @@ public static class ApiMessages
         409 => Conflict,
         413 => PayloadTooLarge,
         415 => UnsupportedMediaType,
+        429 => TooManyRequests,
         >= 500 => InternalError,
         _ => Generic
     };

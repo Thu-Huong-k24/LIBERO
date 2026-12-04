@@ -9,7 +9,7 @@ public sealed class MockBookService : IBookService
 {
     private static readonly TimeSpan Latency = TimeSpan.FromMilliseconds(150);
 
-    public async Task<PagedResult<Book>> GetBooksAsync(BookQuery query, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<PagedResult<Book>>> GetBooksAsync(BookQuery query, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
 
@@ -24,42 +24,42 @@ public sealed class MockBookService : IBookService
         var page = Math.Clamp(query.Page, 1, pageCount);
         var items = filtered.Skip((page - 1) * pageSize).Take(pageSize).ToList();
 
-        return new PagedResult<Book>(items, filtered.Count, page, pageSize);
+        return ServiceResult<PagedResult<Book>>.Ok(new PagedResult<Book>(items, filtered.Count, page, pageSize));
     }
 
-    public async Task<Book?> GetBookAsync(string id, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<Book?>> GetBookAsync(string id, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
-        return MockDataSeed.Books.FirstOrDefault(b => b.Id == id);
+        return ServiceResult<Book?>.Ok(MockDataSeed.Books.FirstOrDefault(b => b.Id == id));
     }
 
-    public async Task<IReadOnlyList<string>> GetCategoriesAsync(CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<IReadOnlyList<string>>> GetCategoriesAsync(CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
-        return MockDataSeed.Books.Select(b => b.Category).Distinct().OrderBy(c => c, StringComparer.CurrentCulture).ToList();
+        return ServiceResult<IReadOnlyList<string>>.Ok(MockDataSeed.Books.Select(b => b.Category).Distinct().OrderBy(c => c, StringComparer.CurrentCulture).ToList());
     }
 
-    public async Task<Book?> GetBookByCodeAsync(string code, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<Book?>> GetBookByCodeAsync(string code, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
         var normalized = NormalizeCode(code);
         if (normalized.Length == 0)
         {
-            return null;
+            return ServiceResult<Book?>.Ok(null);
         }
 
-        return MockDataSeed.Books.FirstOrDefault(
-            b => string.Equals(b.Id, normalized, StringComparison.OrdinalIgnoreCase) || NormalizeCode(b.Isbn) == normalized);
+        return ServiceResult<Book?>.Ok(MockDataSeed.Books.FirstOrDefault(
+            b => string.Equals(b.Id, normalized, StringComparison.OrdinalIgnoreCase) || NormalizeCode(b.Isbn) == normalized));
     }
 
-    public async Task<IReadOnlyList<Book>> GetLowStockBooksAsync(int maxAvailable, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<IReadOnlyList<Book>>> GetLowStockBooksAsync(int maxAvailable, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
-        return MockDataSeed.Books
+        return ServiceResult<IReadOnlyList<Book>>.Ok(MockDataSeed.Books
             .Where(b => b.AvailableCopies <= maxAvailable)
             .OrderBy(b => b.AvailableCopies)
             .ThenBy(b => b.Title, StringComparer.CurrentCulture)
-            .ToList();
+            .ToList());
     }
 
     public async Task<ServiceResult<Book>> AddBookAsync(BookDraft draft, CancellationToken cancellationToken = default)
@@ -176,16 +176,16 @@ public sealed class MockBookService : IBookService
         }
     }
 
-    public async Task<IReadOnlyList<BookCopy>> GetCopiesAsync(string bookId, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<IReadOnlyList<BookCopy>>> GetCopiesAsync(string bookId, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
-        return MockDataSeed.Books.FirstOrDefault(b => b.Id == bookId)?.Copies.ToList() ?? new List<BookCopy>();
+        return ServiceResult<IReadOnlyList<BookCopy>>.Ok(MockDataSeed.Books.FirstOrDefault(b => b.Id == bookId)?.Copies.ToList() ?? new List<BookCopy>());
     }
 
-    public async Task<ScannedCopy?> FindCopyAsync(string barcode, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<ScannedCopy?>> FindCopyAsync(string barcode, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
-        return MockDataSeed.FindCopy(barcode);
+        return ServiceResult<ScannedCopy?>.Ok(MockDataSeed.FindCopy(barcode));
     }
 
     public async Task<ServiceResult<BookCopy>> SetCopyConditionAsync(string barcode, CopyCondition condition, string note, CancellationToken cancellationToken = default)
@@ -254,23 +254,23 @@ public sealed class MockBookService : IBookService
         return duplicate ? "ISBN đã tồn tại. Hãy dùng “Tra cứu” để nhập thêm bản sao." : null;
     }
 
-    public async Task<IReadOnlyList<Book>> GetFeaturedBooksAsync(int count, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<IReadOnlyList<Book>>> GetFeaturedBooksAsync(int count, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
-        return MockDataSeed.Books
+        return ServiceResult<IReadOnlyList<Book>>.Ok(MockDataSeed.Books
             .Where(b => b.AvailableCopies > 0)
             .OrderByDescending(b => b.Rating)
             .ThenBy(b => b.Title, StringComparer.CurrentCulture)
             .Take(Math.Max(0, count))
-            .ToList();
+            .ToList());
     }
 
-    public async Task<BookStockSummary> GetStockSummaryAsync(CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<BookStockSummary>> GetStockSummaryAsync(CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
         var books = MockDataSeed.Books;
-        return new BookStockSummary(
+        return ServiceResult<BookStockSummary>.Ok(new BookStockSummary(
             books.Count, books.Sum(b => b.TotalCopies), books.Sum(b => b.AvailableCopies),
-            books.Sum(b => b.BorrowedCopies), books.Sum(b => b.ReservedCopies), books.Sum(b => b.UnavailableCopies));
+            books.Sum(b => b.BorrowedCopies), books.Sum(b => b.ReservedCopies), books.Sum(b => b.UnavailableCopies)));
     }
 }

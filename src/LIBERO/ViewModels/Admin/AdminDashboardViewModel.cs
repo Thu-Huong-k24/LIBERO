@@ -58,7 +58,7 @@ public sealed class AdminDashboardViewModel : AsyncPageViewModelBase
 
     protected override async Task LoadCoreAsync(CancellationToken cancellationToken)
     {
-        var data = await _reports.GetAdminOverviewAsync(cancellationToken);
+        var data = (await _reports.GetAdminOverviewAsync(cancellationToken)).ValueOrThrow();
         cancellationToken.ThrowIfCancellationRequested();
         _overview = data;
         Labels = data.Months.Select(m => m.Label).ToList();
