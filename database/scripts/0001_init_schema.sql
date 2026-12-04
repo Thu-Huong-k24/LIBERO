@@ -8,6 +8,9 @@
 SET client_encoding = 'UTF8';
 BEGIN;
 
+-- Accent/case-insensitive search extension for books.search_text (FR-CAT-01, NFR-02).
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
 -- Human-readable codes (RS-1042, TX-2401 in the prototype). Sequences keep code generation race-free.
 CREATE SEQUENCE IF NOT EXISTS reservation_code_seq START WITH 1001;
 CREATE SEQUENCE IF NOT EXISTS loan_code_seq START WITH 2401;
@@ -329,6 +332,7 @@ CREATE OR REPLACE TRIGGER trg_audit_logs_append_only
 
 -- Indexes for catalog, circulation, reservations, fines, notifications and audit.
 CREATE INDEX IF NOT EXISTS ix_books_title_lower ON books (lower(title));
+CREATE INDEX IF NOT EXISTS ix_books_search_text_gin ON books USING gin (search_text gin_trgm_ops);
 CREATE INDEX IF NOT EXISTS ix_books_category_active ON books(category_id, is_active);
 CREATE INDEX IF NOT EXISTS ix_book_authors_author ON book_authors(author_id, book_id);
 CREATE INDEX IF NOT EXISTS ix_book_copies_book_status ON book_copies(book_id, status);
