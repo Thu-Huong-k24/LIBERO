@@ -15,7 +15,11 @@ public sealed class PostgresFixture : IAsyncLifetime
     public const string CollectionName = "postgres";
 
     // Cùng phiên bản với docker-compose.yml (môi trường dev).
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16-alpine").Build();
+    // max_connections tăng vì mỗi test có DB riêng và mỗi DB có pool Npgsql riêng: bộ test lớn dần sẽ chạm trần mặc định 100
+    // ("53300: too many clients already"), làm hỏng cả những test không liên quan.
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:16-alpine")
+        .WithCommand("-c", "max_connections=400")
+        .Build();
 
     public async Task InitializeAsync() => await _container.StartAsync();
 
@@ -32,7 +36,14 @@ public sealed class PostgresFixture : IAsyncLifetime
             await cmd.ExecuteNonQueryAsync();
         }
 
-        return new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = name }.ConnectionString;
+        // Pool nhỏ và nhả nhanh: DB của test chỉ sống ngắn, không để mỗi DB giữ hàng chục kết nối nhàn rỗi.
+        return new NpgsqlConnectionStringBuilder(_container.GetConnectionString())
+        {
+            Database = name,
+            MaxPoolSize = 12,
+            ConnectionIdleLifetime = 2,
+            ConnectionPruningInterval = 1
+        }.ConnectionString;
     }
 
     /// <summary>DB mới có schema do migration EF tạo.</summary>
