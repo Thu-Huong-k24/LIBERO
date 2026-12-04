@@ -9,6 +9,7 @@ Không phụ thuộc WPF (build được trong `tests/LogicHarness`). Mỗi lát
 | `BearerTokenHandler` + `ITokenStore` | Gắn Bearer ở mỗi request, chỉ tới đúng máy chủ API. Đăng nhập thành công thì `tokens.Set(jwt)` |
 | `UiApiFailureHandler` | Xử lý lỗi chung (CLAUDE.md §5): 401 → báo, xóa token, đăng xuất; 403 `ACCOUNT_LOCKED` → báo rồi đăng xuất; 409 → toast theo `Code`; 400 → `FieldErrors` cho form |
 | `ApiIds` | Id UI `string` ↔ Contracts `int`. Id sai → `ServiceResult.Fail`, không để thành 500 |
+| `SessionTokenBinding` | Xóa token mỗi khi phiên chuyển sang chưa đăng nhập (đăng xuất chủ động hoặc sau 401/403), để không gửi JWT cũ. Adapter đăng nhập ghi token **trước** khi bắt đầu phiên |
 | `ServiceSelector` | Chọn mock/API theo cờ trong `App.xaml.cs`. Cờ bật mà chưa có adapter thì lỗi ngay lúc khởi động |
 
 ## Viết một adapter
@@ -28,17 +29,21 @@ public sealed class ApiReservationService(ApiClient api) : IReservationService
             : result.Failure!.ToServiceResult<Reservation>();                  // mang Message, ErrorCode, FieldErrors
     }
 
-    // Phương thức trả danh sách thuần: lỗi đã được toast bởi UiApiFailureHandler, trả danh sách rỗng.
-    public async Task<IReadOnlyList<Reservation>> GetAllReservationsAsync(ReservationQuery query, CancellationToken ct = default)
+    // Phương thức ĐỌC cũng trả ServiceResult<T>: lỗi (mất mạng, 500, 403…) là Fail, KHÔNG trả danh sách rỗng,
+    // để trang phân biệt "không có dữ liệu" với "không tải được" và hiện trạng thái lỗi kèm nút Thử lại.
+    public async Task<ServiceResult<IReadOnlyList<Reservation>>> GetAllReservationsAsync(ReservationQuery query, CancellationToken ct = default)
     {
         var result = await api.GetAsync<PagedResult<ReservationDto>>("api/reservations", ct);
-        return result.IsSuccess ? result.Value!.Items.Select(Map).ToList() : [];
+        return result.IsSuccess
+            ? ServiceResult<IReadOnlyList<Reservation>>.Ok(result.Value!.Items.Select(Map).ToList())
+            : result.Failure!.ToServiceResult<IReadOnlyList<Reservation>>();
     }
 }
 ```
 
 Rồi trong `App.xaml.cs` đổi `api: null` của nhóm thành `() => new ApiReservationService(api)`.
 
+- **Phương thức đọc** (`Get…`, `Find…`, `Is…`) trả `ServiceResult<T>`. Không tìm thấy là **thành công với `Value = null`** (`ServiceResult<Book?>`), khác với lỗi tải (`Success = false`, mang `Message`/`ErrorCode`). Trang kế thừa `AsyncPageViewModelBase` dùng `(await svc.GetXAsync(...)).ValueOrThrow()` trong `LoadCoreAsync`: lỗi vào trạng thái lỗi của trang (thông báo của dịch vụ hiện nguyên văn, có Thử lại). **Lệnh** (nút bấm) và hộp thoại không được dùng `ValueOrThrow` (lệnh ném lại trên luồng UI): kiểm `Success` và báo toast/ghi chú.
 - **Không** dùng `ConfigureAwait(false)` trong adapter: lỗi được xử lý trên luồng giao diện (toast, đăng xuất).
 - `LIBERO.Models` và Contracts đều có `UserRole`: dùng alias (`using ContractRole = LIBERO.Contracts.Users.UserRole;`).
 - Adapter phải có test ở `tests/LogicHarness`: ánh xạ DTO → model UI, id, từng loại lỗi (401, 403, 400 có `FieldErrors`, 409 theo `Code`, 500, mất mạng).

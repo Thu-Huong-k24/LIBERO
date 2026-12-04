@@ -8,4 +8,5 @@ WindowShellTests.RunAll();
 DemoAccountTests.RunAll();
 DecorLayoutTests.RunAll();
 ApiFoundationTests.RunAll();
+ReadFailureTests.RunAll();
 return T.Finish();

@@ -5,6 +5,7 @@ using LIBERO.Contracts.Common;
 using LIBERO.Contracts.Users;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace LIBERO.Api.Tests.Infrastructure;
 
@@ -38,6 +39,19 @@ public sealed class TestErrorsController : ControllerBase
 
     [HttpGet("empty-404")] public IActionResult EmptyNotFound() => NotFound();
 
+    /// <summary>Đặt header của một phản hồi tải tệp/cache được rồi mới ném lỗi, để kiểm tra phản hồi lỗi không mang theo.</summary>
+    [HttpGet("headers-then-throw")]
+    public IActionResult HeadersThenThrow()
+    {
+        Response.Headers["Content-Disposition"] = "attachment; filename=\"bao-cao.csv\"";
+        Response.Headers["Cache-Control"] = "public, max-age=3600";
+        Response.Headers["Expires"] = "Wed, 01 Jan 2031 00:00:00 GMT";
+        Response.Headers["Pragma"] = "cache";
+        Response.Headers["Set-Cookie"] = "session=abc";
+        Response.Headers["X-Correlation-Id"] = "keep-me"; // header không liên quan đến thân phản hồi cũ phải được giữ
+        throw ApiException.NotFound("Không tìm thấy báo cáo.");
+    }
+
     [HttpPost("register")]
     public IActionResult Register([FromBody] RegisterRequest request) => Ok(new { request.Email });
 
@@ -50,6 +64,11 @@ public sealed class TestErrorsController : ControllerBase
     [HttpGet("enum")] public IActionResult EnumShape() => Ok(new { Role = UserRole.Librarian, FullName = "A" });
 
     [HttpGet("anon")] public IActionResult Anon() => Ok();
+
+    /// <summary>Có gắn policy giới hạn tần suất của endpoint công khai; trả IP mà API thấy để kiểm tra forwarded headers.</summary>
+    [HttpGet("limited")]
+    [EnableRateLimiting(RateLimitPolicies.PublicAuth)]
+    public IActionResult Limited() => Ok(new { Ip = HttpContext.Connection.RemoteIpAddress?.ToString(), Scheme = Request.Scheme });
 }
 
 /// <summary>Endpoint để kiểm tra xác thực/phân quyền. Không có [AllowAnonymous] cấp class.</summary>

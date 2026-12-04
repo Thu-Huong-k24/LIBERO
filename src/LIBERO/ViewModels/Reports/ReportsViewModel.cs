@@ -90,7 +90,7 @@ public sealed class ReportsViewModel : AsyncPageViewModelBase
 
     protected override async Task LoadCoreAsync(CancellationToken cancellationToken)
     {
-        var data = await _reports.GetReportAsync(_period.Value, cancellationToken);
+        var data = (await _reports.GetReportAsync(_period.Value, cancellationToken)).ValueOrThrow();
         cancellationToken.ThrowIfCancellationRequested();
         _data = data;
         Labels = data.Months.Select(m => m.Label).ToList();

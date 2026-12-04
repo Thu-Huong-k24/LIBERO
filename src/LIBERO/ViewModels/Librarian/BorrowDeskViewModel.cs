@@ -146,7 +146,7 @@ public sealed class BorrowDeskViewModel : ViewModelBase
         try
         {
             Cart.Clear();
-            Eligibility = await _loans.GetBorrowEligibilityAsync(_memberCode);
+            await LoadEligibilityAsync(_memberCode);
             if (_eligibility is { IsEligible: true })
             {
                 _toasts.Show("Độc giả hợp lệ, đủ điều kiện mượn.", ToastKind.Success, "Xác minh thẻ");
@@ -184,7 +184,7 @@ public sealed class BorrowDeskViewModel : ViewModelBase
             if (result.Success)
             {
                 // Kiểm tra lại điều kiện: hết nợ thì độc giả được mượn trở lại (BR-07)
-                Eligibility = await _loans.GetBorrowEligibilityAsync(member.Id);
+                await LoadEligibilityAsync(member.Id);
             }
         }
         finally
@@ -269,13 +269,30 @@ public sealed class BorrowDeskViewModel : ViewModelBase
             {
                 _toasts.Show(result.Message ?? "Không thể lập phiếu mượn.", ToastKind.Danger, "Không thể mượn");
                 // Dữ liệu có thể đã đổi: kiểm tra lại độc giả để hiển thị đúng
-                Eligibility = await _loans.GetBorrowEligibilityAsync(_memberCode);
+                await LoadEligibilityAsync(_memberCode);
             }
         }
         finally
         {
             SetBusy(false);
         }
+    }
+
+    /// <summary>
+    /// Kiểm tra thẻ độc giả. Lỗi tải (mất mạng, 500…) KHÔNG được coi là "không đủ điều kiện": báo lỗi và bỏ kết quả cũ
+    /// để thủ thư không lập phiếu theo dữ liệu có thể đã lỗi thời.
+    /// </summary>
+    private async Task LoadEligibilityAsync(string memberCode)
+    {
+        var result = await _loans.GetBorrowEligibilityAsync(memberCode);
+        if (result.Success)
+        {
+            Eligibility = result.Value;
+            return;
+        }
+
+        Eligibility = null;
+        _toasts.Show(result.Message ?? "Không kiểm tra được thẻ độc giả. Vui lòng thử lại.", ToastKind.Danger, "Kiểm tra thẻ");
     }
 
     private void ClearCart()

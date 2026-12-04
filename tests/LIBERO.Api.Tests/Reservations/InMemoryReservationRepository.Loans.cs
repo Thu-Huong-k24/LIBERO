@@ -1,3 +1,4 @@
+using LIBERO.Api.Persistence;
 using LIBERO.Api.Domain;
 using LIBERO.Api.Loans;
 using LIBERO.Api.Reservations;

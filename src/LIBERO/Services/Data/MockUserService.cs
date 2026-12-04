@@ -8,7 +8,7 @@ public sealed class MockUserService : IUserService
 {
     private static readonly TimeSpan Latency = TimeSpan.FromMilliseconds(150);
 
-    public async Task<PagedResult<LibraryUser>> GetUsersAsync(UserQuery query, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<PagedResult<LibraryUser>>> GetUsersAsync(UserQuery query, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
 
@@ -23,20 +23,20 @@ public sealed class MockUserService : IUserService
         var page = Math.Clamp(query.Page, 1, pageCount);
         var items = filtered.Skip((page - 1) * pageSize).Take(pageSize).ToList();
 
-        return new PagedResult<LibraryUser>(items, filtered.Count, page, pageSize);
+        return ServiceResult<PagedResult<LibraryUser>>.Ok(new PagedResult<LibraryUser>(items, filtered.Count, page, pageSize));
     }
 
-    public async Task<UserSummary> GetSummaryAsync(CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<UserSummary>> GetSummaryAsync(CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
         var users = MockDataSeed.Users;
-        return new UserSummary(users.Count, users.Count(u => !u.IsActive));
+        return ServiceResult<UserSummary>.Ok(new UserSummary(users.Count, users.Count(u => !u.IsActive)));
     }
 
-    public async Task<LibraryUser?> GetUserAsync(string id, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<LibraryUser?>> GetUserAsync(string id, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
-        return Find(id);
+        return ServiceResult<LibraryUser?>.Ok(Find(id));
     }
 
     private static LibraryUser? Find(string? id) => MockDataSeed.Users.FirstOrDefault(u => string.Equals(u.Id, id?.Trim(), StringComparison.OrdinalIgnoreCase));

@@ -5,11 +5,11 @@ namespace LIBERO.Services.Data;
 /// <summary>Quản lý người dùng (Admin): tạo, sửa, đổi vai trò, khóa/mở khóa (BR-26..BR-34). Mọi thao tác nhạy cảm ghi Audit Log (BR-36).</summary>
 public interface IUserService
 {
-    Task<PagedResult<LibraryUser>> GetUsersAsync(UserQuery query, CancellationToken cancellationToken = default);
+    Task<ServiceResult<PagedResult<LibraryUser>>> GetUsersAsync(UserQuery query, CancellationToken cancellationToken = default);
 
-    Task<UserSummary> GetSummaryAsync(CancellationToken cancellationToken = default);
+    Task<ServiceResult<UserSummary>> GetSummaryAsync(CancellationToken cancellationToken = default);
 
-    Task<LibraryUser?> GetUserAsync(string id, CancellationToken cancellationToken = default);
+    Task<ServiceResult<LibraryUser?>> GetUserAsync(string id, CancellationToken cancellationToken = default);
 
     /// <summary>Tạo tài khoản: họ tên, email duy nhất đúng định dạng, mật khẩu tạm ≥ 8 ký tự; mã tự sinh theo tiền tố vai trò (BR-33).</summary>
     Task<ServiceResult<LibraryUser>> CreateAsync(UserDraft draft, CancellationToken cancellationToken = default);

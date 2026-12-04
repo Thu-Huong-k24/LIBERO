@@ -171,7 +171,7 @@ public sealed class BrowseBooksViewModel : AsyncPageViewModelBase
     {
         if (!_categoriesLoaded)
         {
-            var categories = await _books.GetCategoriesAsync(cancellationToken);
+            var categories = (await _books.GetCategoriesAsync(cancellationToken)).ValueOrThrow();
             foreach (var category in categories)
             {
                 Categories.Add(new FilterOption<string?>(category, category));
@@ -181,7 +181,7 @@ public sealed class BrowseBooksViewModel : AsyncPageViewModelBase
         }
 
         var query = new BookQuery(_keyword, _selectedCategory.Value, _selectedStatus.Value, _currentPage, _pageSize);
-        var result = await _books.GetBooksAsync(query, cancellationToken);
+        var result = (await _books.GetBooksAsync(query, cancellationToken)).ValueOrThrow();
         cancellationToken.ThrowIfCancellationRequested();
 
         Books.Clear();

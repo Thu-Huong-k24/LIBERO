@@ -78,8 +78,8 @@ public sealed class AccountViewModel : AsyncPageViewModelBase
         var loansTask = _loans.GetLoansAsync(new LoanQuery(BorrowerId: _session.UserId, PageSize: 500), cancellationToken);
         await Task.WhenAll(userTask, loansTask);
         cancellationToken.ThrowIfCancellationRequested();
-        _user = userTask.Result;
-        var loans = loansTask.Result.Items;
+        _user = userTask.Result.ValueOrThrow();
+        var loans = loansTask.Result.ValueOrThrow().Items;
         _activeLoans = loans.Count(l => l.Status is LoanStatus.Borrowing or LoanStatus.Overdue);
         _unpaidFines = loans.Where(l => l.HasUnpaidRecordedFine).Sum(l => l.Fine);
         ResetProfile();

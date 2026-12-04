@@ -1,4 +1,5 @@
 using System.Windows.Input;
+using LIBERO.Models;
 using LIBERO.ViewModels.Base;
 
 namespace LIBERO.ViewModels.Pages;
@@ -77,7 +78,10 @@ public abstract class AsyncPageViewModelBase : PageViewModelBase
         {
             if (ReferenceEquals(_loadCancellation, cancellation))
             {
-                ErrorMessage = "Không tải được dữ liệu. " + ex.Message;
+                // Lỗi do dịch vụ báo (ServiceResult thất bại) đã có thông báo tiếng Việt đúng ngữ cảnh: dùng nguyên văn.
+                ErrorMessage = ex is ServiceFailureException
+                    ? ex.Message
+                    : "Không tải được dữ liệu. " + ex.Message;
             }
         }
         finally

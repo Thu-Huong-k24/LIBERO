@@ -187,10 +187,10 @@ public sealed class SystemConfigViewModel : AsyncPageViewModelBase
         // Chỉ nạp lại ô nhập khi chưa có chỉnh sửa dở (lần tải đầu); đổi trang Audit không làm mất thay đổi chưa lưu.
         if (MaxLoansText.Length == 0)
         {
-            LoadDraft(settingsTask.Result);
+            LoadDraft(settingsTask.Result.ValueOrThrow());
         }
 
-        var page = auditTask.Result;
+        var page = auditTask.Result.ValueOrThrow();
         AuditRows.Clear();
         foreach (var entry in page.Items) AuditRows.Add(new AuditRowViewModel(entry));
         TotalCount = page.TotalCount;
@@ -273,7 +273,14 @@ public sealed class SystemConfigViewModel : AsyncPageViewModelBase
         }
 
         var defaults = new SystemSettings();
-        var current = await _settings.GetAsync();
+        var loaded = await _settings.GetAsync();
+        if (!loaded.Success)
+        {
+            _toasts.Show(loaded.Message ?? "Không tải được cấu hình hiện tại.", ToastKind.Danger, "Cấu hình hệ thống");
+            return;
+        }
+
+        var current = loaded.Value!;
         current.MaxActiveLoans = defaults.MaxActiveLoans;
         current.LoanDays = defaults.LoanDays;
         current.FinePerDay = defaults.FinePerDay;

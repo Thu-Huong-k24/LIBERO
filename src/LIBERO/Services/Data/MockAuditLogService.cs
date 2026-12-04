@@ -8,7 +8,7 @@ public sealed class MockAuditLogService : IAuditLogService
 {
     private static readonly TimeSpan Latency = TimeSpan.FromMilliseconds(150);
 
-    public async Task<PagedResult<AuditLogEntry>> GetEntriesAsync(AuditQuery query, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<PagedResult<AuditLogEntry>>> GetEntriesAsync(AuditQuery query, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
 
@@ -23,6 +23,6 @@ public sealed class MockAuditLogService : IAuditLogService
         var pageSize = Math.Max(1, query.PageSize);
         var pageCount = Math.Max(1, (int)Math.Ceiling(filtered.Count / (double)pageSize));
         var page = Math.Clamp(query.Page, 1, pageCount);
-        return new PagedResult<AuditLogEntry>(filtered.Skip((page - 1) * pageSize).Take(pageSize).ToList(), filtered.Count, page, pageSize);
+        return ServiceResult<PagedResult<AuditLogEntry>>.Ok(new PagedResult<AuditLogEntry>(filtered.Skip((page - 1) * pageSize).Take(pageSize).ToList(), filtered.Count, page, pageSize));
     }
 }

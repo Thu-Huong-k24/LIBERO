@@ -181,7 +181,7 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
 
     protected override async Task LoadCoreAsync(CancellationToken cancellationToken)
     {
-        var categories = await _books.GetCategoriesAsync(cancellationToken);
+        var categories = (await _books.GetCategoriesAsync(cancellationToken)).ValueOrThrow();
         Categories.Clear();
         foreach (var category in categories)
         {
@@ -192,7 +192,7 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
 
         if (_editingBookId != null)
         {
-            var book = await _books.GetBookAsync(_editingBookId, cancellationToken);
+            var book = (await _books.GetBookAsync(_editingBookId, cancellationToken)).ValueOrThrow();
             if (book == null)
             {
                 _toasts.Show("Không tìm thấy sách cần sửa.", ToastKind.Danger, "Sửa sách");
@@ -215,7 +215,17 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
             return;
         }
 
-        var book = await _books.GetBookByCodeAsync(_isbn);
+        var lookup = await _books.GetBookByCodeAsync(_isbn);
+        if (!lookup.Success)
+        {
+            // Lỗi tải không phải "sách chưa có trong hệ thống": không cho nhập như sách mới khi chưa biết sách đã tồn tại hay chưa.
+            _foundBookId = null;
+            LookupKind = BadgeKind.Danger;
+            LookupNote = lookup.Message ?? "Không tra cứu được ISBN. Vui lòng thử lại.";
+            return;
+        }
+
+        var book = lookup.Value;
         if (book != null)
         {
             _foundBookId = book.Id;

@@ -127,8 +127,8 @@ public sealed class UserManagementViewModel : AsyncPageViewModelBase
         var pageTask = _users.GetUsersAsync(new UserQuery(_keyword, _role.Value, _status.Value, _currentPage, _pageSize), cancellationToken);
         await Task.WhenAll(summaryTask, pageTask);
         cancellationToken.ThrowIfCancellationRequested();
-        _summary = summaryTask.Result;
-        var result = pageTask.Result;
+        _summary = summaryTask.Result.ValueOrThrow();
+        var result = pageTask.Result.ValueOrThrow();
         Rows.Clear();
         foreach (var user in result.Items)
         {

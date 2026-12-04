@@ -1,0 +1,15 @@
+**/bin/
+**/obj/
+**/.vs/
+**/*.user
+.git/
+.github/
+.env
+.env.*
+docs/
+tests/
+database/
+tools/
+LIBERO/
+src/LIBERO/
+*.md

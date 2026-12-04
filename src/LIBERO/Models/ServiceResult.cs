@@ -22,3 +22,24 @@ public sealed record ServiceResult<T>(bool Success, T? Value, string? Message = 
 
     public static new ServiceResult<T> Fail(string message) => new(false, default, message);
 }
+
+/// <summary>
+/// Lỗi tải dữ liệu do dịch vụ báo qua <see cref="ServiceResult{T}"/> (mất mạng, 500, 403…). Trang kế thừa
+/// AsyncPageViewModelBase để nó rơi vào trạng thái lỗi kèm nút "Thử lại", thay vì hiện danh sách rỗng như thể không có dữ liệu.
+/// </summary>
+public sealed class ServiceFailureException(string message, string? errorCode = null) : Exception(message)
+{
+    public string? ErrorCode { get; } = errorCode;
+}
+
+public static class ServiceResultExtensions
+{
+    /// <summary>
+    /// Lấy giá trị của một thao tác ĐỌC; thất bại thì ném <see cref="ServiceFailureException"/> mang thông báo của dịch vụ.
+    /// Thành công với giá trị null là "không tìm thấy" (hợp lệ), khác với thất bại.
+    /// </summary>
+    public static T ValueOrThrow<T>(this ServiceResult<T> result)
+        => result.Success
+            ? result.Value!
+            : throw new ServiceFailureException(result.Message ?? "Không tải được dữ liệu.", result.ErrorCode);
+}
