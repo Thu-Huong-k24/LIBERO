@@ -48,9 +48,9 @@ public static partial class ModelStateErrorFactory
             foreach (var error in entry.Errors)
             {
                 if (error.Exception is { } ex)
-                    AddFromMessage(errors, key, ex.InnerException?.Message ?? ex.Message);
+                    AddFromMessage(errors, key, ex.InnerException?.Message ?? ex.Message, fromException: true);
                 else
-                    AddFromMessage(errors, key, error.ErrorMessage);
+                    AddFromMessage(errors, key, error.ErrorMessage, fromException: false);
             }
         }
 
@@ -97,7 +97,8 @@ public static partial class ModelStateErrorFactory
     /// Thông báo gốc của System.Text.Json là tiếng Anh kỹ thuật (kèm vị trí byte): không trả cho người dùng.
     /// DataAnnotations/binding đã có thông báo tiếng Việt thì giữ nguyên.
     /// </summary>
-    private static void AddFromMessage(Dictionary<string, List<string>> errors, string key, string message)
+    private static void AddFromMessage(
+        Dictionary<string, List<string>> errors, string key, string message, bool fromException)
     {
         var normalized = NormalizeKey(key);
         var prefix = normalized == BodyKey ? "" : normalized + ".";
@@ -124,7 +125,8 @@ public static partial class ModelStateErrorFactory
             return;
         }
 
-        Add(errors, normalized, string.IsNullOrWhiteSpace(message) ? ApiMessages.InvalidValue : message);
+        // Thông báo của ngoại lệ không nhận dạng được có thể chứa tên kiểu/chi tiết nội bộ: không trả cho client.
+        Add(errors, normalized, fromException || string.IsNullOrWhiteSpace(message) ? ApiMessages.InvalidValue : message);
     }
 
     private static void Add(Dictionary<string, List<string>> errors, string key, string message)
