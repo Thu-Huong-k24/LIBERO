@@ -109,7 +109,7 @@ public static class Phase8Tests
         Check(toasts.Shown.Count == 1, "có thông báo");
         foreach (var b in vm.Books.ToList()) { vm.RemoveCommand.Execute(b); V.WaitFor(() => !vm.Books.Contains(b)); }
         Check(vm.IsEmpty && vm.CountText.StartsWith("0"), "bỏ hết: hiện trạng thái rỗng");
-        var other = Await(favs.GetFavoriteBookIdsAsync("22520002"));
+        var other = Await(favs.GetFavoriteBookIdsAsync("22520002")).ValueOrThrow();
         Eq(MockDataSeed.Favorites.Count(f => f.UserId == "22520002"), other.Count, "danh sách của độc giả khác không bị ảnh hưởng");
     }
 

@@ -112,13 +112,13 @@ public sealed class LibrarianDashboardViewModel : AsyncPageViewModelBase
         await Task.WhenAll(summaryTask, reservationsTask, lowStockTask);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var summary = summaryTask.Result;
+        var summary = summaryTask.Result.ValueOrThrow();
         _borrowedToday = summary.BorrowedToday;
         _returnedToday = summary.ReturnedToday;
         _overdue = summary.OverdueLoans;
 
         var now = MockDataSeed.Now;
-        var pending = reservationsTask.Result
+        var pending = reservationsTask.Result.ValueOrThrow()
             .Where(r => r.Status == ReservationStatus.Pending)
             .Select(r => new ReservationRowViewModel(r, now))
             .ToList();
@@ -131,7 +131,7 @@ public sealed class LibrarianDashboardViewModel : AsyncPageViewModelBase
         }
 
         LowStockBooks.Clear();
-        foreach (var book in lowStockTask.Result)
+        foreach (var book in lowStockTask.Result.ValueOrThrow())
         {
             LowStockBooks.Add(book);
         }

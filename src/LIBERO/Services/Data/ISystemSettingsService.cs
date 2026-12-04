@@ -6,7 +6,7 @@ namespace LIBERO.Services.Data;
 public interface ISystemSettingsService
 {
     /// <summary>Bản sao cấu hình hiện tại (sửa bản sao không ảnh hưởng hệ thống cho tới khi lưu).</summary>
-    Task<SystemSettings> GetAsync(CancellationToken cancellationToken = default);
+    Task<ServiceResult<SystemSettings>> GetAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Lưu bốn tham số nghiệp vụ: MaxBooks, LoanDays, FineRate, ReserveHours.</summary>
     Task<ServiceResult> SaveBusinessAsync(SystemSettings settings, CancellationToken cancellationToken = default);

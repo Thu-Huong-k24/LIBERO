@@ -1,4 +1,5 @@
 using LIBERO.Api.Domain;
+using LIBERO.Api.Persistence;
 
 namespace LIBERO.Api.Reservations;
 
@@ -6,14 +7,8 @@ namespace LIBERO.Api.Reservations;
 /// Truy cập dữ liệu cho đặt giữ. Bản thật (BE-301 phần DB) dùng EF Core + PostgreSQL; bản giả trong test giữ dữ liệu
 /// trong bộ nhớ nhưng tuân cùng hợp đồng khóa/transaction để logic được kiểm chứng trước khi có DB.
 /// </summary>
-public interface IReservationRepository
+public interface IReservationRepository : IUnitOfWork
 {
-    /// <summary>
-    /// BR-38: chạy <paramref name="work"/> trong một transaction. Commit khi và chỉ khi kết quả thành công;
-    /// vi phạm quy tắc hoặc ngoại lệ → rollback toàn bộ (không cập nhật nửa chừng).
-    /// </summary>
-    Task<Result<T>> InTransactionAsync<T>(Func<Task<Result<T>>> work, CancellationToken ct = default);
-
     Task<ReaderRecord?> FindReaderAsync(int userId, CancellationToken ct = default);
 
     /// <summary>Đọc thường (không khóa). Dùng để kiểm tồn trước khi khóa; xem <see cref="LockBookAsync"/>.</summary>
@@ -48,10 +43,13 @@ public interface IReservationRepository
     Task<ReservationRecord?> LockReservationAsync(int reservationId, CancellationToken ct = default);
 
     /// <summary>
-    /// Tối đa <paramref name="limit"/> đơn Pending/Confirmed có <c>ExpiresAt</c> sớm hơn <paramref name="now"/>, đọc không
-    /// khóa (cho job hết hạn; trạng thái phải kiểm lại sau khi khóa bằng <see cref="LockReservationAsync"/>).
+    /// Tối đa <paramref name="limit"/> đơn Pending/Confirmed có <c>ExpiresAt</c> sớm hơn <paramref name="now"/> và
+    /// <c>ReservationId</c> lớn hơn <paramref name="afterReservationId"/>, <b>sắp theo ReservationId tăng dần</b>
+    /// (phân trang theo khóa: job truyền Id của đơn cuối lô trước, nên đơn lỗi bị bỏ qua không chặn đơn đứng sau).
+    /// Đọc không khóa (cho job hết hạn; trạng thái phải kiểm lại sau khi khóa bằng <see cref="LockReservationAsync"/>).
     /// </summary>
-    Task<IReadOnlyList<ReservationRecord>> FindOpenExpiredAsync(DateTimeOffset now, int limit, CancellationToken ct = default);
+    Task<IReadOnlyList<ReservationRecord>> FindOpenExpiredAsync(
+        DateTimeOffset now, int afterReservationId, int limit, CancellationToken ct = default);
 
     /// <summary>Số thứ tự kế tiếp cho mã RS-xxxx (DB: sequence).</summary>
     Task<int> NextReservationNumberAsync(CancellationToken ct = default);
@@ -63,13 +61,4 @@ public interface IReservationRepository
     /// hai request đồng thời của cùng độc giả có thể cùng qua bước đó.
     /// </summary>
     Task AddReservationAsync(ReservationRecord reservation, CancellationToken ct = default);
-
-    /// <summary>Ghi các thay đổi trên bản ghi đã nạp (bản sao, đầu sách, đơn).</summary>
-    Task SaveChangesAsync(CancellationToken ct = default);
-}
-
-/// <summary>Nguồn tham số nghiệp vụ, đọc tại thời điểm giao dịch (BR-35: có hiệu lực ngay, không hồi tố).</summary>
-public interface IBusinessParametersProvider
-{
-    Task<BusinessParameters> GetAsync(CancellationToken ct = default);
 }

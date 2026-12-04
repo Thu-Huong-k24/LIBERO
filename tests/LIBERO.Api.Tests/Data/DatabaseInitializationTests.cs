@@ -47,7 +47,7 @@ public class DatabaseInitializationTests(PostgresFixture postgres)
 
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LiberoDbContext>();
-        Assert.Single(await db.Database.GetPendingMigrationsAsync()); // chưa áp dụng gì
+        Assert.Equal(db.Database.GetMigrations().Count(), (await db.Database.GetPendingMigrationsAsync()).Count()); // chưa áp dụng gì
     }
 
     [Fact]

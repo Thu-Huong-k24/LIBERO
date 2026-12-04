@@ -78,8 +78,9 @@ public sealed class ApiClient(HttpClient http, IApiFailureHandler? failureHandle
                 failure = await ReadFailureAsync(response, ct);
             }
         }
-        catch (HttpRequestException)
+        catch (Exception ex) when (ex is HttpRequestException or System.IO.IOException)
         {
+            // IOException: luồng thân phản hồi bị ngắt giữa chừng (không phải lúc nào cũng được bọc thành HttpRequestException).
             failure = new ApiFailure(ApiFailureKind.Network, 0, ApiFailure.NetworkMessage);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -87,8 +88,9 @@ public sealed class ApiClient(HttpClient http, IApiFailureHandler? failureHandle
             // HttpClient.Timeout: không phải người dùng hủy.
             failure = new ApiFailure(ApiFailureKind.Network, 0, ApiFailure.TimeoutMessage);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
         {
+            // NotSupportedException: Content-Type/kiểu dữ liệu không đọc được thành JSON.
             failure = new ApiFailure(ApiFailureKind.Unexpected, 0, ApiFailure.UnexpectedMessage);
         }
 

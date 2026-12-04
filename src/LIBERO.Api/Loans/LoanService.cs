@@ -1,5 +1,5 @@
+using LIBERO.Api.Persistence;
 using LIBERO.Api.Domain;
-using LIBERO.Api.Reservations;
 using LIBERO.Contracts.Books;
 using LIBERO.Contracts.Loans;
 using LIBERO.Contracts.Reservations;
@@ -69,7 +69,6 @@ public sealed class LoanService(
         return repository.InTransactionAsync<IReadOnlyList<LoanRecord>>(async () =>
         {
             var parameters = await parametersProvider.GetAsync(ct);
-            var now = clock.GetUtcNow();
 
             // Đọc không khóa chỉ để biết độc giả nào cần khóa; mọi quyết định dựa trên bản đọc sau khi khóa.
             var peek = await repository.FindReaderByCodeAsync(userCode, ct);
@@ -81,12 +80,16 @@ public sealed class LoanService(
             // BR-07 điều kiện 2–5 và BR-01, theo thứ tự D-04, tính cho cả giỏ. Dưới khóa độc giả nên phiếu khác của
             // cùng độc giả vừa commit đã được tính.
             var openLoans = await repository.GetOpenLoansAsync(reader.UserId, ct);
-            var violation = BorrowEligibility.Check(ContextOf(reader, openLoans, now), parameters, bookCopyIds.Count);
+            var violation = BorrowEligibility.Check(ContextOf(reader, openLoans, clock.GetUtcNow()), parameters, bookCopyIds.Count);
             if (violation is not null) return violation;
 
             // BR-38: khóa bản sao theo BookCopyId tăng dần dù giỏ được quét theo thứ tự nào.
             var copies = await repository.LockCopiesAsync(bookCopyIds, ct);
             if (copies.Count != bookCopyIds.Count) return Violations.CopyNotFound();
+
+            // Đọc đồng hồ sau khi đã có khóa bản sao (đơn đặt giữ của bản đó chỉ đổi được khi giữ khóa này): chờ khóa có thể
+            // lâu, hạn giữ, BorrowDate và DueDate phải tính theo lúc thật sự lập phiếu.
+            var now = clock.GetUtcNow();
 
             // Đọc trạng thái sau khi khóa, quyết định cách mượn cho từng bản. Chưa sửa gì.
             var plans = new List<BorrowPlan>(copies.Count);
@@ -159,7 +162,7 @@ public sealed class LoanService(
             case CopyStatus.Available when IsUsable(copy):
                 return new BorrowPlan(copy, CopyEvent.BorrowAtCounter, null);
 
-            case CopyStatus.Reserved:
+            case CopyStatus.Reserved when IsUsable(copy): // D-05: bản đã giữ rồi bị đổi sang Damaged/Lost thì không cho mượn
                 var reservation = await repository.LockOpenReservationOfCopyAsync(copy.BookCopyId, ct);
                 var borrowable = reservation is not null
                     && reservation.ReaderId == readerId

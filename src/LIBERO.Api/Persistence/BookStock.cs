@@ -1,4 +1,5 @@
-namespace LIBERO.Api.Reservations;
+
+namespace LIBERO.Api.Persistence;
 
 /// <summary>Cập nhật tồn kho dùng chung cho đặt giữ và mượn/trả (BR-09, BR-40).</summary>
 internal static class BookStock

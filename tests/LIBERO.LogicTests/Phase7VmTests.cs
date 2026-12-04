@@ -249,7 +249,7 @@ public static class Phase7VmTests
         var svc = new MockReportService();
         var vm = new ReportsViewModel(svc, new CsvReportExportService(), new FakeFiles(), toasts);
         WaitIdle(() => vm.IsLoading);
-        var data = Await(svc.GetReportAsync(ReportPeriod.Last6Months));
+        var data = Await(svc.GetReportAsync(ReportPeriod.Last6Months)).ValueOrThrow();
         Eq(6, vm.Labels.Count, "mặc định kỳ 6 tháng: 6 nhãn");
         Eq(data.BorrowedThisMonth.ToString("N0"), vm.BorrowedText, "thẻ KPI lượt mượn khớp dữ liệu");
         Eq(data.OverdueNow.ToString("N0"), vm.OverdueText, "thẻ KPI sách quá hạn khớp dữ liệu");
@@ -265,7 +265,7 @@ public static class Phase7VmTests
 
         var dash = new AdminDashboardViewModel(svc, new FakeSession(), new FakeNav());
         WaitIdle(() => dash.IsLoading);
-        var ov = Await(svc.GetAdminOverviewAsync());
+        var ov = Await(svc.GetAdminOverviewAsync()).ValueOrThrow();
         Eq(ov.TotalUsers.ToString("N0"), dash.UsersText, "Tổng quan: tổng người dùng khớp");
         Eq(ov.LockedUsers.ToString("N0"), dash.LockedText, "Tổng quan: tài khoản khóa khớp");
         Eq(5, dash.Recent.Count, "Tổng quan: 5 hoạt động gần đây");

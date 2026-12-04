@@ -88,16 +88,16 @@ public static class Phase6Tests
         Check(!Await(loans.ScanCopyForBorrowAsync("22520201", borrowed)).Success, "bản đang được mượn không mượn được");
 
         // Mượn thật
-        var elig = Await(loans.GetBorrowEligibilityAsync("22520202"));
+        var elig = Await(loans.GetBorrowEligibilityAsync("22520202")).ValueOrThrow();
         Check(!elig.IsEligible, "độc giả có sách quá hạn (22520202) không đủ điều kiện");
-        var elig2 = Await(loans.GetBorrowEligibilityAsync("22520225"));
+        var elig2 = Await(loans.GetBorrowEligibilityAsync("22520225")).ValueOrThrow();
         Check(!elig2.IsEligible && elig2.Member == null, "mã không tồn tại không đủ điều kiện");
-        Check(!Await(loans.GetBorrowEligibilityAsync("22520209")).IsEligible, "tài khoản khóa (22520209) không mượn được");
-        Check(!Await(loans.GetBorrowEligibilityAsync("22520205")).IsEligible, "độc giả nợ phạt đã ghi nhận (22520205) không mượn được");
-        Check(!Await(loans.GetBorrowEligibilityAsync("NV0007")).IsEligible, "mã thủ thư không phải độc giả");
+        Check(!Await(loans.GetBorrowEligibilityAsync("22520209")).ValueOrThrow().IsEligible, "tài khoản khóa (22520209) không mượn được");
+        Check(!Await(loans.GetBorrowEligibilityAsync("22520205")).ValueOrThrow().IsEligible, "độc giả nợ phạt đã ghi nhận (22520205) không mượn được");
+        Check(!Await(loans.GetBorrowEligibilityAsync("NV0007")).ValueOrThrow().IsEligible, "mã thủ thư không phải độc giả");
 
         var reader = "22520212"; // có lịch sử, không phiếu mở
-        Check(Await(loans.GetBorrowEligibilityAsync(reader)).IsEligible, "độc giả sạch (22520212) đủ điều kiện");
+        Check(Await(loans.GetBorrowEligibilityAsync(reader)).ValueOrThrow().IsEligible, "độc giả sạch (22520212) đủ điều kiện");
         var before = MockDataSeed.Books.First(b => b.Id == "B010").AvailableCopies;
         var r = Await(loans.CreateLoansAsync(reader, new[] { b10.Copies[0].Barcode, b10.Copies[1].Barcode }));
         Check(!r.Success && r.Message!.Contains("hai bản"), "một phiếu không được có hai bản cùng đầu sách");
@@ -117,7 +117,7 @@ public static class Phase6Tests
         Check(!scanPending.Success && scanPending.Message!.Contains("chưa được xác nhận"), "đơn Pending chưa xác nhận không mượn được (BR-13)");
         var scanConfirmed = Await(loans.ScanCopyForBorrowAsync("22520207", rs45.CopyBarcode));
         Check(scanConfirmed.Success, "chủ đơn Confirmed quét được bản đang giữ");
-        var elig207 = Await(loans.GetBorrowEligibilityAsync("22520207"));
+        var elig207 = Await(loans.GetBorrowEligibilityAsync("22520207")).ValueOrThrow();
         if (elig207.IsEligible)
         {
             var created = Await(loans.CreateLoansAsync("22520207", new[] { rs45.CopyBarcode }));
@@ -160,7 +160,7 @@ public static class Phase6Tests
         Check(late.Value.IsFinePaid && late.Value.FineCollectedBy != null && late.Value.FinePaidAt != null, "thu tiền mặt ghi người thu và thời điểm");
         var lateDebt = Await(loans.ReturnBookAsync("TX-2401", ReturnCondition.Good, false));
         Check(!lateDebt.Value!.IsFinePaid && lateDebt.Value.HasUnpaidRecordedFine, "không thu tiền thì ghi nhận nợ");
-        Check(!Await(loans.GetBorrowEligibilityAsync("22520001")).IsEligible, "nợ phạt đã ghi nhận chặn mượn mới");
+        Check(!Await(loans.GetBorrowEligibilityAsync("22520001")).ValueOrThrow().IsEligible, "nợ phạt đã ghi nhận chặn mượn mới");
 
         // Hỏng / Mất
         var b4 = MockDataSeed.Books.First(b => b.Id == "B004");
@@ -231,10 +231,10 @@ public static class Phase6Tests
         Group("P6 · Gia hạn (hồi quy Giai đoạn 5)");
         MockDataSeed.Reset();
         var loans = new MockLoanService();
-        var checks = Await(loans.GetRenewalChecksAsync("22520001"));
+        var checks = Await(loans.GetRenewalChecksAsync("22520001")).ValueOrThrow();
         Check(!checks["TX-2402"].Success, "22520001 có sách quá hạn nên TX-2402 bị chặn gia hạn (BR-03)");
         Check(!checks["TX-2401"].Success && !checks["TX-2406"].Success, "phiếu quá hạn không gia hạn được");
-        var c2 = Await(loans.GetRenewalChecksAsync("22520203"));
+        var c2 = Await(loans.GetRenewalChecksAsync("22520203")).ValueOrThrow();
         var id = MockDataSeed.Loans.First(l => l.BorrowerId == "22520203" && l.Status != LoanStatus.Returned).Id;
         Check(c2[id].Success, "độc giả sạch gia hạn được");
         var due = MockDataSeed.Loans.First(l => l.Id == id).DueDate;
@@ -270,12 +270,12 @@ public static class Phase6Tests
         Check(!Await(books.SetCopyConditionAsync(borrowedCopy, CopyCondition.Lost, "x")).Success, "không đổi tình trạng bản đang mượn");
         Check(Await(books.UpdateCopyAsync(copy.Barcode, "Kho phụ · K2", "Chờ sửa")).Success && copy.Location == "Kho phụ · K2", "đổi vị trí bản sao");
         Check(!Await(books.UpdateCopyAsync(copy.Barcode, " ", "")).Success, "vị trí bản sao bắt buộc");
-        Check(Await(books.FindCopyAsync("lb-000001")) != null, "tra mã vạch không phân biệt hoa thường");
-        Check(Await(books.FindCopyAsync("978-0-262-04630-5")) == null, "ISBN không phải mã vạch bản sao");
+        Check(Await(books.FindCopyAsync("lb-000001")).ValueOrThrow() != null, "tra mã vạch không phân biệt hoa thường");
+        Check(Await(books.FindCopyAsync("978-0-262-04630-5")).ValueOrThrow() == null, "ISBN không phải mã vạch bản sao");
 
-        var low = Await(books.GetLowStockBooksAsync(3));
+        var low = Await(books.GetLowStockBooksAsync(3)).ValueOrThrow();
         Check(low.All(b => b.AvailableCopies <= 3) && low.Select(b => b.AvailableCopies).SequenceEqual(low.Select(b => b.AvailableCopies).OrderBy(x => x)), "danh sách sắp hết sắp tăng dần");
-        var sum = Await(books.GetStockSummaryAsync());
+        var sum = Await(books.GetStockSummaryAsync()).ValueOrThrow();
         Eq(MockDataSeed.Books.Sum(b => b.TotalCopies), sum.TotalCopies, "tổng kho khớp tổng bản sao");
         Eq(sum.TotalCopies, sum.AvailableCopies + sum.BorrowedCopies + sum.ReservedCopies + sum.UnavailableCopies, "tổng kho = các trạng thái cộng lại");
     }

@@ -24,17 +24,17 @@ public static class Phase7Tests
         MockDataSeed.CurrentUserName = "Trần Văn Kiên";
         var users = new MockUserService();
 
-        var list = Await(users.GetUsersAsync(new UserQuery(PageSize: 10)));
+        var list = Await(users.GetUsersAsync(new UserQuery(PageSize: 10))).ValueOrThrow();
         Eq(34, list.TotalCount, "34 tài khoản mẫu");
         Eq(10, list.Items.Count, "phân trang 10 / trang");
         Eq(4, list.PageCount, "34 tài khoản → 4 trang");
-        Eq(2, Await(users.GetUsersAsync(new UserQuery(Role: UserRole.Admin))).TotalCount, "lọc vai trò Admin = 2");
-        Eq(2, Await(users.GetUsersAsync(new UserQuery(Role: UserRole.Librarian))).TotalCount, "lọc vai trò Librarian = 2");
-        Eq(3, Await(users.GetUsersAsync(new UserQuery(Status: AccountStatus.Locked))).TotalCount, "lọc trạng thái Locked = 3");
-        Eq(1, Await(users.GetUsersAsync(new UserQuery(Keyword: "kien.tv"))).TotalCount, "tìm theo email");
-        Eq(1, Await(users.GetUsersAsync(new UserQuery(Keyword: "22520209"))).TotalCount, "tìm theo mã");
-        Eq(0, Await(users.GetUsersAsync(new UserQuery(Keyword: "zzzz-khong-co"))).TotalCount, "không có kết quả → danh sách rỗng");
-        Eq(3, Await(users.GetSummaryAsync()).LockedUsers, "thống kê tài khoản khóa = 3");
+        Eq(2, Await(users.GetUsersAsync(new UserQuery(Role: UserRole.Admin))).ValueOrThrow().TotalCount, "lọc vai trò Admin = 2");
+        Eq(2, Await(users.GetUsersAsync(new UserQuery(Role: UserRole.Librarian))).ValueOrThrow().TotalCount, "lọc vai trò Librarian = 2");
+        Eq(3, Await(users.GetUsersAsync(new UserQuery(Status: AccountStatus.Locked))).ValueOrThrow().TotalCount, "lọc trạng thái Locked = 3");
+        Eq(1, Await(users.GetUsersAsync(new UserQuery(Keyword: "kien.tv"))).ValueOrThrow().TotalCount, "tìm theo email");
+        Eq(1, Await(users.GetUsersAsync(new UserQuery(Keyword: "22520209"))).ValueOrThrow().TotalCount, "tìm theo mã");
+        Eq(0, Await(users.GetUsersAsync(new UserQuery(Keyword: "zzzz-khong-co"))).ValueOrThrow().TotalCount, "không có kết quả → danh sách rỗng");
+        Eq(3, Await(users.GetSummaryAsync()).ValueOrThrow().LockedUsers, "thống kê tài khoản khóa = 3");
 
         // Tạo
         var ok = Await(users.CreateAsync(new UserDraft("Nguyễn Văn Mới", "moi.nv@student.uit.edu.vn", UserRole.Reader, "0901112223", "matkhau123")));
@@ -68,12 +68,12 @@ public static class Phase7Tests
         Check(lk.Success && !lk.Value!.IsActive && lk.Value.LockReason == "Vi phạm nội quy phòng đọc" && lk.Value.LockedAt != null, "khóa thành công ghi lý do + thời điểm");
         Check(!Await(users.LockAsync("22520201", "lần hai")).Success, "không khóa hai lần");
         Check(MockDataSeed.AuditLog[^1].Action == "Khóa tài khoản" && MockDataSeed.AuditLog[^1].ActorId == "AD0001", "khóa được ghi Audit Log với người thực hiện");
-        Check(!Await(new MockLoanService().GetBorrowEligibilityAsync("22520201")).IsEligible, "tài khoản khóa không mượn được (BR-29)");
+        Check(!Await(new MockLoanService().GetBorrowEligibilityAsync("22520201")).ValueOrThrow().IsEligible, "tài khoản khóa không mượn được (BR-29)");
         Check(!Await(new MockReservationService().ReserveAsync("22520201", "B010")).Success, "tài khoản khóa không đặt giữ được (BR-29)");
         var ul = Await(users.UnlockAsync("22520201"));
         Check(ul.Success && ul.Value!.IsActive && ul.Value.LockReason.Length == 0, "mở khóa xóa lý do");
         Check(!Await(users.UnlockAsync("22520201")).Success, "không mở khóa tài khoản đang hoạt động");
-        Eq(3, Await(users.GetSummaryAsync()).LockedUsers, "số tài khoản khóa trở về 3 sau khi mở khóa");
+        Eq(3, Await(users.GetSummaryAsync()).ValueOrThrow().LockedUsers, "số tài khoản khóa trở về 3 sau khi mở khóa");
         MockDataSeed.CurrentUserId = "22520001";
     }
 
@@ -83,7 +83,7 @@ public static class Phase7Tests
         MockDataSeed.Reset();
         MockDataSeed.CurrentUserId = "AD0001";
         var svc = new MockSystemSettingsService();
-        var s = Await(svc.GetAsync());
+        var s = Await(svc.GetAsync()).ValueOrThrow();
         Eq(5, s.MaxActiveLoans, "mặc định MaxBooks = 5");
         Eq(14, s.LoanDays, "mặc định LoanDays = 14");
         Eq(5000m, s.FinePerDay, "mặc định FineRate = 5.000");
@@ -107,7 +107,7 @@ public static class Phase7Tests
         var openOverdue = MockDataSeed.Loans.First(l => l.Id == "TX-2406");
         Eq(5000m, openOverdue.FinePerDay, "phiếu có sẵn giữ mức phạt 5.000 lúc lập");
 
-        s = Await(svc.GetAsync());
+        s = Await(svc.GetAsync()).ValueOrThrow();
         s.MaxActiveLoans = 3; s.LoanDays = 10; s.FinePerDay = 8000; s.ReservationHoldHours = 48;
         var before = MockDataSeed.AuditLog.Count;
         Check(Await(svc.SaveBusinessAsync(s)).Success, "lưu cấu hình hợp lệ");
@@ -126,7 +126,7 @@ public static class Phase7Tests
         Eq(5, LoanPolicy.MaxActiveLoans, "Reset khôi phục cấu hình mặc định");
 
         // SMTP
-        var smtp = Await(svc.GetAsync());
+        var smtp = Await(svc.GetAsync()).ValueOrThrow();
         smtp.SmtpHost = "";
         Check(!Await(svc.SaveSmtpAsync(smtp)).Success, "SMTP thiếu máy chủ bị từ chối");
         smtp.SmtpHost = "smtp.gmail.com"; smtp.SmtpPort = 70000;
@@ -139,7 +139,7 @@ public static class Phase7Tests
         Check(!MockDataSeed.AuditLog.Any(e => e.Detail.Contains("bi-mat-123")), "mật khẩu SMTP không bị ghi vào Audit Log");
         Check(!Await(svc.SendTestEmailAsync(smtp, "khong-hop-le")).Success, "gửi thử cần email nhận hợp lệ");
         Check(Await(svc.SendTestEmailAsync(smtp, "admin@x.vn")).Success, "gửi thử hợp lệ (mô phỏng)");
-        var kept = Await(svc.GetAsync());
+        var kept = Await(svc.GetAsync()).ValueOrThrow();
         kept.SmtpPassword = "********";
         Await(svc.SaveSmtpAsync(kept));
         Eq("bi-mat-123", MockDataSeed.Settings.SmtpPassword, "để mật khẩu dạng ******** thì giữ mật khẩu cũ");
@@ -152,15 +152,15 @@ public static class Phase7Tests
         MockDataSeed.CurrentUserId = "AD0001";
         MockDataSeed.CurrentUserName = "Trần Văn Kiên";
         var svc = new MockAuditLogService();
-        var all = Await(svc.GetEntriesAsync(new AuditQuery(PageSize: 100)));
+        var all = Await(svc.GetEntriesAsync(new AuditQuery(PageSize: 100))).ValueOrThrow();
         Eq(13, all.TotalCount, "13 dòng nhật ký mẫu");
         Check(all.Items.Zip(all.Items.Skip(1), (a, b) => a.Time >= b.Time).All(x => x), "sắp xếp mới nhất trước");
         Check(all.Items.All(e => e.ActorId.Length > 0 && e.Action.Length > 0 && e.Target.Length > 0), "mỗi dòng có người dùng, hành động, đối tượng, thời gian (BR-36)");
-        Eq(1, Await(svc.GetEntriesAsync(new AuditQuery(SuccessOnly: false))).TotalCount, "lọc sự kiện thất bại = 1");
-        Eq(4, Await(svc.GetEntriesAsync(new AuditQuery(Category: AuditCategory.Account))).TotalCount, "lọc nhóm Tài khoản");
-        Check(Await(svc.GetEntriesAsync(new AuditQuery(Keyword: "22520209"))).TotalCount >= 1, "tìm theo đối tượng");
-        Eq(0, Await(svc.GetEntriesAsync(new AuditQuery(Keyword: "zzz"))).TotalCount, "không có kết quả → rỗng");
-        var p2 = Await(svc.GetEntriesAsync(new AuditQuery(Page: 2, PageSize: 10)));
+        Eq(1, Await(svc.GetEntriesAsync(new AuditQuery(SuccessOnly: false))).ValueOrThrow().TotalCount, "lọc sự kiện thất bại = 1");
+        Eq(4, Await(svc.GetEntriesAsync(new AuditQuery(Category: AuditCategory.Account))).ValueOrThrow().TotalCount, "lọc nhóm Tài khoản");
+        Check(Await(svc.GetEntriesAsync(new AuditQuery(Keyword: "22520209"))).ValueOrThrow().TotalCount >= 1, "tìm theo đối tượng");
+        Eq(0, Await(svc.GetEntriesAsync(new AuditQuery(Keyword: "zzz"))).ValueOrThrow().TotalCount, "không có kết quả → rỗng");
+        var p2 = Await(svc.GetEntriesAsync(new AuditQuery(Page: 2, PageSize: 10))).ValueOrThrow();
         Eq(3, p2.Items.Count, "trang 2 (10/trang) còn 3 dòng");
 
         var methods = typeof(IAuditLogService).GetMethods().Select(m => m.Name).ToList();
@@ -185,10 +185,10 @@ public static class Phase7Tests
         var now = MockDataSeed.Now;
         bool Oct(DateTime? d) => d != null && d.Value.Year == now.Year && d.Value.Month == now.Month;
 
-        var r6 = Await(svc.GetReportAsync(ReportPeriod.Last6Months));
+        var r6 = Await(svc.GetReportAsync(ReportPeriod.Last6Months)).ValueOrThrow();
         Eq(6, r6.Months.Count, "kỳ 6 tháng có 6 cột");
-        Eq(3, Await(svc.GetReportAsync(ReportPeriod.Last3Months)).Months.Count, "kỳ 3 tháng có 3 cột");
-        Eq(10, Await(svc.GetReportAsync(ReportPeriod.ThisYear)).Months.Count, "kỳ 'năm nay' có 10 cột (T1..T10)");
+        Eq(3, Await(svc.GetReportAsync(ReportPeriod.Last3Months)).ValueOrThrow().Months.Count, "kỳ 3 tháng có 3 cột");
+        Eq(10, Await(svc.GetReportAsync(ReportPeriod.ThisYear)).ValueOrThrow().Months.Count, "kỳ 'năm nay' có 10 cột (T1..T10)");
         Eq(loans.Count(l => Oct(l.BorrowDate)), r6.BorrowedThisMonth, "Lượt mượn tháng này = số phiếu mượn trong tháng 10");
         Eq(r6.Months[^1].Borrowed, r6.BorrowedThisMonth, "cột tháng cuối khớp KPI");
         Eq(loans.Count(l => l.Status == LoanStatus.Overdue), r6.OverdueNow, "Sách quá hạn = số phiếu Overdue");
@@ -202,7 +202,7 @@ public static class Phase7Tests
         Eq(loans.Count(l => l.BorrowDate >= from), r6.Months.Sum(m => m.Borrowed), "tổng cột mượn = số phiếu trong kỳ");
         Check(r6.Months.All(m => m.Borrowed >= 0 && m.Returned >= 0 && m.FinesCollected >= 0), "không có số âm");
 
-        var ov = Await(svc.GetAdminOverviewAsync());
+        var ov = Await(svc.GetAdminOverviewAsync()).ValueOrThrow();
         Eq(MockDataSeed.Users.Count, ov.TotalUsers, "Tổng người dùng khớp danh sách");
         Eq(MockDataSeed.Users.Count(u => !u.IsActive), ov.LockedUsers, "Tài khoản khóa khớp danh sách");
         Eq(ov.TotalUsers, ov.Readers + ov.Librarians + ov.Admins, "Độc giả + Thủ thư + Admin = tổng");
@@ -213,12 +213,12 @@ public static class Phase7Tests
         // Cập nhật theo thao tác
         var fines = ov.FinesThisMonth;
         var ret = Await(new MockLoanService().ReturnBookAsync("TX-2401", ReturnCondition.Good, true));
-        Eq(fines + ret.Value!.Fine, Await(svc.GetAdminOverviewAsync()).FinesThisMonth, "thu phạt tại quầy làm tăng 'Phạt thu tháng này' đúng số tiền");
+        Eq(fines + ret.Value!.Fine, Await(svc.GetAdminOverviewAsync()).ValueOrThrow().FinesThisMonth, "thu phạt tại quầy làm tăng 'Phạt thu tháng này' đúng số tiền");
         var overdueBefore = r6.OverdueNow;
-        Eq(overdueBefore - 1, Await(svc.GetReportAsync(ReportPeriod.Last6Months)).OverdueNow, "trả sách quá hạn làm giảm số sách quá hạn");
-        var borrowed = Await(svc.GetReportAsync(ReportPeriod.Last6Months)).BorrowedThisMonth;
+        Eq(overdueBefore - 1, Await(svc.GetReportAsync(ReportPeriod.Last6Months)).ValueOrThrow().OverdueNow, "trả sách quá hạn làm giảm số sách quá hạn");
+        var borrowed = Await(svc.GetReportAsync(ReportPeriod.Last6Months)).ValueOrThrow().BorrowedThisMonth;
         Await(new MockLoanService().CreateLoansAsync("22520212", new[] { MockDataSeed.Books.First(b => b.Id == "B010").Copies[0].Barcode }));
-        Eq(borrowed + 1, Await(svc.GetReportAsync(ReportPeriod.Last6Months)).BorrowedThisMonth, "lập phiếu mượn làm tăng lượt mượn tháng này");
+        Eq(borrowed + 1, Await(svc.GetReportAsync(ReportPeriod.Last6Months)).ValueOrThrow().BorrowedThisMonth, "lập phiếu mượn làm tăng lượt mượn tháng này");
 
         // Xuất CSV
         var path = Path.Combine(Path.GetTempPath(), "libero-report-test.csv");

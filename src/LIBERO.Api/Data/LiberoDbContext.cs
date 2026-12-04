@@ -24,6 +24,7 @@ public class LiberoDbContext(DbContextOptions<LiberoDbContext> options) : DbCont
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<Wishlist> Wishlists => Set<Wishlist>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<EmailOutbox> EmailOutbox => Set<EmailOutbox>();
     public DbSet<SystemConfig> SystemConfigs => Set<SystemConfig>();
     public DbSet<PasswordResetOtp> PasswordResetOtps => Set<PasswordResetOtp>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();

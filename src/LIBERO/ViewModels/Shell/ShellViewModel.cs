@@ -303,7 +303,14 @@ public sealed class ShellViewModel : ViewModelBase
             return;
         }
 
-        var user = await _users.GetUserAsync(_session.UserId);
+        var lookup = await _users.GetUserAsync(_session.UserId);
+        if (!lookup.Success)
+        {
+            Toasts.Show(lookup.Message ?? "Không tải được hồ sơ người dùng.", ToastKind.Danger, "Hồ sơ");
+            return;
+        }
+
+        var user = lookup.Value;
         if (user == null)
         {
             Toasts.Show("Không tìm thấy hồ sơ người dùng.", ToastKind.Danger, "Hồ sơ");

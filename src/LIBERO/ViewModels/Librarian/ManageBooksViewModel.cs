@@ -183,7 +183,7 @@ public sealed class ManageBooksViewModel : AsyncPageViewModelBase
     {
         if (!_categoriesLoaded)
         {
-            foreach (var category in await _books.GetCategoriesAsync(cancellationToken))
+            foreach (var category in (await _books.GetCategoriesAsync(cancellationToken)).ValueOrThrow())
             {
                 Categories.Add(new FilterOption<string?>(category, category));
             }
@@ -196,8 +196,8 @@ public sealed class ManageBooksViewModel : AsyncPageViewModelBase
         await Task.WhenAll(summaryTask, pageTask);
         cancellationToken.ThrowIfCancellationRequested();
 
-        _summary = summaryTask.Result;
-        var result = pageTask.Result;
+        _summary = summaryTask.Result.ValueOrThrow();
+        var result = pageTask.Result.ValueOrThrow();
 
         Books.Clear();
         foreach (var book in result.Items)
@@ -227,8 +227,14 @@ public sealed class ManageBooksViewModel : AsyncPageViewModelBase
         }
 
         // Xuất theo bộ lọc hiện tại, không phân trang
-        var all = await _books.GetBooksAsync(new BookQuery(_keyword, _selectedCategory.Value, _selectedStatus.Value, 1, int.MaxValue));
-        var result = await _export.ExportCsvAsync(all.Items, path);
+        var query = await _books.GetBooksAsync(new BookQuery(_keyword, _selectedCategory.Value, _selectedStatus.Value, 1, int.MaxValue));
+        if (!query.Success)
+        {
+            _toasts.Show(query.Message ?? "Không tải được dữ liệu để xuất.", ToastKind.Danger, "Xuất dữ liệu");
+            return;
+        }
+
+        var result = await _export.ExportCsvAsync(query.Value!.Items, path);
         _toasts.Show(
             result.Message ?? (result.Success ? "Đã xuất file." : "Không thể xuất file."),
             result.Success ? ToastKind.Success : ToastKind.Danger,

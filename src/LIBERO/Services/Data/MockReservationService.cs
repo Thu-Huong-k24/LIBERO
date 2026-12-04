@@ -9,28 +9,28 @@ public sealed class MockReservationService : IReservationService
     private static readonly TimeSpan Latency = TimeSpan.FromMilliseconds(200);
     private static int _nextNumber = 1043;
 
-    public async Task<IReadOnlyList<Reservation>> GetReservationsAsync(string userId, ReservationQuery query, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<IReadOnlyList<Reservation>>> GetReservationsAsync(string userId, ReservationQuery query, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
         ExpireOverdueReservations();
 
-        return MockDataSeed.Reservations
+        return ServiceResult<IReadOnlyList<Reservation>>.Ok(MockDataSeed.Reservations
             .Where(r => r.UserId == userId)
             .Where(r => TextSearch.MatchesAny(query.Keyword, r.Id, r.Book.Title, r.Book.Author))
             .OrderByDescending(r => r.RequestedAt)
-            .ToList();
+            .ToList());
     }
 
-    public async Task<IReadOnlyList<Reservation>> GetAllReservationsAsync(ReservationQuery query, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<IReadOnlyList<Reservation>>> GetAllReservationsAsync(ReservationQuery query, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
         ExpireOverdueReservations();
 
-        return MockDataSeed.Reservations
+        return ServiceResult<IReadOnlyList<Reservation>>.Ok(MockDataSeed.Reservations
             .Where(r => TextSearch.MatchesAny(query.Keyword, r.Id, r.Book.Title, r.Book.Author, r.UserName, r.UserId))
             .OrderBy(r => r.Status == ReservationStatus.Pending ? 0 : 1)
             .ThenByDescending(r => r.RequestedAt)
-            .ToList();
+            .ToList());
     }
 
     public async Task<ServiceResult> ConfirmAsync(string reservationId, CancellationToken cancellationToken = default)
@@ -76,11 +76,11 @@ public sealed class MockReservationService : IReservationService
         return ServiceResult.Ok($"Đã từ chối đơn {reservation.Id}, sách trả về kho.");
     }
 
-    public async Task<Reservation?> GetActiveReservationAsync(string userId, string bookId, CancellationToken cancellationToken = default)
+    public async Task<ServiceResult<Reservation?>> GetActiveReservationAsync(string userId, string bookId, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
         ExpireOverdueReservations();
-        return MockDataSeed.Reservations.FirstOrDefault(r => r.UserId == userId && r.Book.Id == bookId && r.IsActive);
+        return ServiceResult<Reservation?>.Ok(MockDataSeed.Reservations.FirstOrDefault(r => r.UserId == userId && r.Book.Id == bookId && r.IsActive));
     }
 
     public async Task<ServiceResult<Reservation>> ReserveAsync(string userId, string bookId, CancellationToken cancellationToken = default)
