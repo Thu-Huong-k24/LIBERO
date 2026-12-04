@@ -73,9 +73,9 @@ docker run -p 8080:8080 -e Jwt__Key="<>=32 ký tự>" -e ConnectionStrings__Defa
 
 Bảng `email_outbox` là hàng đợi gửi email: service ghi dòng `Pending` trong **cùng transaction** nghiệp vụ, worker gửi sau. **Worker chưa được viết** (thuộc BE-309); hiện chỉ có schema, entity, migration `AddEmailOutbox` và test ràng buộc. Thân email OTP phải được xóa (`body = NULL`) ngay sau khi gửi.
 
-## Tìm kiếm không dấu (FR-CAT-01) — hoãn đến BE-201
+## Tìm kiếm không dấu (FR-CAT-01, BE-201)
 
-Cột `books.search_text` đã có trong schema nhưng **đang rỗng và chưa có chỉ mục GIN**. Comment trong schema đã chọn hướng **API tự điền** cột này (qua `TextNormalizer.BuildBookSearchText`), nhưng lớp đó **chưa được viết** (BE-203 điền khi thêm/sửa sách, BE-201 chuẩn hóa từ khóa tìm kiếm bằng cùng hàm). Phần còn mở cho BE-201: loại chỉ mục (đề xuất `pg_trgm` với `gin_trgm_ops` để tìm chuỗi con, cần `CREATE EXTENSION pg_trgm` trong script và migration) và chuẩn hóa (bỏ dấu bằng NFD, đổi `đ` thành `d`, chữ thường, ISBN bỏ dấu gạch). Cần sửa script SQL, migration và test parity cùng lúc.
+Cột `books.search_text` lưu văn bản chuẩn hóa bằng `TextNormalizer.BuildBookSearchText` (`Persistence/TextNormalizer.cs`: NFD bỏ dấu, `đ/Đ → d`, chữ thường, ghép tên sách, tác giả, ISBN có/không gạch và ký hiệu, tối đa 1000 ký tự). Extension `pg_trgm` và chỉ mục `ix_books_search_text_gin` (`USING gin (search_text gin_trgm_ops)`) được tạo trong `0001_init_schema.sql` và migration `AddBookSearchGinIndex`. Khi thêm/sửa sách (`BE-203`), phải cập nhật lại `search_text` qua `TextNormalizer.BuildBookSearchText`.
 
 ## Audit Log, thông báo và email (BE-006, BE-008)
 
