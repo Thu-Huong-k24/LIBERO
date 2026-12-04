@@ -1,5 +1,13 @@
 # LIBERO.Contracts — Changelog
 
+## Ghi chú mâu thuẫn tài liệu (không đổi hợp đồng, giữ nguyên v2.1.0)
+
+Phát hiện khi cài BE-310/BE-301 (12/2026). Chưa có quyết định của chủ dự án nên backend đang làm theo đúng chữ từng nguồn và test khóa hành vi đó.
+
+| # | Mâu thuẫn | Hiện backend làm gì | Cần quyết định |
+|---|---|---|---|
+| N1 | `ACCOUNT_LOCKED`: `CONTRACT_MAPPING` #21 (đặt giữ), D-27 và dòng 138 ghi **403**; #33 (`POST /loans`) và D-04 (eligibility) ghi **409** | Đặt giữ trả 403; kiểm tra điều kiện mượn trả 409 (`Violations.AccountLocked(kind)`, test `SameCode_AccountLocked_Is403ForReservation_And409ForEligibility`) | Thống nhất một mã HTTP, hoặc xác nhận chủ ý khác nhau. FE (mục 5 CLAUDE.md) đang xử lý 403 `ACCOUNT_LOCKED` bằng đăng xuất; nếu giữ 409 ở quầy mượn thì FE quầy phải xử lý riêng |
+
 ## v2.1.0 (24/10/2026) — hợp đồng có hiệu lực cho FE/BE song song
 
 Đối chiếu từng màn hình/luồng của prototype (`LIBERO – Web Prototype.html`) với contract v2.0 và chốt 35 quyết định (xem `ARCHITECTURE_DECISIONS.md`: 15 Decided, 18 Provisional, 2 Not applicable, 0 Blocked).

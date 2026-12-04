@@ -26,6 +26,12 @@ public sealed class InMemoryReservationRepository : IReservationRepository
     /// <summary>Mô phỏng giao dịch khác commit xen vào giữa lúc đọc tồn và lúc khóa bản sao.</summary>
     public Action<InMemoryReservationRepository, int>? BeforeLockCopies { get; set; }
 
+    /// <summary>Mô phỏng giao dịch khác commit xen vào giữa lúc service đã đọc đơn và lúc khóa bản sao của đơn đó.</summary>
+    public Action<InMemoryReservationRepository, int>? BeforeLockCopy { get; set; }
+
+    /// <summary>Mô phỏng giao dịch khác commit xen vào giữa lúc service đọc đơn và lúc khóa dòng đơn.</summary>
+    public Action<InMemoryReservationRepository, int>? BeforeLockReservation { get; set; }
+
     /// <summary>Gây lỗi hệ thống sau khi service đã đổi trạng thái bản sao, để kiểm tra rollback (BR-38).</summary>
     public bool ThrowOnAddReservation { get; set; }
 
@@ -115,6 +121,7 @@ public sealed class InMemoryReservationRepository : IReservationRepository
 
     public Task<CopyRecord?> LockCopyAsync(int bookCopyId, CancellationToken ct = default)
     {
+        BeforeLockCopy?.Invoke(this, bookCopyId);
         LockLog.Add($"copy:{bookCopyId}");
         return Task.FromResult(Copies.GetValueOrDefault(bookCopyId));
     }
@@ -129,12 +136,30 @@ public sealed class InMemoryReservationRepository : IReservationRepository
         => Task.FromResult(Reservations.Values.Any(r =>
             r.ReaderId == readerId && r.BookId == bookId && ReservationStateMachine.IsOpen(r.Status)));
 
+    // Đọc không khóa trả bản chụp (như một truy vấn thường đọc dữ liệu có thể đã cũ); chỉ đọc có khóa mới trả bản sống.
     public Task<ReservationRecord?> FindReservationAsync(int reservationId, CancellationToken ct = default)
-        => Task.FromResult(Reservations.GetValueOrDefault(reservationId));
+        => Task.FromResult(Reservations.TryGetValue(reservationId, out var r) ? Clone(r) : null);
 
-    public Task<IReadOnlyList<ReservationRecord>> FindOpenExpiredAsync(DateTimeOffset now, CancellationToken ct = default)
+    public Task<ReservationRecord?> LockReservationAsync(int reservationId, CancellationToken ct = default)
+    {
+        BeforeLockReservation?.Invoke(this, reservationId);
+        LockLog.Add($"reservation:{reservationId}");
+        return Task.FromResult(Reservations.GetValueOrDefault(reservationId));
+    }
+
+    public Task<IReadOnlyList<ReservationRecord>> FindOpenExpiredAsync(DateTimeOffset now, int limit, CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<ReservationRecord>>(
-            Reservations.Values.Where(r => ReservationStateMachine.IsOpen(r.Status) && r.ExpiresAt < now).ToList());
+            Reservations.Values
+                .Where(r => ReservationStateMachine.IsOpen(r.Status) && r.ExpiresAt < now)
+                .OrderBy(r => r.ExpiresAt).ThenBy(r => r.ReservationId)
+                .Take(limit).Select(Clone).ToList());
+
+    private static ReservationRecord Clone(ReservationRecord r) => new()
+    {
+        ReservationId = r.ReservationId, Code = r.Code, ReaderId = r.ReaderId, BookId = r.BookId,
+        BookCopyId = r.BookCopyId, Status = r.Status, ReservedAt = r.ReservedAt, ExpiresAt = r.ExpiresAt,
+        ProcessedAt = r.ProcessedAt
+    };
 
     public Task<int> NextReservationNumberAsync(CancellationToken ct = default) => Task.FromResult(++_nextNumber);
 

@@ -5,8 +5,18 @@ on:
     branches: [master]
   pull_request:
 
+# Quyền tối thiểu: CI chỉ đọc mã.
+permissions:
+  contents: read
+
+# Push mới lên cùng nhánh/PR thì hủy lượt chạy cũ.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # Contracts + Api + test backend: không cần WPF, chạy trên Linux. Ba project phải build độc lập (NFR-13, D-A2).
+  # -warnaserror: không cho thêm cảnh báo mới (CLAUDE.md §1 điều 3).
   backend:
     runs-on: ubuntu-latest
     steps:
@@ -16,9 +26,9 @@ jobs:
           dotnet-version: |
             8.0.x
             10.0.x
-      - run: dotnet build src/LIBERO.Contracts -c Release
-      - run: dotnet build src/LIBERO.Api -c Release
-      - run: dotnet test tests/LIBERO.Api.Tests -c Release
+      - run: dotnet build src/LIBERO.Contracts -c Release -warnaserror
+      - run: dotnet build src/LIBERO.Api -c Release -warnaserror
+      - run: dotnet test tests/LIBERO.Api.Tests -c Release -warnaserror
 
   # WPF chỉ build được trên Windows. Bộ LogicHarness không kiểm tra XAML/giao diện.
   client:

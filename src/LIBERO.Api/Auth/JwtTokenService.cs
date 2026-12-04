@@ -26,6 +26,10 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options, TimeProvider t
 {
     private readonly JsonWebTokenHandler _handler = new();
 
+    // Khóa ký dựng một lần: tránh mã hóa lại chuỗi khóa và tạo SymmetricSecurityKey mới ở mỗi token.
+    private readonly SigningCredentials _signingCredentials = new(
+        new SymmetricSecurityKey(options.Value.KeyBytes), SecurityAlgorithms.HmacSha256);
+
     public IssuedToken CreateAccessToken(int userId, UserRole role)
     {
         var jwt = options.Value;
@@ -46,8 +50,7 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options, TimeProvider t
             IssuedAt = now.UtcDateTime,
             NotBefore = now.UtcDateTime,
             Expires = expires.UtcDateTime,
-            SigningCredentials = new SigningCredentials(
-                new SymmetricSecurityKey(jwt.KeyBytes), SecurityAlgorithms.HmacSha256)
+            SigningCredentials = _signingCredentials
         };
 
         return new IssuedToken(_handler.CreateToken(descriptor), expires, jti);
