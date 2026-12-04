@@ -250,6 +250,16 @@ public sealed class ShellViewModel : ViewModelBase
         OnPropertyChanged(nameof(WindowTitle));
         if (!_session.IsSignedIn)
         {
+            // Phiên bị kết thúc từ bên ngoài (token hết hạn hoặc tài khoản bị khóa, FE-001): về màn đăng nhập như đăng xuất.
+            // Đăng xuất chủ động đã đặt IsAuthenticated = false trước khi gọi SignOut nên không chạy lại đoạn này.
+            if (IsAuthenticated)
+            {
+                Notifications.Close();
+                IsUserMenuOpen = false;
+                IsAuthenticated = false;
+                Auth.Reset();
+            }
+
             return;
         }
 

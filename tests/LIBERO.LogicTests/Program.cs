@@ -7,4 +7,5 @@ Phase8Tests.RunAll();
 WindowShellTests.RunAll();
 DemoAccountTests.RunAll();
 DecorLayoutTests.RunAll();
+ApiFoundationTests.RunAll();
 return T.Finish();
