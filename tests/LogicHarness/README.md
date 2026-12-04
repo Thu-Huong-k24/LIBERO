@@ -1,8 +1,8 @@
 # LIBERO Logic Harness
 
-Chạy được trên Windows/Linux/macOS với .NET 8 SDK, **không cần** WPF hay gói NuGet nào.
+Chạy được trên Windows/Linux/macOS với .NET 8 SDK, **không cần** WPF hay gói NuGet nào (chỉ tham chiếu dự án `LIBERO.Contracts`, thư viện DTO chỉ dùng BCL).
 
-Biên dịch riêng tầng Models, Data, Services/Data, các ViewModel và các lớp dịch vụ không phụ thuộc WPF cùng bộ kiểm thử
+Biên dịch riêng tầng Models, Data, Services/Data, Services/Api (`ApiClient`, ánh xạ lỗi, `ApiOptions`), các ViewModel và các lớp dịch vụ không phụ thuộc WPF cùng bộ kiểm thử
 `../LIBERO.LogicTests` (do `TestKit.cs` tự viết, không dùng xUnit/NUnit).
 
 ```
