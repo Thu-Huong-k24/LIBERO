@@ -1,0 +1,99 @@
+# README – Hướng dẫn cho AI viết log PR (LIBERO)
+
+> **Dành cho AI agent.** Sau khi push một nhánh hoặc mở PR, đọc file này rồi viết log PR theo đúng quy trình dưới đây. Mục tiêu: người và agent sau này đọc log là biết PR đã làm gì, ảnh hưởng yêu cầu nào, và truy vết được tới tài liệu.
+
+Dự án: **LIBERO – Online Library Management System** (đồ án môn Kiểm chứng phần mềm, UIT).
+Tài liệu yêu cầu: [`docs/`](docs/) · Quy ước mã định danh: [`AGENTS.md`](AGENTS.md) · Ma trận truy vết: [`docs/12-ma-tran-truy-vet.md`](docs/12-ma-tran-truy-vet.md)
+
+---
+
+## 1. Khi nào viết log
+Mỗi lần có push hoặc PR mới lên nhánh chính hoặc nhánh tính năng. Mỗi PR một file log.
+
+## 2. Lưu ở đâu
+- File log: `pr-log/PR-<số>-<slug-ngắn>.md` (ví dụ `pr-log/PR-002-sua-br-17.md`).
+- Thêm một dòng vào bảng **Chỉ mục log PR** ở cuối file này (mới nhất ở trên cùng).
+- Chưa biết số PR (chưa mở PR): dùng số tiếp theo trong chỉ mục, ghi trạng thái `Draft`.
+
+## 3. Thu thập thông tin (chỉ dùng dữ kiện có thật)
+Chạy các lệnh sau và dựa vào kết quả, không đoán:
+
+```bash
+git log --oneline <base>..HEAD          # các commit trong PR
+git diff --stat <base>..HEAD            # file nào đổi, đổi bao nhiêu
+git diff <base>..HEAD -- docs/          # nội dung thay đổi tài liệu
+git diff <base>..HEAD -- <code-path>    # nội dung thay đổi mã nguồn
+gh pr view <số> --json title,body,author,createdAt,headRefName,baseRefName   # nếu đã có PR
+```
+
+Sau đó:
+1. Gom thay đổi theo mục đích (không liệt kê từng dòng diff).
+2. Tìm mã định danh bị ảnh hưởng (`FR-*`, `BR-*`, `UC-*`, `DR-*`, `NFR-*`, `AC-*`, `SCR-*`, `ERR_*`, `D-*`) bằng cách tìm trong diff và trong commit message.
+3. Với mỗi mã, ghi rõ **loại tác động**: thêm / sửa / xóa / chỉ tham chiếu.
+4. Kiểm tra truy vết: mã mới phải có mặt trong `docs/12-ma-tran-truy-vet.md`; nếu thiếu, ghi vào mục "Chưa làm".
+
+## 4. Quy tắc viết
+- Viết **tiếng Việt**, thuật ngữ kỹ thuật giữ nguyên tiếng Anh.
+- Chỉ ghi điều đã xảy ra trong diff. Không suy diễn, không thêm lợi ích chung chung.
+- Ngắn gọn: mục "Đã làm gì" mỗi gạch đầu dòng một ý, bắt đầu bằng động từ (Thêm, Sửa, Xóa, Đổi tên, Chuyển).
+- Luôn nêu mã định danh trong ngoặc: `Sửa công thức phạt quá hạn (BR-05)`.
+- Việc chưa kiểm tra hoặc chưa làm phải ghi đúng là chưa; không tick ô kiểm tra nếu chưa chạy thật.
+- Không dán diff, không dán secret, token, chuỗi kết nối.
+- Không sửa log của PR cũ, trừ khi sai sự thật; khi đó thêm mục `Đính chính` ở cuối file đó.
+
+## 5. Mẫu log PR (sao chép và điền)
+
+```markdown
+# PR #<số> – <loại>: <tiêu đề ngắn>
+
+| Mục | Nội dung |
+| --- | --- |
+| Loại | docs / feat / fix / refactor / test / chore |
+| Nhánh | <head> → <base> |
+| Ngày | dd/mm/yyyy |
+| Trạng thái | Draft / Review / Merged |
+| Người thực hiện | <tên hoặc tài khoản> |
+| Commit | <hash đầu>…<hash cuối> (<n> commit) |
+
+## 1. Mục đích
+<1–3 câu: vì sao làm PR này>
+
+## 2. Đã làm gì
+- <Động từ> <việc> (<mã>)
+- ...
+
+## 3. Tác động tới yêu cầu và thiết kế
+
+| Mã | Tác động | Ghi chú | Vị trí trong docs |
+| --- | --- | --- | --- |
+| BR-05 | Sửa | Đổi cách tính OverdueDays sang ngày lịch | docs/04-quy-tac-nghiep-vu.md mục 4.4 |
+
+## 4. Quyết định hiệu chỉnh mới (nếu có)
+Dùng mã D-xx tiếp theo trong `docs/phu-luc-b-*.md`; thêm cả dòng vào Phụ lục B.
+
+## 5. Kiểm tra đã thực hiện
+- [x] <việc đã chạy thật, kèm kết quả>
+- [ ] <việc chưa chạy>
+
+## 6. Chưa làm / hạn chế / câu hỏi mở
+
+## 7. File thay đổi
+
+| File | Thay đổi |
+| --- | --- |
+| docs/04-quy-tac-nghiep-vu.md | Sửa |
+```
+
+## 6. Danh sách kiểm tra trước khi lưu log
+- [ ] Mọi mã nêu trong log tồn tại trong `docs/` (không mã treo).
+- [ ] Mỗi thay đổi tài liệu liên quan nghiệp vụ có mã D-xx hoặc nhãn `[HIỆU CHỈNH]` / `[BỔ SUNG]` tương ứng trong văn bản.
+- [ ] Số commit, số file khớp `git log` và `git diff --stat`.
+- [ ] Đã thêm dòng vào chỉ mục bên dưới.
+
+---
+
+## Chỉ mục log PR
+
+| PR | Loại | Tiêu đề | Ngày | Trạng thái | Log |
+| --- | --- | --- | --- | --- | --- |
+| #1 | docs | Hợp nhất SRS tổng hợp v1.0 (SRS, SDD, UC, BR, Vision & Scope, List of requirements) | 04/12/2026 | Draft | [pr-log/PR-001-srs-tong-hop.md](pr-log/PR-001-srs-tong-hop.md) |
