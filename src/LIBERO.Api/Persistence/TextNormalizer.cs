@@ -67,14 +67,28 @@ public static class TextNormalizer
     }
 
     /// <summary>
-    /// Ghép các trường tra cứu của đầu sách (tên sách, tác giả, ISBN có/không gạch, ký hiệu) thành
-    /// chuỗi chuẩn hóa cho cột <c>books.search_text</c> (tối đa 1000 ký tự).
+    /// Ghép các trường tra cứu của đầu sách (tên sách, danh sách tác giả, ISBN có/không gạch, ký hiệu)
+    /// thành chuỗi chuẩn hóa cho cột <c>books.search_text</c> (tối đa 1000 ký tự).
     /// </summary>
     public static string BuildBookSearchText(string title, string isbn, string? authorName = null, string? callNumber = null)
+        => BuildBookSearchText(title, isbn, authorName is null ? null : [authorName], callNumber);
+
+    /// <inheritdoc cref="BuildBookSearchText(string, string, string?, string?)"/>
+    public static string BuildBookSearchText(
+        string title,
+        string isbn,
+        IEnumerable<string?>? authorNames,
+        string? callNumber = null)
     {
-        var parts = new List<string>(5);
+        var parts = new List<string>(6);
         AddUnique(parts, Normalize(title));
-        AddUnique(parts, Normalize(authorName));
+
+        if (authorNames is not null)
+        {
+            foreach (var authorName in authorNames)
+                AddUnique(parts, Normalize(authorName));
+        }
+
         AddUnique(parts, Normalize(isbn));
         AddUnique(parts, NormalizeIsbn(isbn));
         AddUnique(parts, Normalize(callNumber));

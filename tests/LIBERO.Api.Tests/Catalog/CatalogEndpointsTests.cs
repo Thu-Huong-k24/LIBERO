@@ -154,6 +154,7 @@ public class CatalogEndpointsTests(PostgresFixture postgres) : IAsyncLifetime
     [InlineData("?pageSize=0", "PageSize")]
     [InlineData("?pageSize=101", "PageSize")]
     [InlineData("?categoryId=0", "CategoryId")]
+    [InlineData("?status=99", "Status")]
     public async Task BE_201_BR_45_SearchBooks_InvalidQuery_Returns400WithFieldErrors(string queryString, string expectedField)
     {
         var response = await _factory.CreateClient()
@@ -258,6 +259,86 @@ public class CatalogEndpointsTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Equal(2, page1.Items.Count);
         Assert.Equal(2, page2.Items.Count);
         Assert.Empty(page1.Items.Select(x => x.BookId).Intersect(page2.Items.Select(x => x.BookId)));
+    }
+
+    [Fact]
+    public async Task BE_201_SearchBooks_LargePage_DoesNotOverflowOffset_ReturnsEmptyPage()
+    {
+        var result = await _factory.CreateClient()
+            .AsRole(UserRole.Reader, _readerId)
+            .GetFromJsonAsync<PagedResult<BookSummaryDto>>("/api/books/search?page=2147483647&pageSize=100", Web);
+
+        Assert.NotNull(result);
+        Assert.Equal(4, result.TotalCount);
+        Assert.Equal(int.MaxValue, result.Page);
+        Assert.Empty(result.Items);
+    }
+
+    [Fact]
+    public async Task BE_201_FR_CAT_01_TriggerPopulatesSearchText_ForMultipleAuthors_AndAuthorRename_AndNonIsbnSpacing()
+    {
+        // Thêm sách KHÔNG truyền SearchText + có 2 tác giả, và một sách có chữ dính liền "Thelord"
+        await using (var db = PostgresFixture.NewContext(_connectionString))
+        {
+            var a1 = new Author { AuthorName = "Tác Giả Một" };
+            var a2 = new Author { AuthorName = "Nguyễn Đồng Tác Giả" };
+            db.Authors.AddRange(a1, a2);
+
+            var book = new Book
+            {
+                Title = "Thiết kế Hệ thống",
+                Isbn = "978-604-9-99999-1",
+                CategoryId = _cnttCategory.CategoryId,
+                TotalCopies = 5,
+                AvailableCopies = 5,
+                IsActive = true
+                // Cố ý không set SearchText: trigger DB phải tự điền!
+            };
+            book.BookAuthors.Add(new BookAuthor { Author = a1, AuthorOrder = 1 });
+            book.BookAuthors.Add(new BookAuthor { Author = a2, AuthorOrder = 2 });
+
+            var thelord = new Book
+            {
+                Title = "Thelord Chronicle",
+                Isbn = "9786049999992",
+                CategoryId = _cnttCategory.CategoryId,
+                TotalCopies = 4,
+                AvailableCopies = 4,
+                IsActive = true
+            };
+            thelord.BookAuthors.Add(new BookAuthor { Author = a1, AuthorOrder = 1 });
+
+            db.Books.AddRange(book, thelord);
+            await db.SaveChangesAsync();
+        }
+
+        var client = _factory.CreateClient().AsRole(UserRole.Reader, _readerId);
+
+        // Tìm được theo tác giả thứ 2 (không dấu)
+        var byCoAuthor = await client.GetFromJsonAsync<PagedResult<BookSummaryDto>>(
+            "/api/books/search?query=" + Uri.EscapeDataString("nguyen dong tac gia"), Web);
+        Assert.NotNull(byCoAuthor);
+        var matched = Assert.Single(byCoAuthor.Items);
+        Assert.Equal("Thiết kế Hệ thống", matched.Title);
+
+        // Đổi tên tác giả trong DB → trigger tự làm mới search_text
+        await using (var conn = new NpgsqlConnection(_connectionString))
+        {
+            await conn.OpenAsync();
+            await using var cmd = new NpgsqlCommand("UPDATE authors SET author_name = 'Trần Tên Mới' WHERE author_name = 'Nguyễn Đồng Tác Giả';", conn);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        var byRenamedAuthor = await client.GetFromJsonAsync<PagedResult<BookSummaryDto>>(
+            "/api/books/search?query=" + Uri.EscapeDataString("tran ten moi"), Web);
+        Assert.NotNull(byRenamedAuthor);
+        Assert.Single(byRenamedAuthor.Items);
+
+        // Từ khóa không phải ISBN ("the lord") không được sinh pattern %thelord%
+        var nonIsbn = await client.GetFromJsonAsync<PagedResult<BookSummaryDto>>(
+            "/api/books/search?query=" + Uri.EscapeDataString("the lord"), Web);
+        Assert.NotNull(nonIsbn);
+        Assert.Empty(nonIsbn.Items);
     }
 
     [Fact]

@@ -42,4 +42,18 @@ public class TextNormalizerTests
         Assert.Contains("158.1 car", text);
         Assert.True(text.Length <= TextNormalizer.BookSearchTextMaxLength);
     }
+
+    [Fact]
+    public void FR_CAT_01_BuildBookSearchText_SupportsMultipleAuthors()
+    {
+        var text = TextNormalizer.BuildBookSearchText(
+            title: "Design Patterns",
+            isbn: "978-0-201-63361-0",
+            authorNames: ["Erich Gamma", "Richard Helm", "Ralph Johnson"],
+            callNumber: "005.1 DES");
+
+        Assert.Contains("erich gamma", text);
+        Assert.Contains("richard helm", text);
+        Assert.Contains("ralph johnson", text);
+    }
 }
