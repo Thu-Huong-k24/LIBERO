@@ -1,0 +1,52 @@
+# Môi trường phát triển cục bộ cho LIBERO. KHÔNG dùng cho production.
+#
+#   docker compose up -d                   # chạy PostgreSQL (lần đầu tự tạo schema + seed)
+#   docker compose --profile mail up -d    # chạy thêm Mailpit để thử gửi email
+#   docker compose down                    # dừng, giữ dữ liệu
+#   docker compose down -v                 # dừng và XÓA dữ liệu (lần chạy sau tạo lại từ script SQL)
+#
+# Chuỗi kết nối cho API (đổi theo .env nếu bạn có đổi):
+#   Host=localhost;Port=5433;Database=libero;Username=libero;Password=libero_dev
+#
+# Lưu ý: script trong /docker-entrypoint-initdb.d chỉ chạy khi volume còn trống.
+# Sau khi sửa database/scripts/0001_init_schema.sql, chạy `docker compose down -v` rồi `up -d` lại.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: libero-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-libero}
+      POSTGRES_USER: ${POSTGRES_USER:-libero}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-libero_dev}
+      TZ: UTC
+      PGTZ: UTC
+    ports:
+      # SRS mục 7.3: cổng host 5433 khi chạy Docker (tránh đụng PostgreSQL cài sẵn ở 5432).
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - libero_pgdata:/var/lib/postgresql/data
+      # Thứ tự chạy theo tên tệp: 01 (schema) rồi 02 (dữ liệu tham chiếu).
+      - ./database/scripts/0001_init_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./database/seed/0002_seed_reference_data.sql:/docker-entrypoint-initdb.d/02_seed_reference_data.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  # Máy chủ SMTP giả cho môi trường dev: nhận mọi email, không gửi ra ngoài.
+  # Cấu hình SMTP trong LIBERO: Server=localhost, Port=1025, không SSL. Xem email tại http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: libero-mailpit
+    profiles: ["mail"]
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+volumes:
+  libero_pgdata:
