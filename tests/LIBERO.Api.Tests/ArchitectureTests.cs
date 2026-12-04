@@ -1,6 +1,8 @@
 using System.Reflection;
+using LIBERO.Api.Auditing;
 using LIBERO.Api.Domain;
 using LIBERO.Api.Loans;
+using LIBERO.Api.Notifications;
 using LIBERO.Api.Persistence;
 using LIBERO.Api.Reservations;
 using Xunit;
@@ -58,7 +60,7 @@ public class ArchitectureTests
     [Fact]
     public void NFR_13_Domain_IsPure_NoDependencyOnDataAccessOrFeatureFolders()
     {
-        foreach (var forbidden in new[] { "LIBERO.Api.Data", "LIBERO.Api.Persistence", "LIBERO.Api.Reservations", "LIBERO.Api.Loans", "LIBERO.Api.Auth" })
+        foreach (var forbidden in new[] { "LIBERO.Api.Data", "LIBERO.Api.Persistence", "LIBERO.Api.Reservations", "LIBERO.Api.Loans", "LIBERO.Api.Auth", "LIBERO.Api.Auditing", "LIBERO.Api.Notifications" })
             Assert.Empty(Violations("LIBERO.Api.Domain", forbidden));
         Assert.DoesNotContain(TypesIn("LIBERO.Api.Domain").SelectMany(DependenciesOf),
             t => t.Namespace?.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal) == true);
@@ -95,4 +97,28 @@ public class ArchitectureTests
     [Fact]
     public void BE_302_LoanRecord_StaysWithItsFeature()
         => Assert.Equal("LIBERO.Api.Loans", typeof(LoanRecord).Namespace);
+
+    [Fact]
+    public void NFR_13_Auditing_AndNotifications_AreIndependentOfBusinessModulesAndOfEachOther()
+    {
+        foreach (var forbidden in new[] { "LIBERO.Api.Reservations", "LIBERO.Api.Loans" })
+        {
+            Assert.Empty(Violations("LIBERO.Api.Auditing", forbidden));
+            Assert.Empty(Violations("LIBERO.Api.Notifications", forbidden));
+        }
+
+        Assert.Empty(Violations("LIBERO.Api.Auditing", "LIBERO.Api.Notifications"));
+        Assert.Empty(Violations("LIBERO.Api.Notifications", "LIBERO.Api.Auditing"));
+    }
+
+    [Fact]
+    public void NFR_13_BusinessModules_DependOnAuditAndNotificationInterfacesOnly_NotImplementations()
+    {
+        var implementations = new[] { typeof(AuditLogWriter), typeof(NotificationService), typeof(LoggingEmailSender), typeof(OutboxEmailSender) };
+        foreach (var ns in new[] { "LIBERO.Api.Reservations", "LIBERO.Api.Loans" })
+        {
+            var dependencies = TypesIn(ns).SelectMany(DependenciesOf).ToList();
+            Assert.Empty(dependencies.Intersect(implementations));
+        }
+    }
 }
