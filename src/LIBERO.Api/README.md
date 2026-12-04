@@ -91,3 +91,13 @@ var responses = await Concurrent.SendTogetherAsync(
 Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
 Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
 ```
+
+## Mượn sách (BE-302 phần logic)
+
+- `Loans/LoanService`: `CheckEligibilityAsync` ("Kiểm tra thẻ", D-04, 409 kèm mã) và `CreateAsync` (lập phiếu cho cả giỏ trong **một** transaction, UC-10). Trên `ILoanRepository` (chưa có bản DB; test dùng `InMemoryReservationRepository` cài cả hai interface trên cùng dữ liệu).
+- **Thứ tự khóa:** độc giả → bản sao (BookCopyId tăng dần) → đơn đặt giữ → đầu sách (BookId tăng dần). Khóa độc giả (`FOR NO KEY UPDATE`) là bổ sung của BE-302: khóa bản sao không chặn được hai phiếu mượn các bản *khác nhau* của cùng một độc giả cùng vượt hạn mức BR-01.
+- Mượn từ đơn đặt giữ (BR-13, D-03): bản `Reserved` chỉ mượn được khi đơn đang mở là `Confirmed`, đúng độc giả, chưa quá `ExpiresAt` (đúng `ExpiresAt` vẫn được); khi đó đơn → `Completed`, bản sao `Reserved → Borrowed`, **không** trừ tồn lần hai (BR-09). Mọi trường hợp khác là 409 `COPY_NOT_AVAILABLE`.
+- Phiếu `Borrowed` đã quá `DueDate` theo ngày lịch Việt Nam được tính là quá hạn dù job chưa đánh dấu (BR-17), nên không mượn tiếp được.
+- Giỏ rỗng, trùng bản sao hoặc mã thẻ trống là lỗi dữ liệu vào (`ArgumentException`): endpoint phải trả 400 kèm `FieldErrors` trước khi gọi service.
+- Chưa có: endpoint, bản repository EF, Audit Log (BR-36), test đồng thời trên PostgreSQL (BE-311).
+

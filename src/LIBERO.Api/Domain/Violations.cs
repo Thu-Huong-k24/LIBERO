@@ -17,6 +17,7 @@ public static class Violations
     public static RuleViolation ReaderNotFound() => new(ViolationKind.NotFound, null, "Không tìm thấy tài khoản.");
     public static RuleViolation BookNotFound() => new(ViolationKind.NotFound, null, "Không tìm thấy sách.");
     public static RuleViolation ReservationNotFound() => new(ViolationKind.NotFound, null, "Không tìm thấy đơn đặt giữ.");
+    public static RuleViolation CopyNotFound() => new(ViolationKind.NotFound, null, "Không tìm thấy bản sao sách.");
     public static RuleViolation LoanNotFound() => new(ViolationKind.NotFound, null, "Không tìm thấy phiếu mượn.");
 
     // ---- Quyền sở hữu (BR-32, BR-42) ----

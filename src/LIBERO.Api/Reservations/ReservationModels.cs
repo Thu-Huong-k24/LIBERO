@@ -10,6 +10,12 @@ namespace LIBERO.Api.Reservations;
 public sealed class ReaderRecord
 {
     public required int UserId { get; init; }
+
+    /// <summary>Mã thẻ độc giả (BR-26). Chỉ mượn sách (BE-302) cần; đặt giữ định danh theo <see cref="UserId"/> lấy từ JWT.</summary>
+    public string UserCode { get; init; } = string.Empty;
+
+    public string FullName { get; init; } = string.Empty;
+
     public required UserStatus Status { get; set; }
 
     /// <summary>Tổng nợ phạt chưa thu (BR-05).</summary>

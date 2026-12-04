@@ -1,0 +1,43 @@
+using LIBERO.Api.Reservations;
+using LIBERO.Contracts.Loans;
+
+namespace LIBERO.Api.Loans;
+
+/// <summary>
+/// Bản ghi phiếu mượn mà logic mượn cần (mỗi phiếu một bản sao, SDD Loans). Phần DB ánh xạ từ entity EF.
+/// </summary>
+public sealed class LoanRecord
+{
+    public int LoanId { get; set; }
+
+    /// <summary>Mã hiển thị TX-xxxx.</summary>
+    public required string Code { get; init; }
+
+    public required int ReaderId { get; init; }
+    public required int BookCopyId { get; init; }
+    public required int BookId { get; init; }
+
+    /// <summary>
+    /// Đơn đặt giữ đã được hoàn tất bởi phiếu này (BR-13, D-03); null khi mượn tại quầy từ bản Available.
+    /// Bản DB có khóa ngoại composite <c>fk_loans_reservation_match</c>: đơn phải cùng độc giả và cùng bản sao.
+    /// </summary>
+    public int? ReservationId { get; init; }
+
+    public required DateTimeOffset BorrowDate { get; init; }
+
+    /// <summary>BR-02: BorrowDate + LoanDays (chốt theo LoanDays lúc mượn, BR-35 không hồi tố).</summary>
+    public required DateTimeOffset DueDate { get; init; }
+
+    public int RenewCount { get; set; }
+    public LoanStatus Status { get; set; } = LoanStatus.Borrowed;
+    public DateTimeOffset? ReturnDate { get; set; }
+}
+
+/// <summary>Kết quả "Kiểm tra thẻ" khi đủ điều kiện mượn (UC-10 bước 3, BR-12).</summary>
+/// <param name="ActiveLoanCount">Số sách đang mượn, tính cả sách quá hạn chưa trả (BR-01).</param>
+/// <param name="MaxLoans">MaxBooks hiện hành (BR-35).</param>
+public sealed record BorrowerEligibility(ReaderRecord Reader, int ActiveLoanCount, int MaxLoans)
+{
+    /// <summary>BR-12: số cuốn còn được thêm vào phiếu tạm (phiếu tạm đang trống).</summary>
+    public int MaximumAdditionalBooks => Math.Max(0, MaxLoans - ActiveLoanCount);
+}

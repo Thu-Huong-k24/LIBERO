@@ -58,7 +58,7 @@ public sealed class ReservationService(
             if (!transition.IsSuccess) return transition.Violation!;
 
             copy.Status = transition.Value.To;
-            ApplyStock(lockedBook, transition.Value.AvailableDelta);
+            BookStock.Apply(lockedBook, transition.Value.AvailableDelta);
 
             var number = await repository.NextReservationNumberAsync(ct);
             var reservation = new ReservationRecord
@@ -213,22 +213,12 @@ public sealed class ReservationService(
 
             if (book is null) return Violations.BookNotFound();
 
-            ApplyStock(book, transition.Value.AvailableDelta);
+            BookStock.Apply(book, transition.Value.AvailableDelta);
             copy.Status = transition.Value.To;
         }
 
         reservation.Status = next.Value;
         reservation.ProcessedAt = now;
         return Result.Ok();
-    }
-
-    /// <summary>BR-09, BR-40: 0 ≤ AvailableCopies ≤ TotalCopies. Vi phạm nghĩa là dữ liệu đã hỏng → lỗi hệ thống, không phải lỗi người dùng.</summary>
-    private static void ApplyStock(BookRecord book, int delta)
-    {
-        var next = book.AvailableCopies + delta;
-        if (next < 0 || next > book.TotalCopies)
-            throw new InvalidOperationException(
-                $"Vi phạm BR-40: AvailableCopies={next} ngoài khoảng 0..{book.TotalCopies} (BookId={book.BookId}).");
-        book.AvailableCopies = next;
     }
 }
