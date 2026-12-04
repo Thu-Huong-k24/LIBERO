@@ -21,7 +21,10 @@ public sealed class VietnameseValidationMetadataProvider : IValidationMetadataPr
         new MaxLengthAttribute(1).ErrorMessage,
         new RangeAttribute(1, 2).ErrorMessage,
         new EmailAddressAttribute().ErrorMessage,
-        new RegularExpressionAttribute(".").ErrorMessage
+        new RegularExpressionAttribute(".").ErrorMessage,
+        new CompareAttribute("x").ErrorMessage,
+        new PhoneAttribute().ErrorMessage,
+        new UrlAttribute().ErrorMessage
     }.Where(m => m is not null).Select(m => m!).ToHashSet(StringComparer.Ordinal);
 
     public void CreateValidationMetadata(ValidationMetadataProviderContext context)
@@ -43,6 +46,9 @@ public sealed class VietnameseValidationMetadataProvider : IValidationMetadataPr
                 RangeAttribute => "Trường {0} phải nằm trong khoảng từ {1} đến {2}.",
                 EmailAddressAttribute => "Trường {0} không phải địa chỉ email hợp lệ.",
                 RegularExpressionAttribute => "Trường {0} không đúng định dạng.",
+                CompareAttribute => "Trường {0} không khớp với trường {1}.",
+                PhoneAttribute => "Trường {0} không phải số điện thoại hợp lệ.",
+                UrlAttribute => "Trường {0} không phải đường dẫn hợp lệ.",
                 _ => null
             };
         }

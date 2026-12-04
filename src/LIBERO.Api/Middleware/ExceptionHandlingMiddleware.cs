@@ -56,8 +56,17 @@ public sealed class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Ex
         }
     }
 
+    /// <summary>
+    /// Chỉ bỏ những gì mô tả thân phản hồi cũ. Không gọi <c>Response.Clear()</c> vì nó xóa luôn mọi header đã đặt
+    /// (CORS, v.v.) khiến client không đọc được phản hồi lỗi.
+    /// </summary>
     private static void ResetResponse(HttpContext context)
     {
-        context.Response.Clear();
+        var response = context.Response;
+        response.ContentLength = null;
+        response.ContentType = null;
+        response.Headers.Remove("Content-Encoding");
+        response.Headers.Remove("ETag");
+        response.Headers.Remove("Last-Modified");
     }
 }
