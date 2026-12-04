@@ -1,0 +1,29 @@
+<sub>[← Phụ lục A. Bảng thuật ngữ](phu-luc-a-bang-thuat-ngu.md) | [Phụ lục C. Đặc tả màn hình giao diện →](phu-luc-c-dac-ta-man-hinh-giao-dien.md)</sub>
+
+# Phụ lục B. Nhật ký quyết định hiệu chỉnh
+
+Bảng liệt kê các điểm mâu thuẫn hoặc thiếu sót trong tài liệu gốc và cách bản SRS này xử lý. Nhóm cần xác nhận trước khi chốt (xem Phụ lục D).
+
+| Mã | Vấn đề trong tài liệu gốc | Cách xử lý trong SRS này | Vị trí |
+| --- | --- | --- | --- |
+| D-01 | SRS/SDD ghi ứng dụng web (Chrome/Edge/Firefox, HttpOnly cookie, aria-label) trong khi mã nguồn và SDD là Desktop WPF. | Thống nhất client duy nhất là WPF .NET 8; sửa NFR-11/12/13 và quy ước giao diện. | 1.x, 7.1, 10 |
+| D-02 | Vision and Scope ghi SQL Server, mã nguồn dùng PostgreSQL 16. | Dùng PostgreSQL 16; cú pháp khóa theo PostgreSQL. | 2.x, 8 |
+| D-03 | Mục tiêu có đặt giữ trên máy công cộng nhưng không có FR nào. | Thêm nhóm FR-KIO-01…04, tham số KioskIdleMinutes, AC-11, UC-01 [A4]. | 6.13, 4.6 |
+| D-04 | BR-17 được tham chiếu ở nhiều nơi nhưng không có định nghĩa; phạt tạm tính không có FR. | Thêm BR-17, FR-LOAN-05, AC-12. | 4.3.3, 6.6 |
+| D-05 | Số ngày trễ: SDD 3.3 dùng floor, 3.5 dùng ceil, BR-05 không nêu rõ. | Quy tắc ngày lịch Asia/Ho_Chi_Minh: max(0, ngày trả − ngày hạn). | 4.4, 9.3, AC-08 |
+| D-06 | BR-15 không nói gì về đặt giữ trùng cùng đầu sách. | Thêm điều kiện chưa có đơn Pending/Confirmed cùng đầu sách; lỗi 409 ERR_DUP_RESERVATION. | 4.3.2, AC-10 |
+| D-07 | BR-07 viết mơ hồ "điều kiện nghiệp vụ đã xác định". | Nêu rõ: không có phiếu Overdue (BR-17). | 4.3.1 |
+| D-08 | UC dùng đường dẫn /api/..., SDD dùng /api/v1/... và khác tên tham số. | Thống nhất theo hợp đồng ở 7.4 (tiền tố /api/v1). | 5.4, 7.4 |
+| D-09 | BR-31 không giới hạn số lần nhập sai OTP dù bảng có attempt_count < 5. | Bổ sung giới hạn 4 lần sai, lần thứ 5 vô hiệu OTP. | 4.3.7, AC-09 |
+| D-10 | Mã AD-03 trong SDD là phần sót từ tài liệu mẫu khác. | Bỏ AD-03, giữ nguyên các mã còn lại. | 2.x |
+| D-11 | Ma trận SDD tham chiếu endpoint wishlist/review nhưng danh mục endpoint không có. | Bổ sung 5 endpoint ở 7.4.2.9. | 7.4 |
+| D-12 | Refresh token ở HttpOnly cookie, không phù hợp client WPF. | Trả trong body, client giữ trong bộ nhớ phiên; thêm FR-AUTH-09 và bảng refresh_tokens. | 6.1, 7.4.1, 12.1 |
+| D-13 | FR-AUTH-03 (khóa tài khoản) ưu tiên Medium trong khi BR-28 mức Cao. | Nâng lên High. | 6.1 |
+| D-14 | Mã 401 và 403 bị dùng lẫn (khóa tài khoản, thiếu quyền). | 401: thiếu/hết hạn token hoặc sai thông tin đăng nhập; 403: tài khoản khóa hoặc ngoài quyền. | 5.4, 6.1, 11 |
+| D-15 | Lịch tác vụ nền khác nhau giữa UC-20 và SDD. | Dùng một lịch duy nhất ở 9.6. | 5.4, 9.6 |
+| D-16 | Một số NFR có từ ngữ không đo được hoặc theo web. | Viết lại cho khớp WPF và có giải pháp thiết kế. | 10 |
+| D-17 | Thiếu DR cho Notifications.Level, SystemConfigs, Reviews; một số bảng từ điển dữ liệu lệch cột. | Thêm DR-09, DR-10, DR-11; căn lại cột. | 8.3, 8.5 |
+| D-18 | SQL mẫu đặt giữ trong SDD không chạy được (IF ngoài PL/pgSQL, nối chuỗi interval). | Viết lại SQL hợp lệ; phần điều kiện chuyển lên Service. | 9.4 |
+
+---
+<sub>[← Phụ lục A. Bảng thuật ngữ](phu-luc-a-bang-thuat-ngu.md) | [Phụ lục C. Đặc tả màn hình giao diện →](phu-luc-c-dac-ta-man-hinh-giao-dien.md)</sub>

@@ -1,0 +1,20 @@
+flowchart TD
+  A(["Bắt đầu"]) --> B["Nhập mã thẻ, Kiểm tra thẻ"]
+  B --> C{"Tài khoản Active,<br/>không nợ phạt,<br/>không quá hạn?"}
+  C -- "không" --> X["Hiển thị lý do, khóa nút xác nhận"]
+  X --> Z(["Kết thúc"])
+  C -- "có" --> D["Quét barcode hoặc ISBN"]
+  D --> E{"Bản sao Available hoặc Reserved<br/>cho đúng độc giả,<br/>còn trong hạn mức?"}
+  E -- "không" --> F["Báo lỗi 409, không thêm"]
+  F --> G
+  E -- "có" --> H["Thêm vào phiếu tạm"]
+  H --> G{"Còn cuốn khác?"}
+  G -- "có" --> D
+  G -- "không" --> I["Xác nhận mượn"]
+  I --> J["BEGIN, khóa BookCopy và Book, kiểm tra lại điều kiện"]
+  J --> K{"Hợp lệ?"}
+  K -- "không" --> R["ROLLBACK, 409"]
+  R --> Z
+  K -- "có" --> L["Tạo Loan, copy = Borrowed,<br/>available_copies - n,<br/>đóng đơn giữ nếu có"]
+  L --> M["Ghi AuditLog, COMMIT, in phiếu"]
+  M --> Z

@@ -1,0 +1,15 @@
+sequenceDiagram
+  autonumber
+  actor R as Độc giả
+  participant C as WPF Client
+  participant A as API - LoanService
+  participant D as PostgreSQL
+  R->>C: Nhấn Gia hạn ở lượt mượn
+  C->>A: POST /loans/{id}/renew
+  A->>D: Khóa dòng Loan, đọc RenewCount, DueDate, Fine, Reservation
+  alt Đủ 4 điều kiện BR-03
+    A->>D: DueDate + 7 ngày, RenewCount = 1
+    A-->>C: 200 OK, hạn mới
+  else Không đủ điều kiện
+    A-->>C: 409 ERR_RENEW_BLOCKED, không đổi dữ liệu
+  end

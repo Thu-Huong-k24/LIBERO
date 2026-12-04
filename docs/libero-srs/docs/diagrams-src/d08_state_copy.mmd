@@ -1,0 +1,9 @@
+stateDiagram-v2
+  [*] --> Available : Nhập kho bản sao (BR-19)
+  Available --> Reserved : đặt giữ thành công
+  Reserved --> Available : hủy / từ chối / hết hạn giữ (BR-09)
+  Reserved --> Borrowed : mượn từ đơn giữ (BR-13)
+  Available --> Borrowed : mượn tại quầy
+  Borrowed --> Available : trả, tình trạng Tốt (BR-09)
+  Borrowed --> Withdrawn : trả, tình trạng Hỏng hoặc Mất (BR-18)
+  Withdrawn --> [*]

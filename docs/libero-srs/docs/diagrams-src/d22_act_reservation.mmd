@@ -1,0 +1,13 @@
+flowchart TD
+  A(["Độc giả đặt giữ"]) --> B{"Active, không nợ phạt,<br/>N lớn hơn hoặc bằng 1,<br/>chưa có đơn cho đầu sách này?"}
+  B -- "không" --> X["409, từ chối"]
+  B -- "có" --> C["Khóa bản sao, tạo Reservation Pending,<br/>copy = Reserved, available - 1,<br/>email tiếp nhận"]
+  C --> D{"Xử lý trong ReserveHours"}
+  D -- "Reader hủy" --> E["Cancelled, copy = Available, available + 1"]
+  D -- "Thủ thư từ chối" --> F["Rejected, copy = Available, available + 1,<br/>thông báo độc giả"]
+  D -- "Thủ thư xác nhận" --> G["Confirmed, thông báo độc giả"]
+  D -- "Quá hạn" --> H["Expired bởi job, hoàn tồn, thông báo"]
+  G --> I{"Trong ReserveHours?"}
+  I -- "Độc giả đến nhận" --> J["Lập phiếu mượn, Completed,<br/>copy Reserved thành Borrowed"]
+  I -- "Quá hạn" --> H
+  G -- "Reader hủy" --> E

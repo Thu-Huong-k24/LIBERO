@@ -1,0 +1,107 @@
+erDiagram
+  USERS ||--o{ RESERVATIONS : "đặt giữ"
+  USERS ||--o{ LOANS : "mượn / lập phiếu"
+  USERS ||--o{ REVIEWS : "đánh giá"
+  USERS ||--o{ WISHLISTS : "yêu thích"
+  USERS ||--o{ NOTIFICATIONS : "nhận"
+  USERS ||--o{ AUDIT_LOGS : "thực hiện"
+  USERS ||--o{ SYSTEM_CONFIGS : "cập nhật"
+  AUTHORS ||--o{ BOOKS : "viết"
+  CATEGORIES ||--o{ BOOKS : "phân loại"
+  BOOKS ||--o{ BOOK_COPIES : "có bản sao"
+  BOOKS ||--o{ RESERVATIONS : "được giữ"
+  BOOKS ||--o{ REVIEWS : "được đánh giá"
+  BOOKS ||--o{ WISHLISTS : "được thích"
+  BOOK_COPIES ||--o{ LOANS : "được mượn"
+  BOOK_COPIES |o--o| RESERVATIONS : "được giữ"
+  RESERVATIONS |o--o| LOANS : "chuyển thành"
+  LOANS ||--o{ FINES : "phát sinh"
+  USERS {
+    int user_id PK
+    string user_code UK
+    string email UK
+    string role
+    string status
+  }
+  CATEGORIES {
+    int category_id PK
+    string category_name UK
+  }
+  AUTHORS {
+    int author_id PK
+    string author_name
+  }
+  BOOKS {
+    int book_id PK
+    string isbn UK
+    int author_id FK
+    int category_id FK
+    int available_copies
+    bool is_active
+  }
+  BOOK_COPIES {
+    int book_copy_id PK
+    int book_id FK
+    string barcode UK
+    string status
+  }
+  RESERVATIONS {
+    int reservation_id PK
+    string code UK
+    int user_id FK
+    int book_id FK
+    int book_copy_id FK
+    string status
+  }
+  LOANS {
+    int loan_id PK
+    string code UK
+    int user_id FK
+    int book_copy_id FK
+    int reservation_id FK
+    string status
+  }
+  FINES {
+    int fine_id PK
+    int loan_id FK
+    numeric amount
+    string status
+  }
+  REVIEWS {
+    int review_id PK
+    int user_id FK
+    int book_id FK
+    int rating
+  }
+  WISHLISTS {
+    int user_id PK
+    int book_id PK
+  }
+  NOTIFICATIONS {
+    int notification_id PK
+    int user_id FK
+    string level
+    bool is_read
+  }
+  SYSTEM_CONFIGS {
+    string config_key PK
+    string config_value
+  }
+  PASSWORD_RESET_OTPS {
+    int otp_id PK
+    string email
+    bool is_used
+  }
+  AUDIT_LOGS {
+    int log_id PK
+    int user_id FK
+    string action
+  }
+  REFRESH_TOKENS {
+    int token_id PK
+    int user_id FK
+    string token_hash
+    datetime expires_at
+    bool is_revoked
+  }
+  USERS ||--o{ REFRESH_TOKENS : "giữ phiên"
