@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  # Contracts + Api + test backend: không cần WPF, chạy trên Linux. Ba project phải build độc lập (NFR-13, D-A2).
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - run: dotnet build src/LIBERO.Contracts -c Release
+      - run: dotnet build src/LIBERO.Api -c Release
+      - run: dotnet test tests/LIBERO.Api.Tests -c Release
+
+  # WPF chỉ build được trên Windows. Bộ LogicHarness không kiểm tra XAML/giao diện.
+  client:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - run: dotnet build src/LIBERO -c Release
+      - run: dotnet run --project tests/LogicHarness -c Release
