@@ -73,4 +73,3 @@ Cần xác nhận sáu quyết định tôi tự chọn khi tài liệu chưa n�
 
 Contracts, DB và `CONTRACT_MAPPING.md` không đổi. `tests/LIBERO.Api.Tests/Reservations/InMemoryReservationRepository` dùng lại được cho BE-302/303.
 
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
