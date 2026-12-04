@@ -1,5 +1,6 @@
 using LIBERO.Api.Data;
 using LIBERO.Api.Data.Entities;
+using LIBERO.Api.Persistence;
 using LIBERO.Contracts.Users;
 
 namespace LIBERO.Api.Tests.Infrastructure;
@@ -45,6 +46,7 @@ public static class Seed
             TotalCopies = copies,
             AvailableCopies = copies
         };
+        book.SearchText = TextNormalizer.BuildBookSearchText(book.Title, book.Isbn, author.AuthorName, book.CallNumber);
         book.BookAuthors.Add(new BookAuthor { Author = author, AuthorOrder = 1 });
         var list = Enumerable.Range(1, copies).Select(i => new BookCopy { Barcode = $"LB-{token}-{i}" }).ToList();
         foreach (var copy in list)
@@ -53,6 +55,40 @@ public static class Seed
         db.Books.Add(book);
         await db.SaveChangesAsync();
         return (book, list);
+    }
+
+    public static async Task<Book> AddCatalogBookAsync(
+        LiberoDbContext db,
+        string title,
+        string isbn,
+        string authorName,
+        Category category,
+        int totalCopies,
+        int availableCopies,
+        string? callNumber = null,
+        short? publicationYear = 2024,
+        decimal ratingAverage = 4.5m,
+        bool isActive = true)
+    {
+        var author = new Author { AuthorName = authorName };
+        var book = new Book
+        {
+            Title = title,
+            Isbn = isbn,
+            CategoryId = category.CategoryId,
+            PublicationYear = publicationYear,
+            Price = 100_000m,
+            CallNumber = callNumber,
+            TotalCopies = totalCopies,
+            AvailableCopies = availableCopies,
+            RatingAverage = ratingAverage,
+            IsActive = isActive,
+            SearchText = TextNormalizer.BuildBookSearchText(title, isbn, authorName, callNumber)
+        };
+        book.BookAuthors.Add(new BookAuthor { Author = author, AuthorOrder = 1 });
+        db.Books.Add(book);
+        await db.SaveChangesAsync();
+        return book;
     }
 
     public static Reservation NewReservation(long userId, long bookId, long copyId, DateTimeOffset? now = null)
