@@ -451,7 +451,8 @@ public class ReservationServiceTests
 
         await _service.CancelAsync(1, r.ReservationId);
 
-        Assert.Equal([$"copy:{r.BookCopyId}", "book:10"], _repo.LockLog);
+        // Thứ tự khóa chung: bản sao → đơn → đầu sách.
+        Assert.Equal([$"copy:{r.BookCopyId}", $"reservation:{r.ReservationId}", "book:10"], _repo.LockLog);
     }
 
     // ================= Thủ thư xác nhận / từ chối =================
@@ -604,7 +605,7 @@ public class ReservationServiceTests
     }
 
     [Fact]
-    public async Task BR_38_ExpireDue_FailureOnOneItem_RollsBackWholeRun()
+    public async Task BR_04_BR_38_ExpireDue_InconsistentItem_IsSkipped_OtherItemsStillExpire()
     {
         var a = await Create(1);
         var b = await Create(2);
@@ -613,9 +614,69 @@ public class ReservationServiceTests
 
         var result = await _service.ExpireDueAsync();
 
-        Assert.False(result.IsSuccess);
-        Assert.Equal(ReservationStatus.Pending, _repo.Reservations[a.ReservationId].Status); // đơn a cũng không bị hết hạn
-        Assert.Equal(CopyStatus.Reserved, _repo.Copies[a.BookCopyId].Status);
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, result.Value);
+        Assert.Equal(ReservationStatus.Expired, _repo.Reservations[a.ReservationId].Status);
+        Assert.Equal(CopyStatus.Available, _repo.Copies[a.BookCopyId].Status);
+        Assert.Equal(ReservationStatus.Pending, _repo.Reservations[b.ReservationId].Status); // đơn lỗi giữ nguyên
+        Assert.Equal(CopyStatus.Borrowed, _repo.Copies[b.BookCopyId].Status);
+        Assert.Equal(2, _repo.Books[10].AvailableCopies); // 3 − 2 đơn + 1 bản của đơn a
+    }
+
+    [Fact]
+    public async Task BR_04_ExpireDue_OnlyInconsistentItemsLeft_StopsInsteadOfLooping()
+    {
+        var a = await Create(1);
+        _clock.Now = T0.AddHours(100);
+        _repo.Copies[a.BookCopyId].Status = CopyStatus.Borrowed;
+
+        var result = await _service.ExpireDueAsync();
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, result.Value);
+    }
+
+    [Fact]
+    public async Task BR_04_ExpireDue_MoreThanOneBatch_ExpiresEverything_InSeparateTransactions()
+    {
+        var total = ReservationService.ExpireBatchSize * 2 + 5;
+        _repo.AddBook(30, copyCount: total, firstCopyId: 1000);
+        for (var reader = 100; reader < 100 + total; reader++)
+        {
+            _repo.AddReader(reader);
+            Assert.True((await _service.CreateAsync(reader, 30)).IsSuccess);
+        }
+        _clock.Now = T0.AddHours(100);
+        var commitsBefore = _repo.Commits;
+
+        var result = await _service.ExpireDueAsync();
+
+        Assert.Equal(total, result.Value);
+        Assert.Equal(total, _repo.Books[30].AvailableCopies);
+        Assert.Equal(3, _repo.Commits - commitsBefore); // 100 + 100 + 5
+        _repo.AssertConsistent();
+    }
+
+    [Fact]
+    public async Task BR_32_BR_38_Confirm_ReservationCancelledWhileWaitingForLock_NotActionable()
+    {
+        var r = await Create();
+        _repo.BeforeLockReservation = (repo, id) =>
+        {
+            repo.BeforeLockReservation = null;
+            repo.ExternalCommit(x =>
+            {
+                x.Reservations[id].Status = ReservationStatus.Cancelled;
+                x.Copies[r.BookCopyId].Status = CopyStatus.Available;
+                x.Books[10].AvailableCopies = 3;
+            });
+        };
+
+        var result = await _service.ConfirmAsync(r.ReservationId);
+
+        AssertViolation(result, ViolationKind.Conflict, ApiErrorCodes.ReservationNotActionable);
+        Assert.Equal(ReservationStatus.Cancelled, _repo.Reservations[r.ReservationId].Status); // không bị ghi đè thành Confirmed
+        _repo.AssertConsistent();
     }
 
     [Fact]
@@ -630,6 +691,76 @@ public class ReservationServiceTests
 
         var copyLocks = _repo.LockLog.Where(l => l.StartsWith("copy:")).ToList();
         Assert.Equal([$"copy:{a.BookCopyId}", $"copy:{b.BookCopyId}"], copyLocks);
+    }
+
+    [Fact]
+    public async Task BR_38_ExpireDue_LocksEveryCopyBeforeAnyBook()
+    {
+        await Create(1); // bản 1
+        await Create(2); // bản 2, cùng đầu sách 10
+        _clock.Now = T0.AddHours(100);
+        _repo.LockLog.Clear();
+
+        await _service.ExpireDueAsync();
+
+        var lastCopy = _repo.LockLog.FindLastIndex(l => l.StartsWith("copy:"));
+        var firstBook = _repo.LockLog.FindIndex(l => l.StartsWith("book:"));
+        Assert.True(lastCopy >= 0 && firstBook >= 0);
+        Assert.True(lastCopy < firstBook, $"Khóa bản sao phải xong trước khi khóa đầu sách: {string.Join(" → ", _repo.LockLog)}");
+    }
+
+    // ===== Đơn bị giao dịch khác đổi trong lúc chờ khóa (ABA): bản sao đã được người khác giữ lại =====
+
+    /// <summary>
+    /// Sau khi service đọc đơn r1 và trước khi khóa bản sao: r1 bị hủy, rồi đọc giả 2 giữ đúng bản sao đó (đơn 901).
+    /// </summary>
+    private void SimulateCancelThenRebook(ReservationRecord r1)
+        => _repo.BeforeLockCopy = (repo, copyId) =>
+        {
+            repo.BeforeLockCopy = null;
+            repo.ExternalCommit(x =>
+            {
+                x.Reservations[r1.ReservationId].Status = ReservationStatus.Cancelled;
+                x.Copies[copyId].Status = CopyStatus.Reserved; // Reserved → Available (+1) → Reserved (-1): tồn không đổi
+                x.Reservations[901] = new ReservationRecord
+                {
+                    ReservationId = 901, Code = "RS-0901", ReaderId = 2, BookId = 10, BookCopyId = copyId,
+                    Status = ReservationStatus.Pending, ReservedAt = _clock.Now, ExpiresAt = _clock.Now.AddHours(72)
+                };
+            });
+        };
+
+    [Fact]
+    public async Task AC_04_BR_09_BR_38_Cancel_ReservationChangedWhileWaitingForLock_NotActionable_OtherReadersCopyUntouched()
+    {
+        var r1 = await Create(1);
+        SimulateCancelThenRebook(r1);
+
+        var result = await _service.CancelAsync(1, r1.ReservationId);
+
+        AssertViolation(result, ViolationKind.Conflict, ApiErrorCodes.ReservationNotActionable);
+        Assert.Equal(CopyStatus.Reserved, _repo.Copies[r1.BookCopyId].Status); // vẫn thuộc đơn 901
+        Assert.Equal(ReservationStatus.Pending, _repo.Reservations[901].Status);
+        Assert.Equal(2, _repo.Books[10].AvailableCopies);
+        _repo.AssertConsistent();
+    }
+
+    [Fact]
+    public async Task AC_04_BR_09_BR_38_ExpireDue_ReservationChangedWhileWaitingForLock_Skipped_OtherReadersCopyUntouched()
+    {
+        var r1 = await Create(1);
+        _clock.Now = T0.AddHours(100);
+        SimulateCancelThenRebook(r1);
+
+        var result = await _service.ExpireDueAsync();
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, result.Value);
+        Assert.Equal(ReservationStatus.Cancelled, _repo.Reservations[r1.ReservationId].Status); // không bị ghi đè thành Expired
+        Assert.Equal(CopyStatus.Reserved, _repo.Copies[r1.BookCopyId].Status);
+        Assert.Equal(ReservationStatus.Pending, _repo.Reservations[901].Status);
+        Assert.Equal(2, _repo.Books[10].AvailableCopies);
+        _repo.AssertConsistent();
     }
 
     // ================= AC-04: tồn kho nhất quán qua chuỗi thao tác ngẫu nhiên =================
