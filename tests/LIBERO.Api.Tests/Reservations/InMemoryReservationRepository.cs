@@ -1,4 +1,5 @@
 using LIBERO.Api.Domain;
+using LIBERO.Api.Loans;
 using LIBERO.Api.Reservations;
 using LIBERO.Contracts.Books;
 using LIBERO.Contracts.Reservations;
@@ -10,14 +11,16 @@ namespace LIBERO.Api.Tests.Reservations;
 /// <summary>
 /// Repository giả trong bộ nhớ, tuân cùng hợp đồng với bản PostgreSQL: transaction rollback khi thất bại,
 /// khóa bản sao tăng dần rồi mới khóa đầu sách (ghi vào <see cref="LockLog"/>), sequence không rollback.
-/// Không thay thế test đồng thời trên PostgreSQL thật (BE-311).
+/// Cũng cài <see cref="ILoanRepository"/> (xem <c>InMemoryReservationRepository.Loans.cs</c>) trên cùng dữ liệu, để test chạy
+/// được luồng đặt giữ → xác nhận → mượn. Không thay thế test đồng thời trên PostgreSQL thật (BE-311).
 /// </summary>
-public sealed class InMemoryReservationRepository : IReservationRepository
+public sealed partial class InMemoryReservationRepository : IReservationRepository, ILoanRepository
 {
     public Dictionary<int, ReaderRecord> Readers { get; private set; } = [];
     public Dictionary<int, BookRecord> Books { get; private set; } = [];
     public Dictionary<int, CopyRecord> Copies { get; private set; } = [];
     public Dictionary<int, ReservationRecord> Reservations { get; private set; } = [];
+    public Dictionary<int, LoanRecord> Loans { get; private set; } = [];
 
     public List<string> LockLog { get; } = [];
     public int Commits { get; private set; }
@@ -47,10 +50,10 @@ public sealed class InMemoryReservationRepository : IReservationRepository
     {
         if (_inFlight is not null)
         {
-            var live = (Readers, Books, Copies, Reservations);
+            var live = (Readers, Books, Copies, Reservations, Loans);
             Restore(_inFlight);
             change(this);
-            (Readers, Books, Copies, Reservations) = live;
+            (Readers, Books, Copies, Reservations, Loans) = live;
         }
         change(this);
     }
@@ -58,7 +61,12 @@ public sealed class InMemoryReservationRepository : IReservationRepository
     // ---------- Dữ liệu mẫu ----------
 
     public ReaderRecord AddReader(int id, UserStatus status = UserStatus.Active, decimal fines = 0m)
-        => Readers[id] = new ReaderRecord { UserId = id, Status = status, UnpaidFineAmount = fines };
+        => Readers[id] = new ReaderRecord
+        {
+            UserId = id, UserCode = UserCodeOf(id), FullName = $"Độc giả {id}", Status = status, UnpaidFineAmount = fines
+        };
+
+    public static string UserCodeOf(int id) => $"225{id:D5}";
 
     /// <summary>Tạo đầu sách với <paramref name="copyCount"/> bản sao Available/Good, id bản sao liên tiếp từ <paramref name="firstCopyId"/>.</summary>
     public BookRecord AddBook(int bookId, int copyCount, int firstCopyId = 1)
@@ -178,7 +186,8 @@ public sealed class InMemoryReservationRepository : IReservationRepository
     private Snapshot_ Snapshot() => new(
         Readers.ToDictionary(p => p.Key, p => new ReaderRecord
         {
-            UserId = p.Value.UserId, Status = p.Value.Status, UnpaidFineAmount = p.Value.UnpaidFineAmount
+            UserId = p.Value.UserId, UserCode = p.Value.UserCode, FullName = p.Value.FullName,
+            Status = p.Value.Status, UnpaidFineAmount = p.Value.UnpaidFineAmount
         }),
         Books.ToDictionary(p => p.Key, p => new BookRecord
         {
@@ -195,7 +204,8 @@ public sealed class InMemoryReservationRepository : IReservationRepository
             ReservationId = p.Value.ReservationId, Code = p.Value.Code, ReaderId = p.Value.ReaderId,
             BookId = p.Value.BookId, BookCopyId = p.Value.BookCopyId, Status = p.Value.Status,
             ReservedAt = p.Value.ReservedAt, ExpiresAt = p.Value.ExpiresAt, ProcessedAt = p.Value.ProcessedAt
-        }));
+        }),
+        Loans.ToDictionary(p => p.Key, p => CloneLoan(p.Value)));
 
     private void Restore(Snapshot_ s)
     {
@@ -203,13 +213,15 @@ public sealed class InMemoryReservationRepository : IReservationRepository
         Books = s.Books;
         Copies = s.Copies;
         Reservations = s.Reservations;
+        Loans = s.Loans;
     }
 
     private sealed record Snapshot_(
         Dictionary<int, ReaderRecord> Readers,
         Dictionary<int, BookRecord> Books,
         Dictionary<int, CopyRecord> Copies,
-        Dictionary<int, ReservationRecord> Reservations);
+        Dictionary<int, ReservationRecord> Reservations,
+        Dictionary<int, LoanRecord> Loans);
 
     // ---------- Bất biến tồn kho (AC-04, BR-09, BR-40) ----------
 
