@@ -69,7 +69,7 @@ internal sealed class BookConfiguration : IEntityTypeConfiguration<Book>
 
         b.HasIndex(x => x.Isbn).IsUnique().HasDatabaseName("uq_books_isbn");
         b.HasIndex(x => new { x.CategoryId, x.IsActive }).HasDatabaseName("ix_books_category_active");
-        // ix_books_title_lower (lower(title)) là index biểu thức, có trong migration.
+        // ix_books_title_lower (lower(title)) và ix_books_search_text_gin (pg_trgm gin_trgm_ops) là index biểu thức/operator class, có trong migration.
     }
 }
 

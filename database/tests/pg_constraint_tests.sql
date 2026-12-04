@@ -221,4 +221,21 @@ SELECT pg_temp.expect_error('users: a reader with loan/audit history cannot be d
 SELECT pg_temp.expect_error('book_copies: a copy with loan history cannot be deleted',
     $$DELETE FROM book_copies WHERE book_copy_id = 900004$$, '23503');
 
+-- ---------------------------------------------------------------- catalog search_text & GIN index (BE-201)
+SELECT pg_temp.assert_true('search: pg_trgm and unaccent extensions are installed',
+    (SELECT count(*) = 2 FROM pg_extension WHERE extname IN ('pg_trgm', 'unaccent')));
+SELECT pg_temp.assert_true('search: ix_books_search_text_gin uses gin_trgm_ops',
+    EXISTS (
+        SELECT 1 FROM pg_indexes
+        WHERE schemaname = 'public' AND tablename = 'books' AND indexname = 'ix_books_search_text_gin'
+          AND indexdef ILIKE '%USING gin%' AND indexdef ILIKE '%gin_trgm_ops%'
+    ));
+INSERT INTO authors(author_id, author_name) VALUES (900002, 'Đồng Tác Giả Đỗ') ON CONFLICT DO NOTHING;
+INSERT INTO book_authors(book_id, author_id, author_order) VALUES (900001, 900002, 2) ON CONFLICT DO NOTHING;
+SELECT pg_temp.assert_true('search: trigger populates search_text for all co-authors without accents',
+    (SELECT search_text LIKE '%dong tac gia do%' FROM books WHERE book_id = 900001));
+UPDATE authors SET author_name = 'Tên Đã Đổi' WHERE author_id = 900002;
+SELECT pg_temp.assert_true('search: updating author_name refreshes books.search_text',
+    (SELECT search_text LIKE '%ten da doi%' FROM books WHERE book_id = 900001));
+
 ROLLBACK;

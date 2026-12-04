@@ -8,6 +8,10 @@
 SET client_encoding = 'UTF8';
 BEGIN;
 
+-- Accent/case-insensitive search extensions for books.search_text (FR-CAT-01, NFR-02).
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS unaccent;
+
 -- Human-readable codes (RS-1042, TX-2401 in the prototype). Sequences keep code generation race-free.
 CREATE SEQUENCE IF NOT EXISTS reservation_code_seq START WITH 1001;
 CREATE SEQUENCE IF NOT EXISTS loan_code_seq START WITH 2401;
@@ -327,8 +331,102 @@ CREATE OR REPLACE TRIGGER trg_audit_logs_append_only
     BEFORE UPDATE OR DELETE ON audit_logs
     FOR EACH ROW EXECUTE FUNCTION fn_audit_logs_append_only();
 
+-- FR-CAT-01, NFR-02: normalize and maintain books.search_text across books, book_authors and authors.
+CREATE OR REPLACE FUNCTION fn_normalize_search_text(input_text text)
+RETURNS text
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT trim(regexp_replace(
+        lower(translate(unaccent(coalesce(input_text, '')), 'đĐ', 'dd')),
+        '\s+', ' ', 'g'
+    ));
+$$;
+
+CREATE OR REPLACE FUNCTION fn_build_book_search_text(
+    p_book_id bigint,
+    p_title text,
+    p_isbn text,
+    p_call_number text
+)
+RETURNS varchar(1000)
+LANGUAGE sql
+STABLE
+AS $$
+    SELECT left(trim(regexp_replace(concat_ws(' ',
+        fn_normalize_search_text(p_title),
+        (
+            SELECT string_agg(fn_normalize_search_text(a.author_name), ' ' ORDER BY ba.author_order, a.author_id)
+            FROM book_authors ba
+            JOIN authors a ON a.author_id = ba.author_id
+            WHERE ba.book_id = p_book_id
+        ),
+        fn_normalize_search_text(p_isbn),
+        lower(regexp_replace(coalesce(p_isbn, ''), '[-\s]+', '', 'g')),
+        fn_normalize_search_text(p_call_number)
+    ), '\s+', ' ', 'g')), 1000)::varchar(1000);
+$$;
+
+CREATE OR REPLACE FUNCTION fn_trg_books_search_text()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    NEW.search_text := fn_build_book_search_text(NEW.book_id, NEW.title, NEW.isbn, NEW.call_number);
+    RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE TRIGGER trg_books_refresh_search_text
+    BEFORE INSERT OR UPDATE OF title, isbn, call_number ON books
+    FOR EACH ROW EXECUTE FUNCTION fn_trg_books_search_text();
+
+CREATE OR REPLACE FUNCTION fn_trg_book_authors_search_text()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' AND OLD.book_id IS DISTINCT FROM NEW.book_id THEN
+        UPDATE books
+        SET search_text = fn_build_book_search_text(book_id, title, isbn, call_number)
+        WHERE book_id = OLD.book_id;
+    END IF;
+
+    UPDATE books
+    SET search_text = fn_build_book_search_text(book_id, title, isbn, call_number)
+    WHERE book_id = COALESCE(NEW.book_id, OLD.book_id);
+
+    RETURN NULL;
+END;
+$$;
+
+CREATE OR REPLACE TRIGGER trg_book_authors_refresh_search_text
+    AFTER INSERT OR UPDATE OR DELETE ON book_authors
+    FOR EACH ROW EXECUTE FUNCTION fn_trg_book_authors_search_text();
+
+CREATE OR REPLACE FUNCTION fn_trg_authors_search_text()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    IF OLD.author_name IS DISTINCT FROM NEW.author_name THEN
+        UPDATE books b
+        SET search_text = fn_build_book_search_text(b.book_id, b.title, b.isbn, b.call_number)
+        FROM book_authors ba
+        WHERE ba.book_id = b.book_id AND ba.author_id = NEW.author_id;
+    END IF;
+
+    RETURN NULL;
+END;
+$$;
+
+CREATE OR REPLACE TRIGGER trg_authors_refresh_search_text
+    AFTER UPDATE OF author_name ON authors
+    FOR EACH ROW EXECUTE FUNCTION fn_trg_authors_search_text();
+
 -- Indexes for catalog, circulation, reservations, fines, notifications and audit.
 CREATE INDEX IF NOT EXISTS ix_books_title_lower ON books (lower(title));
+CREATE INDEX IF NOT EXISTS ix_books_search_text_gin ON books USING gin (search_text gin_trgm_ops);
 CREATE INDEX IF NOT EXISTS ix_books_category_active ON books(category_id, is_active);
 CREATE INDEX IF NOT EXISTS ix_book_authors_author ON book_authors(author_id, book_id);
 CREATE INDEX IF NOT EXISTS ix_book_copies_book_status ON book_copies(book_id, status);

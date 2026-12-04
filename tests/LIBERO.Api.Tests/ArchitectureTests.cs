@@ -60,7 +60,7 @@ public class ArchitectureTests
     [Fact]
     public void NFR_13_Domain_IsPure_NoDependencyOnDataAccessOrFeatureFolders()
     {
-        foreach (var forbidden in new[] { "LIBERO.Api.Data", "LIBERO.Api.Persistence", "LIBERO.Api.Reservations", "LIBERO.Api.Loans", "LIBERO.Api.Auth", "LIBERO.Api.Auditing", "LIBERO.Api.Notifications" })
+        foreach (var forbidden in new[] { "LIBERO.Api.Data", "LIBERO.Api.Persistence", "LIBERO.Api.Reservations", "LIBERO.Api.Loans", "LIBERO.Api.Auth", "LIBERO.Api.Auditing", "LIBERO.Api.Notifications", "LIBERO.Api.Catalog" })
             Assert.Empty(Violations("LIBERO.Api.Domain", forbidden));
         Assert.DoesNotContain(TypesIn("LIBERO.Api.Domain").SelectMany(DependenciesOf),
             t => t.Namespace?.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal) == true);
