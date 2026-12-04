@@ -1,0 +1,23 @@
+sequenceDiagram
+  autonumber
+  participant T as Scheduler - Hosted Service
+  participant S as Service Layer
+  participant D as PostgreSQL
+  participant M as SMTP Server
+  loop Mỗi 10 phút - ExpireReservationsJob
+    T->>S: Quét đơn Pending hoặc Confirmed quá hạn
+    S->>D: Reservation = Expired, copy = Available, available_copies + 1
+    S->>D: Tạo Notification cho độc giả
+  end
+  loop Hằng ngày 01:00 - MarkOverdueJob
+    T->>S: Quét Loan Borrowed có DueDate nhỏ hơn hôm nay
+    S->>D: Loan = Overdue, tính phạt tạm
+    S->>D: Tạo Notification cho độc giả và thủ thư
+  end
+  loop Nhắc hạn - DueReminderJob 08:00, ReservationExpiryReminderJob mỗi giờ
+    T->>S: Tìm phiếu còn 2 ngày hoặc đơn còn dưới 12 giờ
+    S->>M: Gửi email nhắc
+    alt SMTP lỗi
+      S->>D: Ghi log, Notification cảnh báo cho Admin
+    end
+  end

@@ -1,0 +1,23 @@
+flowchart LR
+  subgraph T1["Tầng trình bày"]
+    WPF["WPF Desktop Client<br/>.NET 8<br/>Reader / Kiosk<br/>Librarian • Admin"]
+    DEV["Thiết bị ngoại vi<br/>Máy quét mã vạch<br/>Máy in"]
+  end
+  subgraph T2["Tầng ứng dụng - ASP.NET Core 8 Web API"]
+    API["API Host<br/>JWT • RBAC<br/>Validation"]
+    SVC["Service Layer<br/>Auth • Loan • Reservation<br/>Inventory • Report<br/>Notification • Config"]
+    REPO["Repository Layer<br/>EF Core 8 + Npgsql<br/>Transaction • FOR UPDATE"]
+    JOB["Background Jobs<br/>Hết hạn giữ • Quá hạn<br/>Nhắc hạn • Sao lưu"]
+    API --> SVC --> REPO
+    JOB --> SVC
+  end
+  subgraph T3["Tầng dữ liệu và dịch vụ ngoài"]
+    DB[("PostgreSQL 16<br/>14 bảng")]
+    SMTP["SMTP Server<br/>OTP • Thông báo"]
+    REDIS["Redis Cache<br/>tùy chọn"]
+  end
+  DEV -.- WPF
+  WPF -- "HTTPS / JSON + JWT" --> API
+  REPO --> DB
+  SVC -- "STARTTLS 587" --> SMTP
+  SVC -. "cache" .-> REDIS

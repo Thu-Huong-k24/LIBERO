@@ -1,0 +1,24 @@
+flowchart TD
+  A(["Bắt đầu"]) --> B["Quét barcode sách trả"]
+  B --> C{"Có Loan Borrowed<br/>hoặc Overdue?"}
+  C -- "không" --> X["404 Không tìm thấy phiếu mượn"]
+  C -- "có" --> D["Hiển thị độc giả, hạn trả, số ngày trễ<br/>Thủ thư chọn tình trạng"]
+  D --> E{"Tình trạng?"}
+  E -- "Tốt" --> G["Phạt = ngày trễ x FineRate"]
+  E -- "Hỏng hoặc Mất" --> H["Phạt = ngày trễ x FineRate<br/>+ 100% giá + 20.000"]
+  G --> I["BEGIN, Loan = Returned, ghi ReturnDate"]
+  H --> I
+  I --> K{"Tình trạng Tốt?"}
+  K -- "có" --> L["copy = Available<br/>available_copies + 1"]
+  K -- "không" --> M["copy = Withdrawn<br/>không cộng tồn"]
+  L --> N{"Tổng thu lớn hơn 0?"}
+  M --> N
+  N -- "không" --> Q["COMMIT, in biên nhận"]
+  N -- "có" --> O["Tạo Fine Unpaid"]
+  O --> P{"Đã thu tiền mặt?"}
+  P -- "có" --> S["Fine = Paid<br/>PaidAt, CollectedBy"]
+  P -- "không" --> T["Fine giữ Unpaid<br/>độc giả bị khóa mượn mới"]
+  S --> Q
+  T --> Q
+  X --> Z(["Kết thúc"])
+  Q --> Z

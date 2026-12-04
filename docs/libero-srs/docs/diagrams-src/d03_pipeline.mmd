@@ -1,0 +1,11 @@
+flowchart LR
+  S1["1. Transport<br/>HTTPS + JSON<br/>Bearer JWT"] --> S2["2. Authentication<br/>JWT hợp lệ?"]
+  S2 -- "không" --> E1(["401"])
+  S2 --> S3["3. Authorization<br/>RBAC theo vai trò"]
+  S3 -- "không đủ quyền" --> E2(["403"])
+  S3 --> S4["4. Validation<br/>kiểu, độ dài, định dạng"]
+  S4 -- "sai" --> E3(["400"])
+  S4 --> S5["5. Business rules<br/>hạn mức, nợ phạt, tồn kho"]
+  S5 -- "vi phạm" --> E4(["409"])
+  S5 --> S6["6. Transaction<br/>FOR UPDATE, commit<br/>lỗi thì rollback"]
+  S6 --> S7["7. Side effects<br/>Audit Log, Notification,<br/>email, trả DTO"]

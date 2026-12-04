@@ -1,0 +1,30 @@
+sequenceDiagram
+  autonumber
+  actor L as Thủ thư
+  participant C as WPF Client
+  participant A as API - LoanService
+  participant D as PostgreSQL
+  L->>C: Quét barcode sách trả
+  C->>A: GET /counter/return/{barcode}
+  A->>D: Tìm Loan Borrowed hoặc Overdue theo barcode
+  A-->>C: Độc giả, hạn trả, số ngày trễ
+  L->>C: Chọn tình trạng Tốt, Hỏng hoặc Mất
+  C->>A: GET /counter/return/{barcode}/calculation
+  A-->>C: Phạt quá hạn + đền bù, tổng thu (BR-05, BR-06)
+  L->>C: Xác nhận trả sách, tích Đã thu tiền mặt nếu có thu
+  C->>A: POST /counter/return
+  A->>D: BEGIN, Loan = Returned, ghi ReturnDate
+  alt Tình trạng Tốt
+    A->>D: copy = Available, available_copies + 1
+  else Hỏng hoặc Mất
+    A->>D: copy = Withdrawn, không cộng tồn (BR-18)
+  end
+  opt Tổng thu lớn hơn 0
+    A->>D: INSERT Fine Unpaid, reason
+  end
+  A->>D: Ghi AuditLog, COMMIT
+  opt Đã thu tiền mặt
+    C->>A: PUT /fines/{id}/collect
+    A->>D: Fine = Paid, PaidAt, CollectedBy (BR-16)
+  end
+  A-->>C: 200 OK, dữ liệu biên nhận

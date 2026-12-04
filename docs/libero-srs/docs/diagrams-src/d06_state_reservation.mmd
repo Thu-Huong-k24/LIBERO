@@ -1,0 +1,13 @@
+stateDiagram-v2
+  [*] --> Pending : Reader đặt giữ thành công (BR-15)
+  Pending --> Confirmed : Thủ thư xác nhận (BR-14)
+  Pending --> Rejected : Thủ thư từ chối, hoàn tồn +1
+  Pending --> Cancelled : Reader hủy trước hạn
+  Confirmed --> Cancelled : Reader hủy trước hạn
+  Pending --> Expired : quá ReserveHours (job)
+  Confirmed --> Expired : quá ReserveHours (job)
+  Confirmed --> Completed : lập phiếu mượn từ bản đã giữ (BR-13)
+  Rejected --> [*]
+  Cancelled --> [*]
+  Expired --> [*]
+  Completed --> [*]

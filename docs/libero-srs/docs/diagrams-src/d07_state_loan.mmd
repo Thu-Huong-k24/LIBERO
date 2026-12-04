@@ -1,0 +1,7 @@
+stateDiagram-v2
+  [*] --> Borrowed : Xác nhận mượn tại quầy, DueDate = BorrowDate + LoanDays
+  Borrowed --> Borrowed : Gia hạn +7 ngày, RenewCount = 1 (BR-03)
+  Borrowed --> Overdue : quá DueDate chưa trả (BR-17)
+  Borrowed --> Returned : Thủ thư xác nhận trả
+  Overdue --> Returned : Thủ thư xác nhận trả, tính phạt (BR-05)
+  Returned --> [*]

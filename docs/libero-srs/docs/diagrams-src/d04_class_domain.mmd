@@ -1,0 +1,98 @@
+classDiagram
+  direction LR
+  class User {
+    +int userId
+    +string userCode
+    +string email
+    +string identityNumber
+    +string role
+    +string status
+    +int failedLoginCount
+  }
+  class Category {
+    +int categoryId
+    +string categoryName
+    +string parentCode
+  }
+  class Author {
+    +int authorId
+    +string authorName
+  }
+  class Book {
+    +int bookId
+    +string isbn
+    +string title
+    +decimal price
+    +int totalCopies
+    +int availableCopies
+    +decimal ratingAverage
+    +bool isActive
+    +displayStatus()
+  }
+  class BookCopy {
+    +int bookCopyId
+    +string barcode
+    +string conditionStatus
+    +string status
+  }
+  class Reservation {
+    +string code
+    +datetime reservedAt
+    +datetime expirationDate
+    +string status
+  }
+  class Loan {
+    +string code
+    +datetime borrowDate
+    +datetime dueDate
+    +datetime returnDate
+    +int renewCount
+    +string status
+  }
+  class Fine {
+    +decimal amount
+    +string reason
+    +string status
+    +datetime paidAt
+  }
+  class Review {
+    +int rating
+    +string comment
+  }
+  class Wishlist {
+    +int userId
+    +int bookId
+  }
+  class Notification {
+    +string level
+    +string title
+    +bool isRead
+  }
+  class SystemConfig {
+    +string configKey
+    +string configValue
+  }
+  class AuditLog {
+    +string action
+    +string tableName
+    +int recordId
+  }
+  Author "1" --> "*" Book
+  Category "1" --> "*" Book
+  Category "0..1" --> "*" Category : parent
+  Book "1" *-- "*" BookCopy
+  User "1" --> "*" Reservation
+  Book "1" --> "*" Reservation
+  BookCopy "1" --> "0..1" Reservation : giữ
+  User "1" --> "*" Loan : độc giả
+  User "1" --> "*" Loan : thủ thư lập phiếu
+  BookCopy "1" --> "*" Loan
+  Reservation "0..1" --> "0..1" Loan : mượn từ đơn giữ
+  Loan "1" --> "0..*" Fine
+  User "1" --> "*" Review
+  Book "1" --> "*" Review
+  User "1" --> "*" Wishlist
+  Book "1" --> "*" Wishlist
+  User "1" --> "*" Notification
+  User "1" --> "*" AuditLog
+  User "1" --> "*" SystemConfig : updatedBy

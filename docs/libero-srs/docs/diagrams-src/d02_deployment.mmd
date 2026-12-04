@@ -1,0 +1,20 @@
+flowchart LR
+  subgraph N1["Máy quầy thủ thư / Kiosk - Windows 10/11"]
+    APP["Ứng dụng WPF<br/>.NET 8 Desktop Runtime<br/>ClickOnce / MSIX"]
+    HW["Máy quét mã vạch USB HID<br/>Máy in mặc định của OS"]
+  end
+  subgraph N2["Server ứng dụng"]
+    RP["Reverse proxy HTTPS<br/>TLS, HTTP chuyển 308"]
+    KES["ASP.NET Core 8 - Kestrel<br/>API + Background Jobs"]
+    RP --> KES
+  end
+  subgraph N3["Server dữ liệu"]
+    PG[("Container elibrary_postgres<br/>postgres:16-alpine<br/>volume pgdata<br/>host 5433 -> 5432")]
+    BK["BackupJob 02:00<br/>pg_dump, giữ 7 bản"]
+    BK --> PG
+  end
+  SM["SMTP Server<br/>vd smtp.gmail.com:587"]
+  HW --- APP
+  APP -- "HTTPS / JSON" --> RP
+  KES -- "TCP 5432, Npgsql" --> PG
+  KES -- "STARTTLS" --> SM

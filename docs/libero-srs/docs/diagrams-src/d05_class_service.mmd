@@ -1,0 +1,75 @@
+classDiagram
+  direction LR
+  class Controllers {
+    <<API Host>>
+    JWT, RBAC, validation
+  }
+  class AuthService {
+    <<service>>
+    login() register()
+    requestOtp() verifyOtp() resetPassword()
+  }
+  class LoanService {
+    <<service>>
+    checkCard() scan() checkout()
+    returnBook() renew() collectFine()
+  }
+  class ReservationService {
+    <<service>>
+    reserve() cancel()
+    confirm() reject() expire()
+  }
+  class InventoryService {
+    <<service>>
+    addBook() addCopies() deactivate()
+    importExcel() exportData()
+  }
+  class ReportService {
+    <<service>>
+    kpi() trend() topBooks() exportFile()
+  }
+  class NotificationService {
+    <<service>>
+    notify() sendEmail()
+  }
+  class ConfigService {
+    <<service>>
+    getParams() updateParams() smtp()
+  }
+  class ExpireReservationsJob {
+    <<job>>
+  }
+  class MarkOverdueJob {
+    <<job>>
+  }
+  class ReminderJobs {
+    <<job>>
+  }
+  class BackupJob {
+    <<job>>
+  }
+  class Repositories {
+    <<repository>>
+    EF Core 8 - Npgsql
+    transaction, FOR UPDATE
+  }
+  Controllers --> AuthService
+  Controllers --> LoanService
+  Controllers --> ReservationService
+  Controllers --> InventoryService
+  Controllers --> ReportService
+  Controllers --> ConfigService
+  LoanService --> NotificationService
+  ReservationService --> NotificationService
+  AuthService --> NotificationService
+  ExpireReservationsJob --> ReservationService
+  MarkOverdueJob --> LoanService
+  ReminderJobs --> NotificationService
+  AuthService --> Repositories
+  LoanService --> Repositories
+  ReservationService --> Repositories
+  InventoryService --> Repositories
+  ReportService --> Repositories
+  ConfigService --> Repositories
+  NotificationService --> Repositories
+  BackupJob --> Repositories

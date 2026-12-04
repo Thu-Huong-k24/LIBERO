@@ -1,0 +1,21 @@
+flowchart TD
+  A(["Thủ thư mở Quản lý kho sách"]) --> B{"Chọn thao tác"}
+  B -- "Thêm sách" --> C["Nhập hoặc quét ISBN, Tra cứu"]
+  C --> D{"ISBN đã tồn tại?"}
+  D -- "có" --> E["Tự điền thông tin, chỉ nhập thêm bản sao"]
+  D -- "không" --> F["Nhập thông tin thư mục, ảnh bìa"]
+  E --> G["Nhập số bản, tình trạng, tầng, kệ, barcode bắt đầu"]
+  F --> G
+  G --> H{"Dải barcode trùng<br/>hoặc không hợp lệ?"}
+  H -- "có" --> I["Báo lỗi, không tạo dữ liệu"]
+  H -- "không" --> J["Lưu, sinh bản sao,<br/>tính lại total, available, trạng thái"]
+  B -- "Import Excel" --> K["Chọn file tối đa 10 MB"]
+  K --> L["Xem trước kết quả từng dòng"]
+  L --> M["Nhập các dòng hợp lệ, bỏ dòng lỗi"]
+  M --> J
+  B -- "Xóa sách" --> N{"Đã có lịch sử mượn?"}
+  N -- "có" --> O["Vô hiệu hóa is_active = false"]
+  N -- "không" --> P["Xóa vật lý"]
+  J --> Q["Ghi AuditLog"]
+  O --> Q
+  P --> Q

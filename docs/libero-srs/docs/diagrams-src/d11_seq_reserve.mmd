@@ -1,0 +1,17 @@
+sequenceDiagram
+  autonumber
+  actor A as Độc giả A
+  actor B as Độc giả B
+  participant S as API - ReservationService
+  participant D as PostgreSQL
+  A->>S: POST /reservations (bookId)
+  B->>S: POST /reservations (bookId)
+  S->>D: A: BEGIN, SELECT bản sao cuối FOR UPDATE
+  D-->>S: A: nhận khóa, status = Available
+  S->>D: B: SELECT bản sao cuối FOR UPDATE
+  Note over D: B chờ tới khi A kết thúc transaction
+  S->>D: A: copy = Reserved, available_copies - 1, INSERT Reservation Pending, COMMIT
+  S-->>A: 201 Created, mã RS-xxxx, email xác nhận
+  D-->>S: B: nhận khóa, status = Reserved
+  S->>D: B: ROLLBACK
+  S-->>B: 409 ERR_CONFLICT_COPY (BR-39)
