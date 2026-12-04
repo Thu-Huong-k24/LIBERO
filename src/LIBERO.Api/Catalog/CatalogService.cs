@@ -78,10 +78,9 @@ public sealed class CatalogService(LiberoDbContext db) : ICatalogService
         if (normalized.Length > 0)
         {
             var pattern = $"%{TextNormalizer.EscapeLikePattern(normalized)}%";
-            var normalizedIsbn = TextNormalizer.NormalizeIsbn(query.Query);
-
-            if (normalizedIsbn.Length > 0 && !string.Equals(normalizedIsbn, normalized, StringComparison.Ordinal))
+            if (IsIsbnLikeQuery(query.Query))
             {
+                var normalizedIsbn = TextNormalizer.NormalizeIsbn(query.Query);
                 var isbnPattern = $"%{TextNormalizer.EscapeLikePattern(normalizedIsbn)}%";
                 booksQuery = booksQuery.Where(b =>
                     EF.Functions.Like(b.SearchText, pattern, "\\") ||
@@ -95,10 +94,22 @@ public sealed class CatalogService(LiberoDbContext db) : ICatalogService
 
         var totalCount = await booksQuery.CountAsync(ct);
 
+        var offset = ((long)query.Page - 1) * query.PageSize;
+        if (offset >= totalCount || offset > int.MaxValue)
+        {
+            return new PagedResult<BookSummaryDto>
+            {
+                Items = Array.Empty<BookSummaryDto>(),
+                Page = query.Page,
+                PageSize = query.PageSize,
+                TotalCount = totalCount
+            };
+        }
+
         var items = await booksQuery
             .OrderBy(b => b.Title)
             .ThenBy(b => b.BookId)
-            .Skip((query.Page - 1) * query.PageSize)
+            .Skip((int)offset)
             .Take(query.PageSize)
             .Select(b => new
             {
@@ -153,10 +164,41 @@ public sealed class CatalogService(LiberoDbContext db) : ICatalogService
         if (query.CategoryId is <= 0)
             errors[nameof(BookSearchQuery.CategoryId)] = ["Mã thể loại phải là số nguyên dương."];
 
+        if (query.Status.HasValue && !Enum.IsDefined(query.Status.Value))
+            errors[nameof(BookSearchQuery.Status)] = ["Trạng thái sách không hợp lệ."];
+
         if (query.PageSize > MaxPageSize)
             errors[nameof(BookSearchQuery.PageSize)] = [$"Số dòng mỗi trang không được vượt quá {MaxPageSize}."];
 
         if (errors.Count > 0)
             throw ApiException.Validation(errors);
+    }
+
+    private static bool IsIsbnLikeQuery(string? rawQuery)
+    {
+        if (string.IsNullOrWhiteSpace(rawQuery))
+            return false;
+
+        var trimmed = rawQuery.Trim();
+        var hasDigit = false;
+        var hasSeparator = false;
+
+        foreach (var ch in trimmed)
+        {
+            if (char.IsDigit(ch))
+            {
+                hasDigit = true;
+            }
+            else if (ch == '-' || char.IsWhiteSpace(ch))
+            {
+                hasSeparator = true;
+            }
+            else if (ch is not ('x' or 'X'))
+            {
+                return false;
+            }
+        }
+
+        return hasDigit && hasSeparator;
     }
 }
