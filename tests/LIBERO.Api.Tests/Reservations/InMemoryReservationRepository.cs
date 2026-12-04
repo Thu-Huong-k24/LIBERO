@@ -22,6 +22,7 @@ public sealed partial class InMemoryReservationRepository : IReservationReposito
     public Dictionary<int, CopyRecord> Copies { get; private set; } = [];
     public Dictionary<int, ReservationRecord> Reservations { get; private set; } = [];
     public Dictionary<int, LoanRecord> Loans { get; private set; } = [];
+    public Dictionary<int, FineRecord> Fines { get; private set; } = [];
 
     public List<string> LockLog { get; } = [];
     public int Commits { get; private set; }
@@ -51,10 +52,10 @@ public sealed partial class InMemoryReservationRepository : IReservationReposito
     {
         if (_inFlight is not null)
         {
-            var live = (Readers, Books, Copies, Reservations, Loans);
+            var live = (Readers, Books, Copies, Reservations, Loans, Fines);
             Restore(_inFlight);
             change(this);
-            (Readers, Books, Copies, Reservations, Loans) = live;
+            (Readers, Books, Copies, Reservations, Loans, Fines) = live;
         }
         change(this);
     }
@@ -64,15 +65,18 @@ public sealed partial class InMemoryReservationRepository : IReservationReposito
     public ReaderRecord AddReader(int id, UserStatus status = UserStatus.Active, decimal fines = 0m)
         => Readers[id] = new ReaderRecord
         {
-            UserId = id, UserCode = UserCodeOf(id), FullName = $"Độc giả {id}", Status = status, UnpaidFineAmount = fines
+            UserId = id, UserCode = UserCodeOf(id), FullName = $"Độc giả {id}", Email = $"reader{id}@test.local", Status = status, UnpaidFineAmount = fines
         };
 
     public static string UserCodeOf(int id) => $"225{id:D5}";
 
     /// <summary>Tạo đầu sách với <paramref name="copyCount"/> bản sao Available/Good, id bản sao liên tiếp từ <paramref name="firstCopyId"/>.</summary>
-    public BookRecord AddBook(int bookId, int copyCount, int firstCopyId = 1)
+    public BookRecord AddBook(int bookId, int copyCount, int firstCopyId = 1, decimal price = 100_000m)
     {
-        var book = Books[bookId] = new BookRecord { BookId = bookId, TotalCopies = copyCount, AvailableCopies = copyCount };
+        var book = Books[bookId] = new BookRecord
+        {
+            BookId = bookId, Title = $"Sách {bookId}", Price = price, TotalCopies = copyCount, AvailableCopies = copyCount
+        };
         for (var i = 0; i < copyCount; i++)
         {
             var id = firstCopyId + i;
@@ -188,12 +192,12 @@ public sealed partial class InMemoryReservationRepository : IReservationReposito
     private Snapshot_ Snapshot() => new(
         Readers.ToDictionary(p => p.Key, p => new ReaderRecord
         {
-            UserId = p.Value.UserId, UserCode = p.Value.UserCode, FullName = p.Value.FullName,
+            UserId = p.Value.UserId, UserCode = p.Value.UserCode, FullName = p.Value.FullName, Email = p.Value.Email,
             Status = p.Value.Status, UnpaidFineAmount = p.Value.UnpaidFineAmount
         }),
         Books.ToDictionary(p => p.Key, p => new BookRecord
         {
-            BookId = p.Value.BookId, IsActive = p.Value.IsActive,
+            BookId = p.Value.BookId, Title = p.Value.Title, Price = p.Value.Price, IsActive = p.Value.IsActive,
             TotalCopies = p.Value.TotalCopies, AvailableCopies = p.Value.AvailableCopies
         }),
         Copies.ToDictionary(p => p.Key, p => new CopyRecord
@@ -207,7 +211,8 @@ public sealed partial class InMemoryReservationRepository : IReservationReposito
             BookId = p.Value.BookId, BookCopyId = p.Value.BookCopyId, Status = p.Value.Status,
             ReservedAt = p.Value.ReservedAt, ExpiresAt = p.Value.ExpiresAt, ProcessedAt = p.Value.ProcessedAt
         }),
-        Loans.ToDictionary(p => p.Key, p => CloneLoan(p.Value)));
+        Loans.ToDictionary(p => p.Key, p => CloneLoan(p.Value)),
+        Fines.ToDictionary(p => p.Key, p => CloneFine(p.Value)));
 
     private void Restore(Snapshot_ s)
     {
@@ -216,6 +221,7 @@ public sealed partial class InMemoryReservationRepository : IReservationReposito
         Copies = s.Copies;
         Reservations = s.Reservations;
         Loans = s.Loans;
+        Fines = s.Fines;
     }
 
     private sealed record Snapshot_(
@@ -223,7 +229,8 @@ public sealed partial class InMemoryReservationRepository : IReservationReposito
         Dictionary<int, BookRecord> Books,
         Dictionary<int, CopyRecord> Copies,
         Dictionary<int, ReservationRecord> Reservations,
-        Dictionary<int, LoanRecord> Loans);
+        Dictionary<int, LoanRecord> Loans,
+        Dictionary<int, FineRecord> Fines);
 
     // ---------- Bất biến tồn kho (AC-04, BR-09, BR-40) ----------
 

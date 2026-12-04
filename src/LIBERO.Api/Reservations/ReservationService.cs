@@ -1,6 +1,8 @@
-using LIBERO.Api.Persistence;
 using LIBERO.Api.Domain;
+using LIBERO.Api.Notifications;
+using LIBERO.Api.Persistence;
 using LIBERO.Contracts.Books;
+using LIBERO.Contracts.Notifications;
 using LIBERO.Contracts.Reservations;
 using LIBERO.Contracts.Users;
 using Microsoft.Extensions.Logging;
@@ -11,13 +13,14 @@ namespace LIBERO.Api.Reservations;
 /// Logic đặt giữ (FR-RES-01…05, BR-04, BR-09, BR-14, BR-15, BR-38, BR-39) trên <see cref="IReservationRepository"/>.
 /// Mọi thao tác ghi chạy trong một transaction, khóa bản sao tăng dần rồi mới khóa đầu sách. Kết quả là
 /// <see cref="Result{T}"/>; tầng endpoint đổi <see cref="RuleViolation"/> sang <c>ApiException</c>.
-/// Chưa gồm gửi email/thông báo (BE-008, BE-009).
 /// </summary>
 public sealed class ReservationService(
     IReservationRepository repository,
     IBusinessParametersProvider parametersProvider,
     TimeProvider clock,
-    ILogger<ReservationService>? logger = null)
+    ILogger<ReservationService>? logger = null,
+    IEmailSender? emailSender = null,
+    INotificationService? notifications = null)
 {
     /// <summary>Tình trạng của bản sao có thể giữ/cho mượn (D-05): Good hoặc MinorDamage.</summary>
     private static bool IsUsable(CopyRecord c) => c.Condition is CopyCondition.Good or CopyCondition.MinorDamage;
@@ -75,9 +78,56 @@ public sealed class ReservationService(
                 ExpiresAt = now.AddHours(parameters.ReserveHours) // BR-04, chốt theo tham số lúc đặt (BR-35)
             };
             await repository.AddReservationAsync(reservation, ct);
+
+            if (notifications is not null)
+                await notifications.AddForRoleAsync(UserRole.Librarian, BuildCreatedNotification(reader, book, reservation), ct);
+
             await repository.SaveChangesAsync(ct);
+
+            if (emailSender is not null && !string.IsNullOrWhiteSpace(reader.Email))
+                await emailSender.QueueAsync(BuildConfirmationEmail(reader, book, copy, reservation), ct);
+
             return reservation;
         }, ct);
+
+    private static NotificationContent BuildCreatedNotification(ReaderRecord reader, BookRecord book, ReservationRecord reservation)
+    {
+        var readerLabel = string.IsNullOrWhiteSpace(reader.UserCode) ? reader.FullName : $"{reader.FullName} ({reader.UserCode})";
+        var bookTitle = string.IsNullOrWhiteSpace(book.Title) ? $"#{book.BookId}" : book.Title;
+        var message = $"Độc giả {readerLabel} vừa đặt giữ sách \"{bookTitle}\" (mã đơn {reservation.Code}).";
+        if (message.Length > NotificationContent.MaxMessage)
+            message = message[..(NotificationContent.MaxMessage - 3)] + "...";
+
+        return new NotificationContent(
+            NotificationType.Info,
+            "Yêu cầu đặt giữ sách mới",
+            message,
+            NotificationTargets.Desk,
+            NotificationTargets.DeskReservations,
+            reservation.Code);
+    }
+
+    private static EmailMessage BuildConfirmationEmail(
+        ReaderRecord reader, BookRecord book, CopyRecord copy, ReservationRecord reservation)
+    {
+        var expiresLocal = reservation.ExpiresAt.ToOffset(VietnamCalendar.Offset);
+        var bookTitle = string.IsNullOrWhiteSpace(book.Title) ? $"#{book.BookId}" : book.Title;
+        var subject = $"Xác nhận đặt giữ sách {reservation.Code}";
+        var body =
+            $"Xin chào {reader.FullName},\n\n" +
+            $"Yêu cầu đặt giữ sách của bạn đã được ghi nhận với mã đơn {reservation.Code}.\n" +
+            $"- Sách: {bookTitle}\n" +
+            $"- Mã bản sao: {copy.Barcode}\n" +
+            $"- Hạn nhận sách tại quầy: {expiresLocal:dd/MM/yyyy HH:mm} (giờ Việt Nam)\n\n" +
+            "Vui lòng đến quầy thư viện nhận sách trước thời hạn trên.";
+
+        return new EmailMessage(
+            reader.Email,
+            subject,
+            body,
+            reader.UserId,
+            $"reservation-created:{reservation.Code}");
+    }
 
     // ===== Độc giả hủy (DELETE /api/reservations/{id}/cancel) =====
 

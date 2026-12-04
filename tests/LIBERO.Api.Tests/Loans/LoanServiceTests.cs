@@ -715,11 +715,12 @@ public class LoanServiceTests
                     var cart = _repo.Copies.Keys.OrderBy(_ => random.Next()).Take(random.Next(1, 4)).ToArray();
                     await Borrow(reader, cart);
                     break;
-                case 6: // trả sách (làm bởi BE-303 sau này): mô phỏng bằng ngoại lệ để giữ vòng đời trọn vẹn
+                case 6: // trả sách (làm bởi BE-303 sau này): mô phỏng trả Good để giữ vòng đời trọn vẹn
                     if (_repo.Loans.Values.Where(l => l.Status != LoanStatus.Returned).OrderBy(_ => random.Next()).FirstOrDefault() is { } loan)
                     {
                         loan.Status = LoanStatus.Returned;
                         loan.ReturnDate = _clock.GetUtcNow();
+                        loan.ReturnCondition = ReturnCondition.Good;
                         _repo.Copies[loan.BookCopyId].Status = CopyStatus.Available;
                         _repo.Books[loan.BookId].AvailableCopies++;
                     }
