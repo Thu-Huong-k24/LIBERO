@@ -1,3 +1,4 @@
+using System.Globalization;
 using LIBERO.Api.Domain;
 using LIBERO.Api.Notifications;
 using LIBERO.Api.Persistence;
@@ -914,5 +915,126 @@ public class ReservationServiceTests
         Assert.False(dup.IsSuccess);
         Assert.Single(emails.Sent);
         Assert.Single(notifications.RoleNotifications);
+    }
+
+    private sealed class ThrowingEmailSender : IEmailSender
+    {
+        public Task<bool> QueueAsync(EmailMessage message, CancellationToken ct = default)
+            => throw new InvalidOperationException("SMTP outbox lỗi giả lập.");
+    }
+
+    [Theory]
+    [InlineData("khong-phai-email")]
+    [InlineData("Tên <a@b.com>")]
+    [InlineData("")]
+    public async Task BE_301_D_29_Create_InvalidOrMissingReaderEmail_StillSucceeds_WithoutQueuingEmail(string badEmail)
+    {
+        _repo.Readers[1] = new ReaderRecord
+        {
+            UserId = 1,
+            UserCode = InMemoryReservationRepository.UserCodeOf(1),
+            FullName = "Độc giả 1",
+            Email = badEmail,
+            Status = UserStatus.Active
+        };
+        var emails = new SpyEmailSender();
+        var service = new ReservationService(_repo, _parameters, _clock, emailSender: emails);
+
+        var result = await service.CreateAsync(1, 10);
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(emails.Sent);
+        Assert.Equal(1, _repo.Commits);
+        _repo.AssertConsistent();
+    }
+
+    [Fact]
+    public async Task BE_301_D_29_Create_OversizedReaderEmail_StillSucceeds_WithoutQueuingEmail()
+    {
+        var oversized = new string('a', 250) + "@test.com";
+        _repo.Readers[1] = new ReaderRecord
+        {
+            UserId = 1,
+            UserCode = InMemoryReservationRepository.UserCodeOf(1),
+            FullName = "Độc giả 1",
+            Email = oversized,
+            Status = UserStatus.Active
+        };
+        var emails = new SpyEmailSender();
+        var service = new ReservationService(_repo, _parameters, _clock, emailSender: emails);
+
+        var result = await service.CreateAsync(1, 10);
+
+        Assert.True(result.IsSuccess);
+        Assert.Empty(emails.Sent);
+    }
+
+    [Fact]
+    public async Task BE_301_D_29_Create_EmailQueueFailure_DoesNotRollbackReservation()
+    {
+        var service = new ReservationService(_repo, _parameters, _clock, emailSender: new ThrowingEmailSender());
+
+        var result = await service.CreateAsync(1, 10);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, _repo.Commits);
+        Assert.Equal(0, _repo.Rollbacks);
+        _repo.AssertConsistent();
+    }
+
+    [Fact]
+    public async Task BE_301_BR_11_Create_ConfirmationEmailUsesInvariantDateFormat_RegardlessOfServerCulture()
+    {
+        var emails = new SpyEmailSender();
+        var service = new ReservationService(_repo, _parameters, _clock, emailSender: emails);
+
+        var previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+            var result = await service.CreateAsync(1, 10);
+            Assert.True(result.IsSuccess);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+
+        var expectedLocal = T0.AddHours(72).ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+        var mail = Assert.Single(emails.Sent);
+        Assert.Contains(expectedLocal, mail.Body);
+        Assert.DoesNotContain(".", expectedLocal); // đảm bảo không dùng dấu chấm kiểu de-DE
+    }
+
+    [Fact]
+    public async Task BE_301_BR_15_Create_ConcurrentSameReaderSingleCopyBook_ReturnsDuplicateReservation_NotConcurrencyConflict()
+    {
+        _repo.AddBook(11, copyCount: 1, firstCopyId: 50);
+        _repo.BeforeLockCopies = (repo, bookId) =>
+        {
+            if (bookId != 11) return;
+            repo.ExternalCommit(r =>
+            {
+                r.Copies[50].Status = CopyStatus.Reserved;
+                r.Books[11].AvailableCopies = 0;
+                r.Reservations[900] = new ReservationRecord
+                {
+                    ReservationId = 900,
+                    Code = "RS-0900",
+                    ReaderId = 1,
+                    BookId = 11,
+                    BookCopyId = 50,
+                    Status = ReservationStatus.Pending,
+                    ReservedAt = T0,
+                    ExpiresAt = T0.AddHours(72)
+                };
+            });
+        };
+
+        var result = await _service.CreateAsync(1, 11);
+
+        AssertViolation(result, ViolationKind.Conflict, ApiErrorCodes.DuplicateReservation);
+        Assert.Equal(1, _repo.Rollbacks);
+        _repo.AssertConsistent();
     }
 }

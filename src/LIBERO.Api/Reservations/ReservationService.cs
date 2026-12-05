@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Net.Mail;
 using LIBERO.Api.Domain;
 using LIBERO.Api.Notifications;
 using LIBERO.Api.Persistence;
@@ -51,6 +53,9 @@ public sealed class ReservationService(
 
             // BR-38: khóa bản sao theo BookCopyId tăng dần, sau đó mới khóa đầu sách.
             var copies = await repository.LockCopiesOfBookAsync(bookId, ct);
+            // Kiểm tra lại sau khi có khóa: hai request đồng thời của cùng độc giả trên sách 1 bản sẽ trả DUPLICATE_RESERVATION thay vì CONCURRENCY_CONFLICT.
+            if (await repository.HasOpenReservationAsync(readerId, bookId, ct)) return Violations.DuplicateReservation();
+
             var copy = copies.Where(c => c.Status == CopyStatus.Available && IsUsable(c)).MinBy(c => c.BookCopyId);
             if (copy is null) return Violations.ConcurrencyConflict();
 
@@ -84,11 +89,41 @@ public sealed class ReservationService(
 
             await repository.SaveChangesAsync(ct);
 
-            if (emailSender is not null && !string.IsNullOrWhiteSpace(reader.Email))
-                await emailSender.QueueAsync(BuildConfirmationEmail(reader, book, copy, reservation), ct);
+            if (emailSender is not null)
+                await TryQueueConfirmationEmailAsync(reader, book, copy, reservation, ct);
 
             return reservation;
         }, ct);
+
+    private async Task TryQueueConfirmationEmailAsync(
+        ReaderRecord reader, BookRecord book, CopyRecord copy, ReservationRecord reservation, CancellationToken ct)
+    {
+        if (!IsValidEmailAddress(reader.Email))
+        {
+            if (!string.IsNullOrWhiteSpace(reader.Email))
+                logger?.LogWarning("Email độc giả {ReaderId} không hợp lệ nên bỏ qua gửi xác nhận đơn {ReservationCode}.", reader.UserId, reservation.Code);
+            return;
+        }
+
+        try
+        {
+            await emailSender!.QueueAsync(BuildConfirmationEmail(reader, book, copy, reservation), ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // D-29, UC-06 [E5]: lỗi xếp hàng email không được làm hỏng giao dịch đặt giữ.
+            logger?.LogWarning(ex, "Không xếp được email xác nhận cho đơn {ReservationCode}.", reservation.Code);
+        }
+    }
+
+    private static bool IsValidEmailAddress(string? email)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return false;
+        var trimmed = email.Trim();
+        return trimmed.Length <= 255
+            && MailAddress.TryCreate(trimmed, out var parsed)
+            && parsed.Address == trimmed;
+    }
 
     private static NotificationContent BuildCreatedNotification(ReaderRecord reader, BookRecord book, ReservationRecord reservation)
     {
@@ -111,6 +146,7 @@ public sealed class ReservationService(
         ReaderRecord reader, BookRecord book, CopyRecord copy, ReservationRecord reservation)
     {
         var expiresLocal = reservation.ExpiresAt.ToOffset(VietnamCalendar.Offset);
+        var expiresText = expiresLocal.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
         var bookTitle = string.IsNullOrWhiteSpace(book.Title) ? $"#{book.BookId}" : book.Title;
         var subject = $"Xác nhận đặt giữ sách {reservation.Code}";
         var body =
@@ -118,11 +154,11 @@ public sealed class ReservationService(
             $"Yêu cầu đặt giữ sách của bạn đã được ghi nhận với mã đơn {reservation.Code}.\n" +
             $"- Sách: {bookTitle}\n" +
             $"- Mã bản sao: {copy.Barcode}\n" +
-            $"- Hạn nhận sách tại quầy: {expiresLocal:dd/MM/yyyy HH:mm} (giờ Việt Nam)\n\n" +
+            $"- Hạn nhận sách tại quầy: {expiresText} (giờ Việt Nam)\n\n" +
             "Vui lòng đến quầy thư viện nhận sách trước thời hạn trên.";
 
         return new EmailMessage(
-            reader.Email,
+            reader.Email.Trim(),
             subject,
             body,
             reader.UserId,

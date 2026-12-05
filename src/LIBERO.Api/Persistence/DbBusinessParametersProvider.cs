@@ -60,15 +60,21 @@ public sealed class DbBusinessParametersProvider(LiberoDbContext db) : IBusiness
         };
     }
 
-    private static int ParsePositiveInt(string key, string json)
+    public static int ParsePositiveInt(string key, string json)
     {
         using var doc = JsonDocument.Parse(json);
-        if (doc.RootElement.ValueKind != JsonValueKind.Number || !doc.RootElement.TryGetInt32(out var value) || value <= 0)
+        if (doc.RootElement.ValueKind != JsonValueKind.Number
+            || !doc.RootElement.TryGetDecimal(out var dec)
+            || dec <= 0m
+            || dec != decimal.Truncate(dec)
+            || dec > int.MaxValue)
+        {
             throw new InvalidOperationException($"Tham số cấu hình '{key}' phải là số nguyên dương (giá trị hiện tại: {json}).");
-        return value;
+        }
+        return (int)dec;
     }
 
-    private static decimal ParsePositiveDecimal(string key, string json)
+    public static decimal ParsePositiveDecimal(string key, string json)
     {
         using var doc = JsonDocument.Parse(json);
         if (doc.RootElement.ValueKind != JsonValueKind.Number || !doc.RootElement.TryGetDecimal(out var value) || value <= 0m)

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using LIBERO.Api.Data;
 using LIBERO.Api.Data.Entities;
+using LIBERO.Api.Notifications;
 using LIBERO.Api.Persistence;
 using LIBERO.Api.Tests.Infrastructure;
 using LIBERO.Contracts.Books;
@@ -10,7 +11,9 @@ using LIBERO.Contracts.Common;
 using LIBERO.Contracts.Notifications;
 using LIBERO.Contracts.Reservations;
 using LIBERO.Contracts.Users;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace LIBERO.Api.Tests.Reservations;
@@ -403,6 +406,71 @@ public class ReservationEndpointsTests(PostgresFixture postgres) : IAsyncLifetim
         Assert.Equal(2, book.AvailableCopies);
         var reservations = await db.Reservations.Where(r => r.UserId == _readerId && r.BookId == _bookId).ToListAsync();
         Assert.Single(reservations);
+    }
+
+    [Fact]
+    public async Task BE_301_BR_15_BR_38_ConcurrentSameReaderSingleCopyBook_OneCreated_One409DuplicateReservation()
+    {
+        var c1 = _factory.CreateClient().AsRole(UserRole.Reader, _readerId);
+        var c2 = _factory.CreateClient().AsRole(UserRole.Reader, _readerId);
+
+        var responses = await Concurrent.SendTogetherAsync(
+            () => PostReservationAsync(c1, _singleCopyBookId),
+            () => PostReservationAsync(c2, _singleCopyBookId));
+
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
+        var conflict = Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
+        var error = await ReadErrorAsync(conflict);
+        Assert.Equal(ApiErrorCodes.DuplicateReservation, error.Code);
+
+        await using var db = NewDb();
+        var book = await db.Books.SingleAsync(b => b.BookId == _singleCopyBookId);
+        Assert.Equal(0, book.AvailableCopies);
+        var reservations = await db.Reservations.Where(r => r.UserId == _readerId && r.BookId == _singleCopyBookId).ToListAsync();
+        Assert.Single(reservations);
+    }
+
+    // ================= Email Outbox (BR-11, D-29) =================
+
+    [Fact]
+    public async Task BE_301_BR_11_D_29_WithOutboxEmailSender_QueuesConfirmationEmailInSameTransaction_AndSkipsInvalidEmail()
+    {
+        await using var outboxFactory = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+                services.AddScoped<IEmailSender, OutboxEmailSender>()));
+
+        var readerClient = outboxFactory.CreateClient().AsRole(UserRole.Reader, _readerId);
+        var createdResponse = await PostReservationAsync(readerClient, _bookId);
+        Assert.Equal(HttpStatusCode.Created, createdResponse.StatusCode);
+        var created = (await createdResponse.Content.ReadFromJsonAsync<ReservationDto>(Web))!;
+
+        // Đặt trùng thất bại không được ghi thêm dòng outbox
+        var duplicateResponse = await PostReservationAsync(readerClient, _bookId);
+        Assert.Equal(HttpStatusCode.Conflict, duplicateResponse.StatusCode);
+
+        await using (var db = NewDb())
+        {
+            var queued = await db.EmailOutbox.SingleAsync();
+            Assert.Equal(EmailStatus.Pending, queued.Status);
+            Assert.Equal(_readerId, queued.UserId);
+            Assert.Contains(created.ReservationCode, queued.Subject);
+            Assert.Contains(created.CopyBarcode!, queued.Body);
+            Assert.Equal($"reservation-created:{created.ReservationCode}", queued.DedupeKey);
+
+            // Đặt email không hợp lệ cho độc giả thứ hai → vẫn đặt giữ 201 thành công, không trả 500
+            var otherUser = await db.Users.SingleAsync(u => u.UserId == _otherReaderId);
+            otherUser.Email = "khong-hop-le";
+            await db.SaveChangesAsync();
+        }
+
+        var otherClient = outboxFactory.CreateClient().AsRole(UserRole.Reader, _otherReaderId);
+        var secondResponse = await PostReservationAsync(otherClient, _bookId);
+        Assert.Equal(HttpStatusCode.Created, secondResponse.StatusCode);
+
+        await using (var db = NewDb())
+        {
+            Assert.Single(await db.EmailOutbox.ToListAsync());
+        }
     }
 }
 
