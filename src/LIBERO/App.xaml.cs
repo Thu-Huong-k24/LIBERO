@@ -44,7 +44,7 @@ public partial class App : Application
         // Mỗi lát cắt (FE-101, FE-201, ...) chỉ thay đối số `api:` của nhóm mình bằng () => new ApiXxxService(api, ...).
         // Chưa có adapter mà bật cờ thì ServiceSelector báo lỗi ngay lúc khởi động.
         var authService = ServiceSelector.Pick<IAuthService>("Auth", apiOptions.UseAuth, () => new MockAuthService(), api: null);
-        var books = ServiceSelector.Pick<IBookService>("Catalog/Books", apiOptions.UseCatalog || apiOptions.UseBooks, () => new MockBookService(), api: null, flags: "Api:UseCatalog hoặc Api:UseBooks");
+        var books = ServiceSelector.Pick<IBookService>("Catalog/Books", apiOptions.UseCatalog || apiOptions.UseBooks, () => new MockBookService(), api: () => new ApiBookService(api), flags: "Api:UseCatalog hoặc Api:UseBooks");
         var loans = ServiceSelector.Pick<ILoanService>("Loans", apiOptions.UseLoans, () => new MockLoanService(), api: null);
         var users = ServiceSelector.Pick<IUserService>("Users", apiOptions.UseUsers, () => new MockUserService(), api: null);
         var reservations = ServiceSelector.Pick<IReservationService>("Reservations", apiOptions.UseReservations, () => new MockReservationService(), api: null);
