@@ -16,7 +16,7 @@ Nếu không thể chạy test (thiếu Docker, thiếu SDK…), nói rõ là **
 
 **Module có endpoint chỉ xong khi đã nối UI.** Ngoài bốn điều kiện trên, một module (lát cắt) chỉ được báo "xong" khi phần WPF tương ứng đã nối vào API thật, không để tích hợp dồn về cuối. Cụ thể:
 - Có `ApiXxxService` trong `src/LIBERO/Services/Api/`, implement đúng interface UI đang dùng; ViewModel và View không phải sửa vì lý do tích hợp.
-- Có test ở `tests/LogicHarness` cho adapter (DTO của Contracts → model UI, id `int` ↔ `string`, `ApiError` → kết quả cho UI).
+- Có test ở `tests/LogicHarness` (viết trong `tests/LIBERO.LogicTests/`, chạy qua `dotnet run --project tests/LogicHarness`) cho adapter (DTO của Contracts → model UI, id `int` ↔ `string`, `ApiError` → kết quả cho UI).
 - Cờ cấu hình của nhóm bật được và tắt được; tắt thì UI quay về mock mà không lỗi.
 - Đã chạy tay luồng chính trên WPF với API và dữ liệu seed, và báo rõ "đã chạy tay luồng X". Chưa chạy thì ghi "chưa chạy WPF", không báo "đã tích hợp".
 - `src/LIBERO` build xanh.
@@ -32,7 +32,7 @@ Backend-only hoặc job nền không có màn hình tương ứng thì ghi rõ "
 | **Thao tác tranh chấp** (đặt giữ, mượn, trả, hủy, từ chối, hết hạn, thu phạt, gia hạn) | Test **đồng thời** trên PostgreSQL thật: hai request cùng lúc → đúng một thành công, một nhận 409; tồn kho không bao giờ âm. |
 | **Service / domain logic** | Unit test không cần DB cho phần tính toán và máy trạng thái. |
 | **ViewModel (WPF)** | Test logic trong bộ `tests/LIBERO.LogicTests`; không test được XAML/giao diện bằng bộ này. |
-| **Adapter nối UI (`ApiXxxService`)** | Test ở `tests/LogicHarness`: ánh xạ DTO → model UI, đổi id `int` ↔ `string`, từng loại lỗi (401, 403, 400 có `FieldErrors`, 409 theo `Code`, 500, mất mạng) → kết quả cho UI. |
+| **Adapter nối UI (`ApiXxxService`)** | Test chạy qua `tests/LogicHarness` (viết trong `tests/LIBERO.LogicTests/`): ánh xạ DTO → model UI, đổi id `int` ↔ `string`, từng loại lỗi (401, 403, 400 có `FieldErrors`, 409 theo `Code`, 500, mất mạng) → kết quả cho UI. |
 | **Sửa lỗi (bug fix)** | Viết test tái hiện lỗi **trước**, thấy nó fail, rồi mới sửa. |
 
 Tên test ghi mã yêu cầu liên quan, ví dụ `FR_DESK_05_BR_05_ReturnOnDueDate_NoFine`, và commit message cũng ghi mã FR/BR/UC.
