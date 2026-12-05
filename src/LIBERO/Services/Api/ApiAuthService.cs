@@ -1,0 +1,117 @@
+using System.Text.Json;
+using LIBERO.Contracts.Auth;
+using LIBERO.Services.Auth;
+using ContractRole = LIBERO.Contracts.Users.UserRole;
+using UiRole = LIBERO.Models.UserRole;
+
+namespace LIBERO.Services.Api;
+
+/// <summary>
+/// FE-101 (phần 1): đăng nhập qua <c>POST /api/auth/login</c> (CONTRACT_MAPPING #1). Các thao tác còn lại của <see cref="IAuthService"/>
+/// (đăng ký, khôi phục mật khẩu) chưa có endpoint nên trả thất bại rõ ràng thay vì giả thành công: tắt cờ <c>Api:UseAuth</c> để dùng mock.
+/// <para>
+/// Thành công thì ghi token vào <see cref="ITokenStore"/> <b>trước</b> khi trả kết quả (giao diện bắt đầu phiên sau đó, xem
+/// <see cref="SessionTokenBinding"/>). Mã người dùng lấy từ claim <c>sub</c> của JWT (chỉ đọc, client không kiểm chữ ký: server mới là
+/// hàng rào bảo mật); vai trò lấy từ <see cref="LoginResponse.Role"/>.
+/// </para>
+/// <para>
+/// Giới hạn đã biết: <see cref="LoginResponse"/> không có họ tên và email, nên tên hiển thị tạm là chuỗi người dùng đã nhập cho tới khi
+/// nối <c>GET /me</c> (BE-103, FE-101 phần 2).
+/// </para>
+/// </summary>
+public sealed class ApiAuthService(ApiClient api, ITokenStore tokens) : IAuthService
+{
+    public const string NotConnectedMessage = "Chức năng này chưa kết nối API. Tắt cờ Api:UseAuth để dùng bản mock.";
+    public const string InvalidResponseMessage = "Máy chủ trả về thông tin đăng nhập không hợp lệ. Vui lòng thử lại.";
+
+    public async Task<AuthResult> SignInAsync(string userName, string password, CancellationToken cancellationToken = default)
+    {
+        var identifier = userName.Trim();
+
+        // Yêu cầu đăng nhập không được mang token cũ (nếu còn sót lại từ phiên trước).
+        tokens.Clear();
+
+        var result = await api.PostAsync<LoginResponse>(
+            "api/auth/login",
+            new LoginRequest { Identifier = identifier, Password = password },
+            cancellationToken);
+
+        if (!result.IsSuccess)
+            return AuthResult.Fail(FailureMessage(result.Failure!));
+
+        var response = result.Value!;
+        if (string.IsNullOrWhiteSpace(response.AccessToken)
+            || !TryReadSubject(response.AccessToken, out var userId)
+            || !TryMapRole(response.Role, out var role))
+        {
+            return AuthResult.Fail(InvalidResponseMessage);
+        }
+
+        tokens.Set(response.AccessToken);
+        return AuthResult.Ok(new AuthenticatedUser(
+            ApiIds.ToUi(userId),
+            FullName: identifier,
+            Email: identifier.Contains('@') ? identifier : string.Empty,
+            role));
+    }
+
+    public Task<AuthResult> RegisterAsync(RegistrationRequest request, CancellationToken cancellationToken = default)
+        => Task.FromResult(AuthResult.Fail(NotConnectedMessage));
+
+    public Task<AuthResult> RequestPasswordResetAsync(string email, CancellationToken cancellationToken = default)
+        => Task.FromResult(AuthResult.Fail(NotConnectedMessage));
+
+    public Task<AuthResult> VerifyOtpAsync(string email, string otp, CancellationToken cancellationToken = default)
+        => Task.FromResult(AuthResult.Fail(NotConnectedMessage));
+
+    public Task<AuthResult> ResetPasswordAsync(string email, string newPassword, CancellationToken cancellationToken = default)
+        => Task.FromResult(AuthResult.Fail(NotConnectedMessage));
+
+    // Thông báo của server (tiếng Việt, theo BR). Lỗi 400: ưu tiên thông báo của trường đầu tiên để người dùng biết cần sửa gì.
+    private static string FailureMessage(ApiFailure failure)
+    {
+        if (failure.Kind == ApiFailureKind.Validation
+            && failure.FieldErrors?.Values.SelectMany(v => v).FirstOrDefault(m => !string.IsNullOrWhiteSpace(m)) is { } field)
+        {
+            return field;
+        }
+
+        return failure.Message;
+    }
+
+    private static bool TryMapRole(ContractRole role, out UiRole mapped)
+    {
+        switch (role)
+        {
+            case ContractRole.Reader: mapped = UiRole.Reader; return true;
+            case ContractRole.Librarian: mapped = UiRole.Librarian; return true;
+            case ContractRole.Admin: mapped = UiRole.Admin; return true;
+            default: mapped = default; return false;
+        }
+    }
+
+    /// <summary>Đọc claim <c>sub</c> (UserId dương) từ payload JWT, không kiểm chữ ký.</summary>
+    internal static bool TryReadSubject(string jwt, out int userId)
+    {
+        userId = 0;
+        var parts = jwt.Split('.');
+        if (parts.Length != 3)
+            return false;
+
+        try
+        {
+            var payload = parts[1].Replace('-', '+').Replace('_', '/');
+            payload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
+            using var doc = JsonDocument.Parse(Convert.FromBase64String(payload));
+            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("sub", out var sub))
+                return false;
+
+            var text = sub.ValueKind == JsonValueKind.String ? sub.GetString() : sub.GetRawText();
+            return ApiIds.TryToApi(text, out userId);
+        }
+        catch (Exception ex) when (ex is FormatException or JsonException)
+        {
+            return false;
+        }
+    }
+}
