@@ -13,6 +13,7 @@ public sealed partial class InMemoryReservationRepository
 {
     private int _nextLoanNumber = 2400;
     private int _nextLoanId;
+    private int _nextFineId;
 
     /// <summary>Mô phỏng giao dịch khác commit xen vào giữa lúc service đọc độc giả và lúc khóa dòng độc giả.</summary>
     public Action<InMemoryReservationRepository, int>? BeforeLockReader { get; set; }
@@ -20,10 +21,17 @@ public sealed partial class InMemoryReservationRepository
     /// <summary>Mô phỏng giao dịch khác commit xen vào giữa lúc service đọc độc giả và lúc khóa các bản sao của giỏ.</summary>
     public Action<InMemoryReservationRepository, IReadOnlyCollection<int>>? BeforeLockCopyIds { get; set; }
 
+    /// <summary>Mô phỏng giao dịch khác commit xen vào giữa lúc service đọc phiếu và lúc khóa dòng phiếu.</summary>
+    public Action<InMemoryReservationRepository, int>? BeforeLockLoan { get; set; }
+
     /// <summary>Gây lỗi hệ thống sau khi đã ghi <see cref="ThrowOnAddLoanAfter"/> phiếu, để kiểm tra rollback cả giỏ (BR-38).</summary>
     public int? ThrowOnAddLoanAfter { get; set; }
 
+    /// <summary>Gây lỗi hệ thống sau khi đã ghi <see cref="ThrowOnAddFineAfter"/> khoản phạt, để kiểm tra rollback trả sách (BR-38).</summary>
+    public int? ThrowOnAddFineAfter { get; set; }
+
     private int _loansAdded;
+    private int _finesAdded;
 
     // ---------- Dữ liệu mẫu ----------
 
@@ -32,7 +40,7 @@ public sealed partial class InMemoryReservationRepository
     {
         var bookId = 1000 + Books.Count + 1;
         var copyId = 5000 + Copies.Count + 1;
-        Books[bookId] = new BookRecord { BookId = bookId, TotalCopies = 1, AvailableCopies = 0 };
+        Books[bookId] = new BookRecord { BookId = bookId, Title = $"Sách {bookId}", Price = 100_000m, TotalCopies = 1, AvailableCopies = 0 };
         Copies[copyId] = new CopyRecord { BookCopyId = copyId, BookId = bookId, Barcode = $"LB-{copyId:D6}", Status = CopyStatus.Borrowed };
         var loan = new LoanRecord
         {
@@ -93,16 +101,57 @@ public sealed partial class InMemoryReservationRepository
         return Task.CompletedTask;
     }
 
+    public Task<LoanRecord?> FindOpenLoanByBarcodeAsync(string barcode, CancellationToken ct = default)
+    {
+        var copy = Copies.Values.FirstOrDefault(c => string.Equals(c.Barcode, barcode, StringComparison.OrdinalIgnoreCase));
+        if (copy is null) return Task.FromResult<LoanRecord?>(null);
+
+        var loan = Loans.Values.FirstOrDefault(l =>
+            l.BookCopyId == copy.BookCopyId && l.Status is LoanStatus.Borrowed or LoanStatus.Overdue);
+        return Task.FromResult(loan is null ? null : CloneLoan(loan));
+    }
+
+    public Task<LoanRecord?> FindLoanAsync(int loanId, CancellationToken ct = default)
+        => Task.FromResult(Loans.TryGetValue(loanId, out var l) ? CloneLoan(l) : null);
+
+    public Task<LoanRecord?> LockLoanAsync(int loanId, CancellationToken ct = default)
+    {
+        BeforeLockLoan?.Invoke(this, loanId);
+        LockLog.Add($"loan:{loanId}");
+        return Task.FromResult(Loans.GetValueOrDefault(loanId));
+    }
+
+    public Task AddFineAsync(FineRecord fine, CancellationToken ct = default)
+    {
+        if (ThrowOnAddFineAfter is { } limit && _finesAdded++ >= limit)
+            throw new InvalidOperationException("Lỗi hệ thống giả lập khi ghi khoản phạt.");
+        if (Fines.Values.Any(f => f.LoanId == fine.LoanId && f.FineType == fine.FineType))
+            throw new InvalidOperationException($"Trùng khoản phạt ({fine.LoanId}, {fine.FineType}).");
+
+        fine.FineId = ++_nextFineId;
+        Fines[fine.FineId] = fine;
+        if (fine.Status == FineStatus.Unpaid && Readers.TryGetValue(fine.ReaderId, out var reader))
+            reader.UnpaidFineAmount += fine.Amount;
+        return Task.CompletedTask;
+    }
+
     private static ReaderRecord CloneReader(ReaderRecord r) => new()
     {
-        UserId = r.UserId, UserCode = r.UserCode, FullName = r.FullName, Status = r.Status, UnpaidFineAmount = r.UnpaidFineAmount
+        UserId = r.UserId, UserCode = r.UserCode, FullName = r.FullName, Email = r.Email, Status = r.Status, UnpaidFineAmount = r.UnpaidFineAmount
     };
 
     private static LoanRecord CloneLoan(LoanRecord l) => new()
     {
         LoanId = l.LoanId, Code = l.Code, ReaderId = l.ReaderId, BookCopyId = l.BookCopyId, BookId = l.BookId,
         ReservationId = l.ReservationId, BorrowDate = l.BorrowDate, DueDate = l.DueDate, RenewCount = l.RenewCount,
-        Status = l.Status, ReturnDate = l.ReturnDate
+        Status = l.Status, ReturnDate = l.ReturnDate, ReturnCondition = l.ReturnCondition
+    };
+
+    private static FineRecord CloneFine(FineRecord f) => new()
+    {
+        FineId = f.FineId, LoanId = f.LoanId, LoanCode = f.LoanCode, ReaderId = f.ReaderId, FineType = f.FineType,
+        OverdueDays = f.OverdueDays, Amount = f.Amount, Reason = f.Reason, Status = f.Status,
+        AssessedAt = f.AssessedAt, PaidAt = f.PaidAt, CollectedBy = f.CollectedBy, PaymentMethod = f.PaymentMethod
     };
 
     // ---------- Bất biến mượn (AC-04, BR-09, BR-13, BR-38) ----------
@@ -122,7 +171,40 @@ public sealed partial class InMemoryReservationRepository
         foreach (var c in Copies.Values.Where(c => c.Status == CopyStatus.Borrowed))
             Assert.Contains(open, l => l.BookCopyId == c.BookCopyId);
 
+        foreach (var loan in Loans.Values)
+        {
+            if (loan.Status == LoanStatus.Returned)
+            {
+                Assert.NotNull(loan.ReturnDate);
+                Assert.NotNull(loan.ReturnCondition);
+            }
+            else
+            {
+                Assert.Null(loan.ReturnDate);
+                Assert.Null(loan.ReturnCondition);
+            }
+        }
+
         Assert.All(open.GroupBy(l => l.ReaderId), g => Assert.InRange(g.Count(), 1, maxBooks)); // BR-01
+
+        Assert.All(Fines.Values.GroupBy(f => (f.LoanId, f.FineType)), g => Assert.Single(g));
+        foreach (var fine in Fines.Values)
+        {
+            Assert.True(fine.Amount > 0m);
+            if (fine.FineType == FineType.Overdue) Assert.True(fine.OverdueDays > 0);
+            else Assert.Equal(0, fine.OverdueDays);
+
+            if (fine.Status == FineStatus.Paid)
+            {
+                Assert.NotNull(fine.PaidAt);
+                Assert.Equal("Cash", fine.PaymentMethod);
+            }
+            else
+            {
+                Assert.Null(fine.PaidAt);
+                Assert.Null(fine.PaymentMethod);
+            }
+        }
 
         foreach (var completed in Reservations.Values.Where(r => r.Status == Contracts.Reservations.ReservationStatus.Completed))
         {
