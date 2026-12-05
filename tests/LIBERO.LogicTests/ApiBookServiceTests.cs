@@ -4,12 +4,14 @@ using System.Text;
 using System.Text.Json;
 using LIBERO.Config;
 using LIBERO.Contracts.Common;
+using LIBERO.Data.Mock;
 using LIBERO.Models;
 using LIBERO.Services.Api;
 using LIBERO.Services.Auth;
 using LIBERO.Services.Data;
 using LIBERO.Services.Session;
 using LIBERO.Services.Toasts;
+using LIBERO.ViewModels.Librarian;
 using LIBERO.ViewModels.Reader;
 using LIBERO.ViewModels.Shell;
 using static LIBERO.LogicTests.T;
@@ -24,8 +26,9 @@ namespace LIBERO.LogicTests;
 
 /// <summary>
 /// FE-201 (phần 1): kiểm thử adapter <see cref="ApiBookService"/> (tìm kiếm sách &amp; thể loại) trong LogicHarness:
-/// ánh xạ DTO → model UI, đổi id int ↔ string, truy vấn/lọc/phân trang, từng loại lỗi (401, 403, 400, 409, 500, mất mạng),
-/// cờ <c>Api:UseCatalog</c> và nối với <see cref="BrowseBooksViewModel"/>.
+/// ánh xạ DTO → model UI, đổi id int ↔ string, truy vấn/lọc/phân trang, kẹp trang ngoài phạm vi, xuất CSV phân trang lớn,
+/// TTL &amp; khử trùng danh mục, fallback mock cho hàm chưa có endpoint, từng loại lỗi (401, 403, 400, 409, 500, mất mạng),
+/// cờ <c>Api:UseCatalog</c> và nối với ViewModel.
 /// </summary>
 public static class ApiBookServiceTests
 {
@@ -34,13 +37,15 @@ public static class ApiBookServiceTests
 
     public static void RunAll()
     {
-        CategoriesMapping();
+        CategoriesMappingAndCache();
         SearchQueryAndDtoMapping();
-        BookModelBackwardCompatibility();
+        LargePageExportPagination();
+        OutOfRangePageClamping();
+        BookModelBackwardCompatibilityAndGuards();
         ErrorMappingAndFailures();
-        CancellationAndUnimplementedMethods();
+        CancellationAndFallbackDelegation();
         CatalogFlagSelection();
-        BrowseBooksViewModelWithApi();
+        ViewModelsWithApiBookService();
     }
 
     // ---------- Hỗ trợ ----------
@@ -64,13 +69,24 @@ public static class ApiBookServiceTests
         public void Dismiss() { }
     }
 
+    private sealed class FakeTimeProvider(DateTimeOffset initialUtc) : TimeProvider
+    {
+        private DateTimeOffset _utcNow = initialUtc;
+        public override DateTimeOffset GetUtcNow() => _utcNow;
+        public void Advance(TimeSpan delta) => _utcNow = _utcNow.Add(delta);
+    }
+
     private static HttpResponseMessage JsonResponse(HttpStatusCode status, object body) => new(status)
     {
         Content = new StringContent(JsonSerializer.Serialize(body, Web), Encoding.UTF8, "application/json")
     };
 
     private static (ApiBookService Service, DemoSessionContext Session, InMemoryTokenStore Tokens, FakeToasts Toasts, StubHandler Stub)
-        NewService(Func<HttpRequestMessage, Task<HttpResponseMessage>> respond, bool signedIn = true)
+        NewService(
+            Func<HttpRequestMessage, Task<HttpResponseMessage>> respond,
+            bool signedIn = true,
+            IBookService? fallback = null,
+            TimeProvider? timeProvider = null)
     {
         var stub = new StubHandler(respond);
         var tokens = new InMemoryTokenStore();
@@ -83,7 +99,7 @@ public static class ApiBookServiceTests
         var toasts = new FakeToasts();
         var uiHandler = new UiApiFailureHandler(session, toasts, tokens);
         var client = ApiClientFactory.Create(new ApiOptions { BaseUrl = Base.ToString() }, tokens, uiHandler, stub);
-        return (new ApiBookService(client), session, tokens, toasts, stub);
+        return (new ApiBookService(client, fallback, timeProvider), session, tokens, toasts, stub);
     }
 
     private static CategoryDto[] SampleCategories() =>
@@ -120,11 +136,24 @@ public static class ApiBookServiceTests
         RatingAverage = rating
     };
 
-    // ---------- Thể loại ----------
-
-    private static void CategoriesMapping()
+    private static Dictionary<string, string> ParseQuery(Uri uri)
     {
-        Group("FE-201 · ApiBookService.GetCategoriesAsync");
+        var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var raw = uri.Query.TrimStart('?');
+        if (raw.Length == 0) return dict;
+        foreach (var part in raw.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var kv = part.Split('=', 2);
+            dict[Uri.UnescapeDataString(kv[0])] = kv.Length > 1 ? Uri.UnescapeDataString(kv[1]) : string.Empty;
+        }
+        return dict;
+    }
+
+    // ---------- Thể loại & cache TTL ----------
+
+    private static void CategoriesMappingAndCache()
+    {
+        Group("FE-201 · ApiBookService.GetCategoriesAsync, khử trùng và TTL cache");
 
         var (svc, _, _, _, stub) = NewService(_ => Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleCategories())));
         var result = Await(svc.GetCategoriesAsync());
@@ -136,6 +165,43 @@ public static class ApiBookServiceTests
         Eq(HttpMethod.Get, stub.Requests[0].Method, "dùng GET");
         Eq("http://localhost:5080/api/categories", stub.Requests[0].RequestUri?.ToString(), "đúng route api/categories");
         Eq("jwt-reader", stub.Requests[0].Headers.Authorization?.Parameter, "gắn Bearer token");
+
+        // Khử trùng danh mục chỉ khác hoa/thường hoặc khoảng trắng + cache hết hạn theo TTL
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero));
+        var categoryCalls = 0;
+        var (svcCache, _, _, _, stubCache) = NewService(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/api/categories")
+            {
+                categoryCalls++;
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, new[]
+                {
+                    new CategoryDto { CategoryId = 7, CategoryName = "Kinh tế" },
+                    new CategoryDto { CategoryId = 99, CategoryName = "kinh tế " },
+                    new CategoryDto { CategoryId = 8, CategoryName = "Lịch sử" }
+                }));
+            }
+
+            return Task.FromResult(JsonResponse(HttpStatusCode.OK, new ContractPagedBooks
+            {
+                Items = [],
+                Page = 1,
+                PageSize = 8,
+                TotalCount = 0
+            }));
+        }, timeProvider: clock);
+
+        var deduped = Await(svcCache.GetCategoriesAsync());
+        Eq(2, deduped.Value!.Count, "khử trùng danh mục khác hoa/thường hoặc khoảng trắng");
+        Eq("Kinh tế", deduped.Value[0], "giữ mục đầu tiên");
+
+        Await(svcCache.GetBooksAsync(new BookQuery(Category: "Kinh tế")));
+        Eq(1, categoryCalls, "trong TTL 5 phút không gọi lại /api/categories");
+
+        clock.Advance(TimeSpan.FromMinutes(5));
+        Await(svcCache.GetBooksAsync(new BookQuery(Category: "Kinh tế")));
+        Eq(2, categoryCalls, "sau khi hết TTL 5 phút tự làm mới /api/categories");
+        Eq("7", ParseQuery(stubCache.Requests[^1].RequestUri!)["categoryId"], "ánh xạ đúng categoryId=7");
     }
 
     // ---------- Tìm kiếm & ánh xạ DTO ----------
@@ -144,7 +210,6 @@ public static class ApiBookServiceTests
     {
         Group("FE-201 · ApiBookService.GetBooksAsync & ánh xạ BookSummaryDto → Book");
 
-        // 1) Ánh xạ đầy đủ DTO + trường nullable + tin cậy AvailabilityStatus từ server
         var dto1 = SampleBookDto();
         var dto2 = SampleBookDto(
             id: 99,
@@ -177,7 +242,6 @@ public static class ApiBookServiceTests
             return Task.FromResult(JsonResponse(HttpStatusCode.OK, page));
         });
 
-        // Gọi GetCategoriesAsync trước → bộ nhớ đệm có categoryId, không gọi lại api/categories khi lọc theo thể loại
         Check(Await(svc.GetCategoriesAsync()).Success, "nạp trước thể loại");
         var res = Await(svc.GetBooksAsync(new BookQuery(" giải thuật ", "Công nghệ thông tin", StockStatus.Limited, Page: 2, PageSize: 4)));
 
@@ -221,7 +285,7 @@ public static class ApiBookServiceTests
         Eq(StockStatus.Unavailable, paged.Items[2].StockStatus, "AvailabilityStatus.Unavailable → StockStatus.Unavailable");
         Eq(StockStatus.Limited, paged.Items[3].StockStatus, "AvailabilityStatus.Limited → StockStatus.Limited");
 
-        // 2) Chưa gọi GetCategoriesAsync mà lọc thẳng theo Category → tự tải api/categories một lần rồi search
+        // Chưa gọi GetCategoriesAsync mà lọc thẳng theo Category → tự tải api/categories một lần rồi search
         var (svcLazy, _, _, _, stubLazy) = NewService(req =>
         {
             if (req.RequestUri!.AbsolutePath == "/api/categories")
@@ -240,13 +304,13 @@ public static class ApiBookServiceTests
         Check(stubLazy.Requests[0].RequestUri!.AbsolutePath == "/api/categories", "request đầu là /api/categories");
         Check(stubLazy.Requests[1].RequestUri!.Query.Contains("categoryId=7"), "so khớp không phân biệt hoa thường → categoryId=7");
 
-        // 3) Thể loại không tồn tại trên server → trả danh sách rỗng mà không gửi search sai categoryId
+        // Thể loại không tồn tại trên server → trả trang rỗng (Page=1) mà không gọi /api/books/search với id bậy
         var unknownCatRes = Await(svcLazy.GetBooksAsync(new BookQuery(Category: "Không tồn tại", Page: 2, PageSize: 8)));
-        Check(unknownCatRes.Success && unknownCatRes.Value!.Items.Count == 0 && unknownCatRes.Value.TotalCount == 0 && unknownCatRes.Value.Page == 2,
-            "thể loại không tồn tại trả trang rỗng hợp lệ");
+        Check(unknownCatRes.Success && unknownCatRes.Value!.Items.Count == 0 && unknownCatRes.Value.TotalCount == 0 && unknownCatRes.Value.Page == 1,
+            "thể loại không tồn tại trả trang rỗng Page=1");
         Eq(3, stubLazy.Requests.Count, "thử làm mới categories một lần và không gọi /api/books/search với id bậy");
 
-        // 4) Truy vấn mặc định không gửi tham số rỗng và kẹp page/pageSize tối thiểu 1
+        // Truy vấn mặc định không gửi tham số rỗng và kẹp page/pageSize tối thiểu 1
         var (svcDefault, _, _, _, stubDefault) = NewService(_ => Task.FromResult(JsonResponse(HttpStatusCode.OK, new ContractPagedBooks
         {
             Items = [],
@@ -259,9 +323,102 @@ public static class ApiBookServiceTests
             "truy vấn rỗng không gửi query/categoryId/status và kẹp page/pageSize >= 1");
     }
 
-    private static void BookModelBackwardCompatibility()
+    // ---------- Xuất CSV / PageSize > 100 ----------
+
+    private static void LargePageExportPagination()
     {
-        Group("FE-201 · Model Book tương thích ngược giữa mock và API");
+        Group("FE-201 · PageSize > 100 (xuất CSV) tự chia trang MaxPageSize=100");
+
+        var allDtos = Enumerable.Range(1, 250)
+            .Select(i => SampleBookDto(id: i, title: $"Sách {i:D3}"))
+            .ToList();
+
+        var (svc, _, _, _, stub) = NewService(req =>
+        {
+            var q = ParseQuery(req.RequestUri!);
+            var page = int.Parse(q["page"]);
+            var pageSize = int.Parse(q["pageSize"]);
+            if (pageSize > ApiBookService.MaxPageSize)
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.BadRequest, new ApiError
+                {
+                    Status = 400,
+                    Message = "Số dòng mỗi trang không được vượt quá 100.",
+                    Code = ApiErrorCodes.ValidationFailed
+                }));
+            }
+
+            var slice = allDtos.Skip((page - 1) * pageSize).Take(pageSize).ToArray();
+            return Task.FromResult(JsonResponse(HttpStatusCode.OK, new ContractPagedBooks
+            {
+                Items = slice,
+                Page = page,
+                PageSize = pageSize,
+                TotalCount = allDtos.Count
+            }));
+        });
+
+        var exportRes = Await(svc.GetBooksAsync(new BookQuery(Page: 1, PageSize: int.MaxValue)));
+        Check(exportRes.Success, "lấy toàn bộ sách với PageSize=int.MaxValue không bị 400");
+        Eq(250, exportRes.Value!.Items.Count, "gom đủ 250 đầu sách qua 3 trang");
+        Eq(250, exportRes.Value.TotalCount, "TotalCount=250");
+        Eq(3, stub.Requests.Count, "gọi đúng 3 request (100 + 100 + 50)");
+        Check(stub.Requests.All(r => ParseQuery(r.RequestUri!)["pageSize"] == "100"), "mọi request đều dùng pageSize=100");
+        Eq("1", exportRes.Value.Items[0].Id, "giữ đúng thứ tự từ đầu sách 1");
+        Eq("250", exportRes.Value.Items[^1].Id, "đến đầu sách 250");
+    }
+
+    // ---------- Trang ngoài phạm vi ----------
+
+    private static void OutOfRangePageClamping()
+    {
+        Group("FE-201 · Kẹp trang ngoài phạm vi giống MockBookService");
+
+        var allDtos = Enumerable.Range(1, 6)
+            .Select(i => SampleBookDto(id: i, title: $"Sách {i}"))
+            .ToList();
+
+        var (svc, _, _, _, stub) = NewService(req =>
+        {
+            var q = ParseQuery(req.RequestUri!);
+            var page = int.Parse(q["page"]);
+            var pageSize = int.Parse(q["pageSize"]);
+            var slice = allDtos.Skip((page - 1) * pageSize).Take(pageSize).ToArray();
+            return Task.FromResult(JsonResponse(HttpStatusCode.OK, new ContractPagedBooks
+            {
+                Items = slice,
+                Page = page,
+                PageSize = pageSize,
+                TotalCount = allDtos.Count
+            }));
+        });
+
+        // Yêu cầu trang 3 khi chỉ có 2 trang (6 sách, 4/trang) → kẹp về trang 2 và tải lại dữ liệu trang 2
+        var res = Await(svc.GetBooksAsync(new BookQuery(Page: 3, PageSize: 4)));
+        Check(res.Success, "kẹp trang ngoài phạm vi thành công");
+        Eq(2, res.Value!.Page, "trả về Page=2 (trang cuối hợp lệ)");
+        Eq(2, res.Value.Items.Count, "có đủ 2 sách của trang 2");
+        Eq("5", res.Value.Items[0].Id, "đúng sách đầu trang 2");
+        Eq(2, stub.Requests.Count, "gọi trang 3 thấy rỗng + TotalCount=6 → gọi lại trang 2");
+
+        // TotalCount = 0 với Page = 3 → trả Page = 1
+        var (svcEmpty, _, _, _, _) = NewService(_ => Task.FromResult(JsonResponse(HttpStatusCode.OK, new ContractPagedBooks
+        {
+            Items = [],
+            Page = 3,
+            PageSize = 4,
+            TotalCount = 0
+        })));
+        var emptyRes = Await(svcEmpty.GetBooksAsync(new BookQuery(Page: 3, PageSize: 4)));
+        Check(emptyRes.Success && emptyRes.Value!.Page == 1 && emptyRes.Value.Items.Count == 0,
+            "TotalCount=0 vẫn chuẩn hóa Page=1");
+    }
+
+    // ---------- Model Book ----------
+
+    private static void BookModelBackwardCompatibilityAndGuards()
+    {
+        Group("FE-201 · Model Book tương thích ngược & chặn gán đè khi đã có Copies");
 
         var mockBook = new Book
         {
@@ -276,6 +433,30 @@ public static class ApiBookServiceTests
         Eq(2, mockBook.TotalCopies, "có Copies thì TotalCopies đếm từ Copies");
         Eq(1, mockBook.AvailableCopies, "có Copies thì AvailableCopies đếm bản Available");
         Eq(StockStatus.Limited, mockBook.StockStatus, "có Copies thì StockStatus tính theo BR-08");
+
+        Check(Throws<InvalidOperationException>(() => mockBook.TotalCopies = 10),
+            "gán TotalCopies khi đã có Copies ném InvalidOperationException");
+        Check(Throws<InvalidOperationException>(() => mockBook.AvailableCopies = 10),
+            "gán AvailableCopies khi đã có Copies ném InvalidOperationException");
+        Check(Throws<InvalidOperationException>(() => mockBook.StockStatus = StockStatus.Available),
+            "gán StockStatus khi đã có Copies ném InvalidOperationException");
+
+        var apiBook = new Book { Id = "42", Title = "API", Author = "B", Isbn = "456", Category = "Kinh tế" };
+        Check(Throws<ArgumentOutOfRangeException>(() => apiBook.TotalCopies = -1), "TotalCopies âm bị từ chối");
+        Check(Throws<ArgumentOutOfRangeException>(() => apiBook.AvailableCopies = -1), "AvailableCopies âm bị từ chối");
+    }
+
+    private static bool Throws<TEx>(Action action) where TEx : Exception
+    {
+        try
+        {
+            action();
+            return false;
+        }
+        catch (TEx)
+        {
+            return true;
+        }
     }
 
     // ---------- Ánh xạ lỗi ----------
@@ -311,13 +492,13 @@ public static class ApiBookServiceTests
             "403 Forbidden → Fail, toast Danger, giữ phiên");
 
         // 400 Validation kèm FieldErrors
-        var fields = new Dictionary<string, string[]> { ["PageSize"] = ["Số dòng mỗi trang không được vượt quá 100."] };
+        var fields = new Dictionary<string, string[]> { ["Status"] = ["Trạng thái sách không hợp lệ."] };
         var (s400, _, _, toast400, _) = NewService(_ => Task.FromResult(JsonResponse(
             HttpStatusCode.BadRequest,
             new ApiError { Status = 400, Message = "Dữ liệu không hợp lệ.", Code = ApiErrorCodes.ValidationFailed, FieldErrors = fields })));
-        var r400 = Await(s400.GetBooksAsync(new BookQuery(PageSize: 101)));
+        var r400 = Await(s400.GetBooksAsync(new BookQuery(PageSize: 50)));
         Check(!r400.Success && r400.ErrorCode == ApiErrorCodes.ValidationFailed
-            && r400.FieldErrors?["PageSize"][0] == "Số dòng mỗi trang không được vượt quá 100.",
+            && r400.FieldErrors?["Status"][0] == "Trạng thái sách không hợp lệ.",
             "400 → Fail giữ nguyên Code và FieldErrors");
         Eq(0, toast400.Shown.Count, "400 có FieldErrors không bắn toast chung");
 
@@ -350,11 +531,12 @@ public static class ApiBookServiceTests
             "lỗi tải thể loại trong GetBooksAsync(Category) → Fail đúng thông báo");
     }
 
-    private static void CancellationAndUnimplementedMethods()
+    private static void CancellationAndFallbackDelegation()
     {
-        Group("FE-201 · Hủy chủ động và phương thức ngoài phạm vi phần 1");
+        Group("FE-201 · Hủy chủ động & ủy quyền fallback cho hàm chưa có endpoint (BE-202..205)");
+        MockDataSeed.Reset();
 
-        var (svc, _, _, toasts, _) = NewService(_ => throw new TaskCanceledException());
+        var (svc, _, _, toasts, stub) = NewService(_ => throw new TaskCanceledException());
         using var cts = new CancellationTokenSource();
         cts.Cancel();
         var cancelled = false;
@@ -370,8 +552,15 @@ public static class ApiBookServiceTests
         Check(cancelled, "hủy chủ động ném OperationCanceledException");
         Eq(0, toasts.Shown.Count, "hủy chủ động không bắn toast lỗi");
 
-        var detail = Await(svc.GetBookAsync("1"));
-        Check(!detail.Success && !string.IsNullOrWhiteSpace(detail.Message), "GetBookAsync (BE-202) trả Fail rõ ràng thay vì ném ngoại lệ");
+        stub.Requests.Clear();
+        var mockBook = Await(svc.GetBookAsync("B001"));
+        Check(mockBook.Success && mockBook.Value?.Id == "B001", "GetBookAsync ủy quyền fallback tìm được sách mock");
+        var missingApiBook = Await(svc.GetBookAsync("42"));
+        Check(missingApiBook.Success && missingApiBook.Value is null, "GetBookAsync với id chưa có trong mock trả Ok(null) thay vì báo lỗi");
+        Check(Await(svc.GetStockSummaryAsync()).Success, "GetStockSummaryAsync ủy quyền fallback thành công");
+        Check(Await(svc.GetLowStockBooksAsync(3)).Success, "GetLowStockBooksAsync ủy quyền fallback thành công");
+        Check(Await(svc.GetFeaturedBooksAsync(5)).Success, "GetFeaturedBooksAsync ủy quyền fallback thành công");
+        Eq(0, stub.Requests.Count, "các hàm fallback không gửi HTTP request sai");
     }
 
     // ---------- Cờ cấu hình & ViewModel ----------
@@ -395,11 +584,17 @@ public static class ApiBookServiceTests
         Check(pickedOn is ApiBookService, "bật cờ Api:UseCatalog → dùng ApiBookService");
     }
 
-    private static void BrowseBooksViewModelWithApi()
+    private static void ViewModelsWithApiBookService()
     {
-        Group("FE-201 · BrowseBooksViewModel chạy qua ApiBookService");
+        Group("FE-201 · Các ViewModel hoạt động ổn định khi bật ApiBookService");
+        MockDataSeed.Reset();
+        MockDataSeed.CurrentUserId = "22520212";
 
         var failSearch = false;
+        var allCategoryBooks = Enumerable.Range(1, 6)
+            .Select(i => SampleBookDto(id: i, title: $"Sách CNTT {i}"))
+            .ToArray();
+
         var (svc, _, _, _, stub) = NewService(req =>
         {
             if (req.RequestUri!.AbsolutePath == "/api/categories")
@@ -408,44 +603,69 @@ public static class ApiBookServiceTests
             if (failSearch)
                 return Task.FromResult(JsonResponse(HttpStatusCode.InternalServerError, new ApiError { Status = 500, Message = "boom" }));
 
-            var items = req.RequestUri.Query.Contains("categoryId=7")
-                ? new[] { SampleBookDto(id: 77, title: "Kinh tế học vi mô", category: "Kinh tế", totalCopies: 4, availableCopies: 1, status: BookAvailabilityStatus.Limited) }
-                : new[] { SampleBookDto() };
+            var q = ParseQuery(req.RequestUri);
+            var page = int.Parse(q["page"]);
+            var pageSize = int.Parse(q["pageSize"]);
+            var source = q.ContainsKey("categoryId") && q["categoryId"] == "7"
+                ? [SampleBookDto(id: 77, title: "Kinh tế học vi mô", category: "Kinh tế", totalCopies: 4, availableCopies: 1, status: BookAvailabilityStatus.Limited)]
+                : allCategoryBooks;
 
+            var slice = source.Skip((page - 1) * pageSize).Take(pageSize).ToArray();
             return Task.FromResult(JsonResponse(HttpStatusCode.OK, new ContractPagedBooks
             {
-                Items = items,
-                Page = 1,
-                PageSize = 4,
-                TotalCount = items.Length
+                Items = slice,
+                Page = page,
+                PageSize = pageSize,
+                TotalCount = source.Length
             }));
         });
 
-        var vm = new BrowseBooksViewModel(svc, new V.FakeNav(), null);
-        V.WaitFor(() => !vm.IsLoading);
+        var browse = new BrowseBooksViewModel(svc, new V.FakeNav(), null);
+        V.WaitFor(() => !browse.IsLoading);
 
-        Check(!vm.HasError && vm.Categories.Count == 3 && vm.Books.Count == 1, "VM tải xong thể loại và trang 1 từ API");
-        Eq("42", vm.Books[0].Id, "VM nhận Book id='42'");
-        Eq(4, vm.Books[0].AvailableCopies, "VM nhận AvailableCopies=4");
-        Eq("1 đầu sách", vm.ResultText, "VM hiển thị TotalCount");
+        Check(!browse.HasError && browse.Categories.Count == 3 && browse.Books.Count == 4, "BrowseBooksViewModel tải xong thể loại và trang 1 từ API");
+        Eq("1", browse.Books[0].Id, "VM nhận Book id='1'");
+        Eq(4, browse.Books[0].AvailableCopies, "VM nhận AvailableCopies=4");
+        Eq("6 đầu sách", browse.ResultText, "VM hiển thị TotalCount");
 
-        // Chọn thể loại "Kinh tế" → gửi categoryId=7
-        vm.SelectedCategory = vm.Categories.First(c => c.Title == "Kinh tế");
-        V.WaitFor(() => !vm.IsLoading && vm.Books.Count == 1 && vm.Books[0].Id == "77");
-        Check(vm.Books[0].Title == "Kinh tế học vi mô" && vm.Books[0].StockStatus == StockStatus.Limited,
+        // Đang ở trang 2, đổi sang thể loại "Kinh tế" chỉ có 1 sách → tự về trang 1, không hiện rỗng
+        browse.CurrentPage = 2;
+        V.WaitFor(() => !browse.IsLoading && browse.CurrentPage == 2 && browse.Books.Count == 2);
+        browse.SelectedCategory = browse.Categories.First(c => c.Title == "Kinh tế");
+        V.WaitFor(() => !browse.IsLoading && browse.Books.Count == 1 && browse.Books[0].Id == "77");
+        Check(browse.CurrentPage == 1 && browse.Books[0].Title == "Kinh tế học vi mô" && browse.Books[0].StockStatus == StockStatus.Limited,
             "VM lọc theo thể loại gửi categoryId=7 và hiển thị kết quả mới");
 
         // Lỗi 500 → HasError + không coi là rỗng; Thử lại → phục hồi
         failSearch = true;
-        vm.RetryCommand.Execute(null);
-        V.WaitFor(() => !vm.IsLoading && vm.HasError);
-        Check(vm.HasError && vm.ErrorMessage == ApiFailure.ServerMessage && !vm.IsEmpty,
+        browse.RetryCommand.Execute(null);
+        V.WaitFor(() => !browse.IsLoading && browse.HasError);
+        Check(browse.HasError && browse.ErrorMessage == ApiFailure.ServerMessage && !browse.IsEmpty,
             "API lỗi 500 → VM hiện trạng thái lỗi, không hiện EmptyState");
 
         failSearch = false;
-        vm.RetryCommand.Execute(null);
-        V.WaitFor(() => !vm.IsLoading && !vm.HasError && vm.Books.Count == 1);
-        Check(!vm.HasError && vm.Books.Count == 1, "bấm Thử lại sau khi API phục hồi → tải lại thành công");
+        browse.RetryCommand.Execute(null);
+        V.WaitFor(() => !browse.IsLoading && !browse.HasError && browse.Books.Count == 1);
+        Check(!browse.HasError && browse.Books.Count == 1, "bấm Thử lại sau khi API phục hồi → tải lại thành công");
         Check(stub.Requests.Count >= 4, "đã gửi đúng các HTTP request qua ApiClient");
+
+        // Các màn hình dùng hàm chưa có endpoint vẫn tải bình thường khi bật cờ UseCatalog
+        var manage = new ManageBooksViewModel(svc, new CsvBookExportService(), new V.FakeFiles(), new V.FakeToasts(), new V.FakeNav(), new V.FakeDialogs());
+        V.WaitFor(() => !manage.IsLoading);
+        Check(!manage.HasError && manage.Books.Count == 6 && manage.TitlesText != "0",
+            "ManageBooksViewModel tải được danh sách API + thống kê fallback");
+
+        var readerDash = new ReaderDashboardViewModel(svc, new MockLoanService(), new MockReservationService(), new V.FakeSession(), new V.FakeNav());
+        V.WaitFor(() => !readerDash.IsLoading);
+        Check(!readerDash.HasError && readerDash.FeaturedBooks.Count > 0, "ReaderDashboardViewModel không lỗi khi bật ApiBookService");
+
+        var librarianDash = new LibrarianDashboardViewModel(svc, new MockLoanService(), new MockReservationService(), new V.FakeSession(), new V.FakeNav());
+        V.WaitFor(() => !librarianDash.IsLoading);
+        Check(!librarianDash.HasError, "LibrarianDashboardViewModel không lỗi khi bật ApiBookService");
+
+        var detailMissing = new BookDetailViewModel(svc, new MockReservationService(), new MockFavoriteService(), new V.FakeSession(), new V.FakeDialogs(), new V.FakeToasts(), new V.FakeNav(), "77");
+        V.WaitFor(() => !detailMissing.IsLoading);
+        Check(!detailMissing.HasError && detailMissing.IsNotFound,
+            "BookDetailViewModel mở id API chưa có BE-202 hiện 'Không tìm thấy' thay vì văng lỗi");
     }
 }

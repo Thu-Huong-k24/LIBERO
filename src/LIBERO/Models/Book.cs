@@ -25,14 +25,26 @@ public sealed class Book
     public int TotalCopies
     {
         get => Copies.Count > 0 ? Copies.Count : (_totalCopies ?? 0);
-        set => _totalCopies = value;
+        set
+        {
+            if (Copies.Count > 0)
+                throw new InvalidOperationException("Không thể gán TotalCopies khi Book.Copies đã có phần tử.");
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            _totalCopies = value;
+        }
     }
 
     /// <summary>Bản sao khả dụng cho mượn/đặt giữ (chỉ trạng thái Available).</summary>
     public int AvailableCopies
     {
         get => Copies.Count > 0 ? Copies.Count(c => c.Status == CopyStatus.Available) : (_availableCopies ?? 0);
-        set => _availableCopies = value;
+        set
+        {
+            if (Copies.Count > 0)
+                throw new InvalidOperationException("Không thể gán AvailableCopies khi Book.Copies đã có phần tử.");
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            _availableCopies = value;
+        }
     }
 
     public int BorrowedCopies => Copies.Count(c => c.Status == CopyStatus.Borrowed);
@@ -70,7 +82,12 @@ public sealed class Book
         get => Copies.Count > 0
             ? ComputeStockStatus(AvailableCopies)
             : (_stockStatus ?? ComputeStockStatus(AvailableCopies));
-        set => _stockStatus = value;
+        set
+        {
+            if (Copies.Count > 0)
+                throw new InvalidOperationException("Không thể gán StockStatus khi Book.Copies đã có phần tử.");
+            _stockStatus = value;
+        }
     }
 
     private static StockStatus ComputeStockStatus(int available) => available switch
