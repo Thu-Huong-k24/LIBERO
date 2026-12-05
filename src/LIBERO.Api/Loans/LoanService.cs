@@ -1,3 +1,4 @@
+using System.Globalization;
 using LIBERO.Api.Auditing;
 using LIBERO.Api.Domain;
 using LIBERO.Api.Persistence;
@@ -291,24 +292,43 @@ public sealed class LoanService(
                 createdFines.Add(fine);
             }
 
+            await repository.SaveChangesAsync(ct);
+
             if (cashCollected && createdFines.Count > 0 && auditLog is not null)
             {
-                auditLog.Add(new AuditEntry(
-                    AuditActions.FineCollected,
-                    EntityType: "Loan",
-                    EntityId: loan.Code,
-                    Details: new
-                    {
-                        loanId = loan.LoanId,
-                        loanCode = loan.Code,
-                        totalAmount = settlement.Total,
-                        fineCount = createdFines.Count,
-                        condition = condition.ToString()
-                    },
-                    ActorUserId: collectedByLibrarianId));
+                foreach (var fine in createdFines)
+                {
+                    auditLog.Add(new AuditEntry(
+                        AuditActions.FineCollected,
+                        EntityType: "Fine",
+                        EntityId: fine.FineId.ToString(CultureInfo.InvariantCulture),
+                        Details: new
+                        {
+                            before = new
+                            {
+                                status = FineStatus.Unpaid.ToString(),
+                                paidAt = (DateTimeOffset?)null,
+                                collectedBy = (int?)null
+                            },
+                            after = new
+                            {
+                                status = fine.Status.ToString(),
+                                amount = fine.Amount,
+                                fineType = fine.FineType.ToString(),
+                                paidAt = fine.PaidAt,
+                                collectedBy = fine.CollectedBy,
+                                paymentMethod = fine.PaymentMethod
+                            },
+                            loanId = loan.LoanId,
+                            loanCode = loan.Code,
+                            note = fine.Reason
+                        },
+                        ActorUserId: collectedByLibrarianId));
+                }
+
+                await repository.SaveChangesAsync(ct);
             }
 
-            await repository.SaveChangesAsync(ct);
             return new ReturnLoanOutcome(loan, settlement.OverdueDays, settlement.Total, createdFines);
         }, ct);
     }

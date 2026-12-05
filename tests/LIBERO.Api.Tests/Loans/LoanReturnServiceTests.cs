@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using LIBERO.Api.Auditing;
 using LIBERO.Api.Domain;
 using LIBERO.Api.Loans;
@@ -218,13 +220,45 @@ public class LoanReturnServiceTests
 
         var audit = Assert.Single(_audit.Entries);
         Assert.Equal(AuditActions.FineCollected, audit.Action);
-        Assert.Equal("Loan", audit.EntityType);
-        Assert.Equal(loan.Code, audit.EntityId);
+        Assert.Equal("Fine", audit.EntityType);
+        Assert.Equal(fine.FineId.ToString(CultureInfo.InvariantCulture), audit.EntityId);
         Assert.Equal(88, audit.ActorUserId);
+
+        var detailsJson = JsonSerializer.Serialize(audit.Details, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        using var doc = JsonDocument.Parse(detailsJson);
+        Assert.Equal("Unpaid", doc.RootElement.GetProperty("before").GetProperty("status").GetString());
+        Assert.Equal("Paid", doc.RootElement.GetProperty("after").GetProperty("status").GetString());
+        Assert.Equal(10_000m, doc.RootElement.GetProperty("after").GetProperty("amount").GetDecimal());
 
         Assert.True((await _loans.CheckEligibilityAsync(Code(1))).IsSuccess);
         Assert.True((await _loans.CreateAsync(Code(1), [2])).IsSuccess);
         _repo.AssertLoansConsistent(maxBooks: 5);
+    }
+
+    [Fact]
+    public async Task FR_DESK_07_BR_36_ReturnOverdueAndDamaged_CashCollected_RecordsOneFineAuditPerFineWithBeforeAfter()
+    {
+        var loan = await BorrowSingleAsync(readerId: 1, copyId: 1);
+        _clock.Now = loan.DueDate.AddDays(2);
+
+        var result = await _loans.ReturnAsync(loan.LoanId, ReturnCondition.Damaged, cashCollected: true, collectedByLibrarianId: 88);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(2, result.Value.Fines.Count);
+        Assert.Equal(2, _audit.Entries.Count);
+
+        foreach (var fine in result.Value.Fines)
+        {
+            var entry = Assert.Single(_audit.Entries, e => e.EntityId == fine.FineId.ToString(CultureInfo.InvariantCulture));
+            Assert.Equal(AuditActions.FineCollected, entry.Action);
+            Assert.Equal("Fine", entry.EntityType);
+            Assert.Equal(88, entry.ActorUserId);
+
+            using var doc = JsonDocument.Parse(JsonSerializer.Serialize(entry.Details, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+            Assert.Equal("Unpaid", doc.RootElement.GetProperty("before").GetProperty("status").GetString());
+            Assert.Equal("Paid", doc.RootElement.GetProperty("after").GetProperty("status").GetString());
+            Assert.Equal(fine.Amount, doc.RootElement.GetProperty("after").GetProperty("amount").GetDecimal());
+        }
     }
 
     // ================= Hỏng / Mất & kết hợp quá hạn (BR-06, BR-18, AC-08) =================
