@@ -43,7 +43,7 @@ Cách phối hợp:
 
 ## 3. Backlog theo ngày
 
-Ngày 1 là Thứ Hai 07/12/2026 (giả định), Ngày 10 là Thứ Sáu 18/12/2026. Mỗi ngày gồm: việc của từng người, cột **Cần xong trước** (phụ thuộc) và **Đầu ra cuối ngày**. Chi tiết yêu cầu của từng story (lỗi cần xử lý, BR liên quan) ở Phụ lục A. Mã story dạng `BE-xxx`; "(phần)" nghĩa là story kéo dài nhiều ngày.
+Ngày 1 là Thứ Sáu 04/12/2026, Ngày 10 là Chủ Nhật 13/12/2026 (tính liên tiếp, kể cả cuối tuần). Mỗi ngày gồm: việc của từng người, cột **Cần xong trước** (phụ thuộc) và **Đầu ra cuối ngày**. Chi tiết yêu cầu của từng story (lỗi cần xử lý, BR liên quan) ở Phụ lục A. Mã story dạng `BE-xxx`; "(phần)" nghĩa là story kéo dài nhiều ngày.
 
 ### 3.0 Nguyên tắc: làm theo lát cắt, nối UI ngay khi endpoint xong
 
@@ -54,7 +54,7 @@ Ngày 1 là Thứ Hai 07/12/2026 (giả định), Ngày 10 là Thứ Sáu 18/12/
 - **Mốc M1–M5 đạt khi** endpoint đạt tiêu chí **và** luồng tương ứng chạy trên WPF với API thật (cờ bật), không chỉ khi endpoint pass test.
 - **Giới hạn kiểm chứng:** bộ `LogicHarness` kiểm được adapter và ánh xạ lỗi, không kiểm được XAML. Phần màn hình phải chạy tay và báo rõ "đã chạy tay luồng X" hoặc "chưa chạy WPF".
 
-### Ngày 1 — Thứ Hai 07/12: Dựng khung
+### Ngày 1 — Thứ Sáu 04/12: Dựng khung
 
 | Người | Việc | Cần xong trước | Đầu ra cuối ngày |
 |---|---|---|---|
@@ -64,7 +64,7 @@ Ngày 1 là Thứ Hai 07/12/2026 (giả định), Ngày 10 là Thứ Sáu 18/12/
 
 Chặn người khác: **BE-001** chặn cả ba. Ngày 1 chưa có mốc.
 
-### Ngày 2 — Thứ Ba 08/12: Cơ sở dữ liệu và xác thực
+### Ngày 2 — Thứ Bảy 05/12: Cơ sở dữ liệu và xác thực
 
 | Người | Việc | Cần xong trước | Đầu ra cuối ngày |
 |---|---|---|---|
@@ -74,7 +74,7 @@ Chặn người khác: **BE-001** chặn cả ba. Ngày 1 chưa có mốc.
 
 Chặn người khác: **BE-002** (DbContext) chặn mọi story có truy cập DB từ Ngày 3.
 
-### Ngày 3 — Thứ Tư 09/12: Cổng G1
+### Ngày 3 — Chủ Nhật 06/12: Cổng G1
 
 | Người | Việc | Cần xong trước | Đầu ra cuối ngày |
 |---|---|---|---|
@@ -84,7 +84,7 @@ Chặn người khác: **BE-002** (DbContext) chặn mọi story có truy cập 
 
 **Mốc G1 (giữa ngày):** DbContext, migration, JWT/RBAC, middleware lỗi, test harness đã nằm trên `master`. Nếu chưa đạt thì dừng việc mới, xử lý G1 trước.
 
-### Ngày 4 — Thứ Năm 10/12
+### Ngày 4 — Thứ Hai 07/12
 
 | Người | Việc | Cần xong trước | Đầu ra cuối ngày |
 |---|---|---|---|
@@ -92,7 +92,7 @@ Chặn người khác: **BE-002** (DbContext) chặn mọi story có truy cập 
 | B | **BE-201** hoàn thành: tìm không phân biệt dấu/hoa thường, ISBN có/không gạch, lọc trạng thái BR-08, phân trang; đo < 2 giây. **FE-201** (phần 1) `ApiBookService` search và categories | BE-005, FE-001 | `GET /books/search`, `GET /categories` đạt tiêu chí endpoint; **màn Tra cứu sách chạy trên API thật** |
 | C | **BE-301** (phần DB) `GET /reservations/mine`, `DELETE /reservations/{id}/cancel`, `GET /reservations`, `PUT …/confirm`, `PUT …/reject`. **BE-303** (phần logic) hoàn thành. **FE-301** `ApiReservationService` (độc giả và thủ thư) | BE-301 (create), FE-001 | 6 endpoint đặt giữ chạy; **WPF đặt giữ, hủy, xác nhận, từ chối trên API thật** |
 
-### Ngày 5 — Thứ Sáu 11/12: Mốc M1 và M2
+### Ngày 5 — Thứ Ba 08/12: Mốc M1 và M2
 
 | Người | Việc | Cần xong trước | Đầu ra cuối ngày |
 |---|---|---|---|
@@ -104,7 +104,7 @@ Chặn người khác: **BE-002** (DbContext) chặn mọi story có truy cập 
 **Mốc M2 (cuối ngày):** 6 endpoint đặt giữ + test đồng thời **và** WPF đã bật cờ Reservations, đặt giữ/hủy/xác nhận/từ chối bằng API thật.
 **Kiểm tra giữa sprint:** nếu M1 hoặc M2 chưa xong, cắt Should ngay (xem §4).
 
-### Ngày 6 — Thứ Hai 14/12
+### Ngày 6 — Thứ Tư 09/12
 
 | Người | Việc | Cần xong trước | Đầu ra cuối ngày |
 |---|---|---|---|
@@ -112,7 +112,7 @@ Chặn người khác: **BE-002** (DbContext) chặn mọi story có truy cập 
 | B | **BE-203** (phần 2) `POST/PUT /books`: sinh mã vạch liên tiếp, tìm-hoặc-tạo tác giả và thể loại, chặn ISBN/barcode trùng, nhập thêm bản sao | BE-006, BE-202 | Thêm/sửa sách chạy |
 | C | **BE-302** (phần DB) `POST /loans`: một transaction cho cả phiếu, khóa bản sao tăng dần, hoàn tất đơn giữ của đúng độc giả. **FE-302** (phần 1) `ApiLoanService`: eligibility và tạo phiếu mượn | BE-301, BE-203 (có bản sao) hoặc dữ liệu seed, FE-001 | Mượn nhiều sách trong một transaction; **màn Mượn sách chạy trên API thật** |
 
-### Ngày 7 — Thứ Ba 15/12
+### Ngày 7 — Thứ Năm 10/12
 
 | Người | Việc | Cần xong trước | Đầu ra cuối ngày |
 |---|---|---|---|
@@ -120,7 +120,7 @@ Chặn người khác: **BE-002** (DbContext) chặn mọi story có truy cập 
 | B | **BE-203** hoàn thành + **BE-204** `GET /books/lookup` (theo ISBN hoặc barcode, `ForCheckout` chọn bản sao). **FE-203** `ApiBookService` phần quản lý (thêm/sửa, lookup, thống kê; hoàn thành Ngày 8 cùng BE-205) | BE-203, FE-201 | Lookup dùng được cho quầy mượn; **màn Thêm/sửa sách chạy trên API thật** |
 | C | **BE-303** (phần DB) `GET /loans/by-barcode/{barcode}` và bắt đầu `POST /loans/{id}/return` | BE-302 | Xem phiếu theo barcode, phạt tạm tính đúng |
 
-### Ngày 8 — Thứ Tư 16/12: Mốc M3 và M4
+### Ngày 8 — Thứ Sáu 11/12: Mốc M3 và M4
 
 | Người | Việc | Cần xong trước | Đầu ra cuối ngày |
 |---|---|---|---|
@@ -131,7 +131,7 @@ Chặn người khác: **BE-002** (DbContext) chặn mọi story có truy cập 
 **Mốc M3 (cuối ngày):** eligibility, `POST /loans`, return, renew, loans/fines của độc giả **và** WPF bật cờ Loans, Loan Desk chạy bằng API thật.
 **Mốc M4 (cuối ngày):** `POST/PUT /books`, lookup, stats, admin users, config GET **và** WPF bật cờ Books và Users (`FE-203`, `FE-105`).
 
-### Ngày 9 — Thứ Năm 17/12: Mốc M5
+### Ngày 9 — Thứ Bảy 12/12: Mốc M5
 
 | Người | Việc | Cần xong trước | Đầu ra cuối ngày |
 |---|---|---|---|
@@ -141,7 +141,7 @@ Chặn người khác: **BE-002** (DbContext) chặn mọi story có truy cập 
 
 **Mốc M5 (cuối ngày):** job nền, email, config ghi, thu phạt chạy được, thu phạt và cấu hình đã nối WPF.
 
-### Ngày 10 — Thứ Sáu 18/12: Tích hợp và bàn giao
+### Ngày 10 — Chủ Nhật 13/12: Tích hợp và bàn giao
 
 | Người | Việc |
 |---|---|
