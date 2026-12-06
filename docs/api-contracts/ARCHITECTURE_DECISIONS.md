@@ -61,6 +61,7 @@
 | **D-31** | Giới hạn tần suất và proxy | Provisional | Endpoint công khai (đăng nhập, OTP, quên mật khẩu) gắn `[EnableRateLimiting("public-auth")]`: mặc định 10 request/60 giây/IP, cấu hình `RateLimiting:PublicAuth`; vượt → 429 `ApiError` (không có `Code`) kèm `Retry-After`. `ForwardedHeaders` **tắt mặc định**, bật phải khai `KnownProxies`/`KnownNetworks`. Con số 10/60 là mặc định thực dụng, SRS không nêu. |
 | **D-32** | Job nền và tham số nghiệp vụ | Decided | Bản 1.0 chạy **một** instance API; job nền không có khóa phân tán nên không chạy nhiều instance. Tham số nghiệp vụ (`IBusinessParametersProvider`) đọc lại ở mỗi lần dùng trong transaction, chưa cache; nếu sau này cache phải có cách làm mới ngay khi Admin đổi cấu hình. Không dùng Redis ở 1.0 (SRS ghi tùy chọn). |
 | **D-33** | Phương thức đọc của dịch vụ UI | Decided | Mọi phương thức đọc trong `Services/Data` (`Get…`, `Find…`, `Is…`) trả `ServiceResult<T>`, không trả giá trị trần. Không tìm thấy = thành công với `Value = null`; lỗi tải (mất mạng, 500, 403…) = `Success = false`. Trang dùng `ValueOrThrow()` để vào trạng thái lỗi có Thử lại; lệnh và hộp thoại kiểm `Success` và báo toast. |
+| **D-34** | Đăng nhập vào tài khoản đang bị khóa | Provisional | `POST /auth/login` kiểm mật khẩu **trước** khi xét khóa. Sai mật khẩu → luôn 401 `INVALID_CREDENTIALS` (không tăng bộ đếm, không ghi thêm Audit/thông báo); đúng mật khẩu mà tài khoản `Locked` → 403 `ACCOUNT_LOCKED` (BR-29). Lần sai thứ 5 vẫn trả 401, lần thử đúng kế tiếp mới là 403. Số lần sai tối đa là hằng số 5 (không đọc `system_configs`). |
 
 ## Chi tiết (căn cứ và tác động)
 
@@ -433,6 +434,15 @@
 - **Tác động BE:** —
 - **Tác động kiểm thử:** `ReadFailureTests` (22 kiểm tra) bằng proxy giả lỗi; đã thử đột biến để chắc test bắt được
 
+### D-34 — Đăng nhập vào tài khoản đang bị khóa  `Provisional`
+
+- **Quyết định:** Xem bảng tổng hợp. `LoginService` khóa hàng `users` (`SELECT … FOR UPDATE`), kiểm mật khẩu bằng BCrypt, rồi mới xét `Status`. Tài khoản `Locked` không bị tăng `failed_login_count`.
+- **Căn cứ:** Sơ đồ tuần tự UC-01 (`d10_seq_login`) trả 403 ngay khi tài khoản Locked, trước khi kiểm mật khẩu: ai biết email/mã của người khác cũng dò được tài khoản đó đang bị khóa. UC-01 [E3] và BR-29 chỉ yêu cầu chủ tài khoản nhận thông báo khóa, điều vẫn đúng khi họ nhập đúng mật khẩu. Giới hạn tần suất (D-31) vẫn chặn việc dò mật khẩu. Hằng số 5 theo SRS 4.4 ("hằng số"); khóa `MaxFailedLoginAttempts` trong seed hiện không được đọc.
+- **Contract/DTO:** Không đổi (vẫn 401 `INVALID_CREDENTIALS` và 403 `ACCOUNT_LOCKED` như CONTRACT_MAPPING #1)
+- **Tác động FE:** Không đổi. Người dùng nhập sai mật khẩu vào tài khoản đang bị khóa sẽ thấy thông báo sai thông tin thay vì thông báo khóa
+- **Tác động BE:** BE-101; `BE-103` (đổi mật khẩu) và OTP (BE-104) không được tạo ra đường dò trạng thái khóa tương tự
+- **Tác động kiểm thử:** `LoginEndpointTests` (`BR_29_*`, `BR_28_BR_38_*`) trên PostgreSQL thật
+
 ## Mâu thuẫn tài liệu còn tồn tại (đã chọn mặc định, chưa "sửa" tài liệu gốc)
 
 | Chủ đề | Nguồn A | Nguồn B | Mặc định đang dùng |
@@ -444,3 +454,4 @@
 | Thông báo mẫu trong prototype | Prototype: 'đổi vai trò chờ duyệt', 'có bản mới' | SRS/BR: không có | Không triển khai (D-24) |
 | Redis cache | SRS §3: Redis tùy chọn, không bắt buộc ở 1.0; SE104 audit: không tái sử dụng | NFR-02: "cache Redis cho báo cáo" | Không dùng Redis ở 1.0 (D-32) |
 | Tìm kiếm không dấu | SRS §8.7 và NFR-02: cột `search_text` sinh từ `unaccent(lower(…))` có GIN index | Schema đã có cột `search_text` nhưng chưa có extension, chỉ mục hay cách cập nhật cột | Hoãn đến BE-201: chưa đủ thông tin để chọn `pg_trgm` hay `tsvector`, và ai điền cột (trigger hay service) |
+| Đăng nhập vào tài khoản Locked | SRS sơ đồ `d10_seq_login`: trả 403 ngay, không kiểm mật khẩu | UC-01 [E3]/BR-29 chỉ yêu cầu chủ tài khoản thấy thông báo khóa; lộ trạng thái khóa cho người chưa biết mật khẩu | Kiểm mật khẩu trước, rồi mới trả 403 (D-34) |

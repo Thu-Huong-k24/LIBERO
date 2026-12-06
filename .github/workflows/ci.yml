@@ -42,3 +42,26 @@ jobs:
             10.0.x
       - run: dotnet build src/LIBERO -c Release
       - run: dotnet run --project tests/LogicHarness -c Release
+
+  # Mỗi PR phải kèm log `docs/log-PR/PR-<số PR>.md` (mẫu: PR-9.md, PR-13.md). Chỉ chạy trên PR.
+  # Số PR chỉ có sau khi mở PR: lần chạy đầu sẽ đỏ, thêm file rồi push thì chạy lại và xanh.
+  # Muốn chặn merge khi job này đỏ, đặt "pr-log" làm required check trong branch protection của master.
+  pr-log:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kiểm tra log PR
+        run: |
+          file="docs/log-PR/PR-${PR_NUMBER}.md"
+          if [ ! -f "$file" ]; then
+            echo "::error title=Thiếu log PR::PR này là #${PR_NUMBER} nên cần thêm file ${file} (xem docs/log-PR/PR-9.md làm mẫu), rồi push lại."
+            exit 1
+          fi
+          if ! head -n 1 "$file" | grep -Eq "^# PR-${PR_NUMBER}( |$)"; then
+            echo "::error file=${file},line=1,title=Sai tiêu đề log PR::Dòng đầu của ${file} phải bắt đầu bằng \"# PR-${PR_NUMBER} \"."
+            exit 1
+          fi
+          echo "Có ${file}."

@@ -26,6 +26,7 @@ public static class AuthExtensions
         services.TryAddScoped<IAccountStatusReader, DbAccountStatusReader>();
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUser, CurrentUser>();
+        services.AddScoped<ILoginService, LoginService>();
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
