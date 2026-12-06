@@ -102,8 +102,10 @@ public sealed class LoginService(
         if (user.Status == UserStatus.Locked)
             throw ApiException.Forbidden(Violations.AccountLocked(ViolationKind.Forbidden).Message, ApiErrorCodes.AccountLocked);
 
+        var now = time.GetUtcNow();
         user.FailedLoginCount = 0;
-        user.LastLoginAt = time.GetUtcNow();
+        user.LastLoginAt = now;
+        user.UpdatedAt = now; // bảng users không có trigger cập nhật updated_at
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
 
@@ -113,13 +115,15 @@ public sealed class LoginService(
 
     private async Task RecordFailureAsync(User user, CancellationToken ct)
     {
+        var now = time.GetUtcNow();
         user.FailedLoginCount++;
+        user.UpdatedAt = now; // bảng users không có trigger cập nhật updated_at
 
         if (user.FailedLoginCount >= LoginRules.MaxFailedAttempts)
         {
             user.Status = UserStatus.Locked;
             user.LockReason = LoginRules.LockReasonText;
-            user.LockedAt = time.GetUtcNow();
+            user.LockedAt = now;
 
             // BR-36: ghi Audit; người thực hiện là chính tài khoản (chưa có JWT nên phải đặt tường minh).
             audit.Add(new AuditEntry(
@@ -155,9 +159,9 @@ public sealed class LoginService(
         {
             return BCrypt.Net.BCrypt.Verify(password, hash);
         }
-        catch (BCrypt.Net.SaltParseException)
+        catch (Exception ex) when (ex is BCrypt.Net.SaltParseException or ArgumentException)
         {
-            // Băm hỏng trong DB: coi như không khớp, không để thành 500 cho người dùng.
+            // Băm rỗng hoặc hỏng trong DB: coi như không khớp, không để thành 500 cho người dùng.
             logger.LogError("Băm mật khẩu trong DB không đúng định dạng BCrypt.");
             return false;
         }

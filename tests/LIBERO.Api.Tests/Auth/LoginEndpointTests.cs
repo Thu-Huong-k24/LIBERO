@@ -161,6 +161,67 @@ public class LoginEndpointTests(PostgresFixture postgres) : IAsyncLifetime
         await AssertInvalidCredentialsAsync(response);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("$2a$12$")]
+    public async Task FR_AUTH_02_Login_EmptyOrMalformedStoredHash_Returns401NotServerError(string passwordHash)
+    {
+        var user = await AddUserAsync(passwordHash: passwordHash);
+
+        var response = await LoginAsync(user.Email, Password);
+
+        await AssertInvalidCredentialsAsync(response);
+    }
+
+    // ---------- updated_at (không có trigger DB, service phải tự cập nhật) ----------
+
+    [Fact]
+    public async Task BR_28_Login_WrongPassword_UpdatesUpdatedAt()
+    {
+        var user = await AddUserAsync();
+        var before = (await ReloadAsync(user.UserId)).UpdatedAt;
+
+        await LoginAsync(user.Email, "sai");
+
+        Assert.True((await ReloadAsync(user.UserId)).UpdatedAt > before);
+    }
+
+    [Fact]
+    public async Task FR_AUTH_01_Login_Success_UpdatesUpdatedAt()
+    {
+        var user = await AddUserAsync();
+        var before = (await ReloadAsync(user.UserId)).UpdatedAt;
+
+        await LoginAsync(user.Email, Password);
+
+        Assert.True((await ReloadAsync(user.UserId)).UpdatedAt > before);
+    }
+
+    [Fact]
+    public async Task BR_28_Login_FifthWrongAttempt_UpdatedAtIsNotBeforeLockedAt()
+    {
+        var user = await AddUserAsync();
+        for (var i = 0; i < 5; i++)
+            await LoginAsync(user.Email, "sai");
+
+        var after = await ReloadAsync(user.UserId);
+
+        Assert.NotNull(after.LockedAt);
+        Assert.True(after.UpdatedAt >= after.LockedAt);
+    }
+
+    [Fact]
+    public async Task BR_29_Login_LockedAccount_WrongPassword_DoesNotTouchUpdatedAt()
+    {
+        var user = await AddUserAsync(status: UserStatus.Locked);
+        var before = (await ReloadAsync(user.UserId)).UpdatedAt;
+
+        await LoginAsync(user.Email, "sai");
+
+        Assert.Equal(before, (await ReloadAsync(user.UserId)).UpdatedAt);
+    }
+
     // ---------- BR-28: khóa sau 5 lần sai ----------
 
     [Fact]

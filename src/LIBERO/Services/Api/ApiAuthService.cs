@@ -26,7 +26,7 @@ public sealed class ApiAuthService(ApiClient api, ITokenStore tokens) : IAuthSer
 
     public async Task<AuthResult> SignInAsync(string userName, string password, CancellationToken cancellationToken = default)
     {
-        var identifier = userName.Trim();
+        var identifier = userName?.Trim() ?? string.Empty;
 
         // Yêu cầu đăng nhập không được mang token cũ (nếu còn sót lại từ phiên trước).
         tokens.Clear();
