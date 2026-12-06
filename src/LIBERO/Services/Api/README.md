@@ -48,3 +48,14 @@ Rồi trong `App.xaml.cs` đổi `api: null` của nhóm thành `() => new ApiRe
 - `LIBERO.Models` và Contracts đều có `UserRole`: dùng alias (`using ContractRole = LIBERO.Contracts.Users.UserRole;`).
 - Adapter phải có test ở `tests/LogicHarness`: ánh xạ DTO → model UI, id, từng loại lỗi (401, 403, 400 có `FieldErrors`, 409 theo `Code`, 500, mất mạng).
 - Đăng nhập thất bại (401 `INVALID_CREDENTIALS`, 403 `ACCOUNT_LOCKED` khi chưa đăng nhập) **không** kích hoạt đăng xuất; form đăng nhập tự hiện `ServiceResult.Message`.
+
+## Chạy tay với API thật: tổ hợp cờ
+
+Mỗi nhóm dịch vụ bật riêng bằng cờ `Api:Use*`; nhóm nào tắt vẫn là mock với dữ liệu và **id riêng của mock**. Id từ API là số (ví dụ `"7"`), nên màn dùng một nhóm đã nối API cùng một nhóm còn mock có thể trống hoặc không khớp. Chỉ bật những cờ đã có `ApiXxxService` (cờ bật mà chưa có adapter thì ứng dụng báo lỗi ngay lúc khởi động).
+
+| Muốn thử | Bật | Ghi chú |
+|---|---|---|
+| Đăng nhập bằng tài khoản thật | `UseAuth` | Chạy API với PostgreSQL và có tài khoản (dev-seed của BE-007, hoặc tạo tay). Chỉ `SignInAsync` đã nối: đăng ký, OTP, đặt lại mật khẩu báo "chưa kết nối API" (đăng ký và OTP chưa có endpoint). Tên hiển thị tạm là chuỗi đã nhập cho tới khi nối `GET /me` (FE-101 phần 2) |
+| Đăng nhập rồi tra cứu sách (mốc M1) | `UseAuth` + `UseCatalog` | Các màn mượn, đặt giữ, người dùng, cấu hình vẫn là mock |
+
+Biến môi trường tương đương: `Api__UseAuth=true`, `Api__UseCatalog=true`, `Api__BaseUrl=http://localhost:5080`.
