@@ -22,7 +22,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.ConfigureAppConfiguration((_, config) =>
-            config.AddInMemoryCollection(new Dictionary<string, string?> { ["Jwt:Key"] = TestKey }));
+            config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Jwt:Key"] = TestKey,
+                // Host này không có DB: biến bootstrap Admin trên máy dev không được làm khởi động chạm DB.
+                ["LIBERO_BOOTSTRAP_ADMIN_EMAIL"] = "",
+                ["LIBERO_BOOTSTRAP_ADMIN_PASSWORD"] = ""
+            }));
 
         builder.ConfigureTestServices(services =>
         {

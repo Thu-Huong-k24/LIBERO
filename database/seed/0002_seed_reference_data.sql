@@ -1,7 +1,8 @@
 -- LIBERO reference/config seed (v1.1 - audited)
 -- Safe to re-run: every insert is ON CONFLICT DO NOTHING (existing rows, including values edited by an Admin, are never overwritten).
 -- No admin account, SMTP credential or default password is seeded. Create the first Admin through the API bootstrap
--- (Bootstrap:AdminEmail / Bootstrap:AdminPassword, decision D-A5).
+-- (environment variables LIBERO_BOOTSTRAP_ADMIN_EMAIL / LIBERO_BOOTSTRAP_ADMIN_PASSWORD, decision D-A5).
+-- Demo data for development lives in database/dev-seed (never run it on production).
 -- Run with UTF-8 client encoding:  PGCLIENTENCODING=UTF8
 SET client_encoding = 'UTF8';
 BEGIN;

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LIBERO.Contracts.Auth;
+using LIBERO.Contracts.Users;
 using LIBERO.Services.Auth;
 using ContractRole = LIBERO.Contracts.Users.UserRole;
 using UiRole = LIBERO.Models.UserRole;
@@ -7,7 +8,8 @@ using UiRole = LIBERO.Models.UserRole;
 namespace LIBERO.Services.Api;
 
 /// <summary>
-/// FE-101 (phần 1): đăng nhập qua <c>POST /api/auth/login</c> (CONTRACT_MAPPING #1). Các thao tác còn lại của <see cref="IAuthService"/>
+/// FE-101: đăng nhập qua <c>POST /api/auth/login</c> rồi <c>GET /api/me</c> lấy họ tên và email thật (CONTRACT_MAPPING #1, #6).
+/// Các thao tác còn lại của <see cref="IAuthService"/>
 /// (đăng ký, khôi phục mật khẩu) chưa có endpoint nên trả thất bại rõ ràng thay vì giả thành công: tắt cờ <c>Api:UseAuth</c> để dùng mock.
 /// <para>
 /// Thành công thì ghi token vào <see cref="ITokenStore"/> <b>trước</b> khi trả kết quả (giao diện bắt đầu phiên sau đó, xem
@@ -15,8 +17,8 @@ namespace LIBERO.Services.Api;
 /// hàng rào bảo mật); vai trò lấy từ <see cref="LoginResponse.Role"/>.
 /// </para>
 /// <para>
-/// Giới hạn đã biết: <see cref="LoginResponse"/> không có họ tên và email, nên tên hiển thị tạm là chuỗi người dùng đã nhập cho tới khi
-/// nối <c>GET /me</c> (BE-103, FE-101 phần 2).
+/// <see cref="LoginResponse"/> không có họ tên và email nên sau khi ghi token adapter gọi <c>GET /me</c>; hồ sơ không lấy được (hoặc không khớp
+/// token) thì đăng nhập <b>thất bại</b> và token bị xóa, thay vì vào ứng dụng với tên hiển thị sai.
 /// </para>
 /// </summary>
 public sealed class ApiAuthService(ApiClient api, ITokenStore tokens) : IAuthService
@@ -47,12 +49,24 @@ public sealed class ApiAuthService(ApiClient api, ITokenStore tokens) : IAuthSer
             return AuthResult.Fail(InvalidResponseMessage);
         }
 
+        // Ghi token trước: GET /me cần Bearer, và giao diện chỉ bắt đầu phiên sau khi adapter trả kết quả.
         tokens.Set(response.AccessToken);
-        return AuthResult.Ok(new AuthenticatedUser(
-            ApiIds.ToUi(userId),
-            FullName: identifier,
-            Email: identifier.Contains('@') ? identifier : string.Empty,
-            role));
+
+        var profile = await api.GetAsync<UserDto>("api/me", cancellationToken);
+        if (!profile.IsSuccess)
+        {
+            tokens.Clear();
+            return AuthResult.Fail(FailureMessage(profile.Failure!));
+        }
+
+        var me = profile.Value!;
+        if (me.UserId != userId || me.Role != response.Role || string.IsNullOrWhiteSpace(me.FullName))
+        {
+            tokens.Clear();
+            return AuthResult.Fail(InvalidResponseMessage);
+        }
+
+        return AuthResult.Ok(new AuthenticatedUser(ApiIds.ToUi(me.UserId), me.FullName, me.Email, role));
     }
 
     public Task<AuthResult> RegisterAsync(RegistrationRequest request, CancellationToken cancellationToken = default)
