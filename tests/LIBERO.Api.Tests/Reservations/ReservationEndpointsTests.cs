@@ -528,6 +528,66 @@ public class ReservationEndpointsTests(PostgresFixture postgres) : IAsyncLifetim
         Assert.Empty(hugePage.Items);
     }
 
+    private async Task MakeOverdueAsync(int reservationId)
+    {
+        await using var db = NewDb();
+        var now = DateTimeOffset.UtcNow;
+        await db.Reservations.Where(x => x.ReservationId == reservationId)
+            .ExecuteUpdateAsync(u => u
+                .SetProperty(x => x.ReservedAt, now.AddDays(-4))
+                .SetProperty(x => x.ExpirationDate, now.AddDays(-1)));
+    }
+
+    [Fact]
+    public async Task BE_301_FR_RES_06_BR_04_BR_09_Mine_OverdueReservation_JobNotRunYet_ReportedExpired_StockRestored()
+    {
+        var readerClient = _factory.CreateClient().AsRole(UserRole.Reader, _readerId);
+        var r = (await (await PostReservationAsync(readerClient, _bookId)).Content.ReadFromJsonAsync<ReservationDto>(Web))!;
+        await MakeOverdueAsync(r.ReservationId);
+
+        var mine = await readerClient.GetFromJsonAsync<PagedResult<ReservationDto>>("/api/reservations/mine", Web);
+
+        Assert.NotNull(mine);
+        Assert.Equal(ReservationStatus.Expired, Assert.Single(mine.Items).Status);
+        var pendingOnly = await readerClient.GetFromJsonAsync<PagedResult<ReservationDto>>("/api/reservations/mine?status=Pending", Web);
+        Assert.Equal(0, pendingOnly!.TotalCount);
+
+        await using var db = NewDb();
+        Assert.Equal(3, (await db.Books.SingleAsync(b => b.BookId == _bookId)).AvailableCopies); // BR-09: hoàn tồn đúng một lần
+    }
+
+    [Fact]
+    public async Task BE_301_FR_RES_06_BR_04_ListAll_OverdueReservation_NotInPendingQueue_AndReaderCanReserveAgain()
+    {
+        var readerClient = _factory.CreateClient().AsRole(UserRole.Reader, _readerId);
+        var librarianClient = _factory.CreateClient().AsRole(UserRole.Librarian, _librarianId);
+        var r = (await (await PostReservationAsync(readerClient, _singleCopyBookId)).Content.ReadFromJsonAsync<ReservationDto>(Web))!;
+        await MakeOverdueAsync(r.ReservationId);
+
+        // Thủ thư không còn thấy đơn quá hạn trong hàng đợi Pending.
+        var pending = await librarianClient.GetFromJsonAsync<PagedResult<ReservationDto>>("/api/reservations?status=Pending", Web);
+        Assert.Equal(0, pending!.TotalCount);
+
+        // Đặt lại cùng sách 1 bản: không còn DUPLICATE_RESERVATION / BOOK_UNAVAILABLE.
+        var again = await PostReservationAsync(readerClient, _singleCopyBookId);
+        Assert.Equal(HttpStatusCode.Created, again.StatusCode);
+    }
+
+    [Fact]
+    public async Task BE_301_BR_04_BR_15_Create_OverdueReservationOfSameBook_WithoutAnyListCall_ExpiresItAndSucceeds()
+    {
+        var readerClient = _factory.CreateClient().AsRole(UserRole.Reader, _readerId);
+        var r = (await (await PostReservationAsync(readerClient, _bookId)).Content.ReadFromJsonAsync<ReservationDto>(Web))!;
+        await MakeOverdueAsync(r.ReservationId);
+
+        var again = await PostReservationAsync(readerClient, _bookId);
+
+        Assert.Equal(HttpStatusCode.Created, again.StatusCode);
+        await using var db = NewDb();
+        Assert.Equal(ReservationStatus.Expired, (await db.Reservations.SingleAsync(x => x.ReservationId == r.ReservationId)).Status);
+        Assert.Equal(2, (await db.Books.SingleAsync(b => b.BookId == _bookId)).AvailableCopies);
+    }
+
     // ================= GET /api/reservations (#24) =================
 
     [Fact]
