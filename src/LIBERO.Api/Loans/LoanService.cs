@@ -1,5 +1,7 @@
-using LIBERO.Api.Persistence;
+using System.Globalization;
+using LIBERO.Api.Auditing;
 using LIBERO.Api.Domain;
+using LIBERO.Api.Persistence;
 using LIBERO.Contracts.Books;
 using LIBERO.Contracts.Loans;
 using LIBERO.Contracts.Reservations;
@@ -7,14 +9,15 @@ using LIBERO.Contracts.Reservations;
 namespace LIBERO.Api.Loans;
 
 /// <summary>
-/// Logic mượn sách tại quầy (FR-DESK-01…03, BR-01, BR-02, BR-07, BR-09, BR-12, BR-13, BR-38) trên <see cref="ILoanRepository"/>.
-/// Kết quả là <see cref="Result{T}"/>; tầng endpoint đổi <see cref="RuleViolation"/> sang <c>ApiException</c>.
-/// Chưa gồm ghi Audit Log (BR-36) và chưa có endpoint (BE-302 phần DB).
+/// Logic mượn/trả sách tại quầy (FR-DESK-01…07, BR-01, BR-02, BR-05…07, BR-09, BR-12, BR-13, BR-16…18, BR-36, BR-38)
+/// trên <see cref="ILoanRepository"/>. Kết quả là <see cref="Result{T}"/>; tầng endpoint đổi <see cref="RuleViolation"/>
+/// sang <c>ApiException</c>. Chưa có controller/repository DB (BE-302/BE-303 phần DB).
 /// </summary>
 public sealed class LoanService(
     ILoanRepository repository,
     IBusinessParametersProvider parametersProvider,
-    TimeProvider clock)
+    TimeProvider clock,
+    IAuditLogWriter? auditLog = null)
 {
     /// <summary>Tình trạng của bản sao có thể cho mượn (D-05): Good hoặc MinorDamage.</summary>
     private static bool IsUsable(CopyRecord c) => c.Condition is CopyCondition.Good or CopyCondition.MinorDamage;
@@ -187,4 +190,154 @@ public sealed class LoanService(
         var overdue = open.Count(l => LoanRules.StatusAt(l.Status, l.DueDate, now) == LoanStatus.Overdue);
         return new BorrowEligibilityContext(reader.Status, open.Count, overdue, reader.UnpaidFineAmount);
     }
+
+    // ===== Xem trước trả sách theo barcode (GET /api/loans/by-barcode/{barcode}, FR-DESK-04, BR-06, BR-17) =====
+
+    /// <summary>
+    /// Tra cứu phiếu đang mở theo barcode và tính phạt quá hạn tạm tính / đền bù dự kiến.
+    /// Chỉ đọc: không đổi trạng thái phiếu và không tạo bản ghi phạt (BR-17).
+    /// </summary>
+    public async Task<Result<LoanReturnPreview>> PreviewReturnByBarcodeAsync(string barcode, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(barcode);
+
+        var loan = await repository.FindOpenLoanByBarcodeAsync(barcode.Trim(), ct);
+        if (loan is null) return Violations.LoanNotFound();
+
+        var book = await repository.FindBookAsync(loan.BookId, ct);
+        if (book is null) return Violations.BookNotFound();
+
+        var parameters = await parametersProvider.GetAsync(ct);
+        var now = clock.GetUtcNow();
+
+        var effectiveStatus = LoanRules.StatusAt(loan.Status, loan.DueDate, now);
+        var overdueDays = LoanRules.OverdueDays(loan.DueDate, now);
+        var provisionalFine = LoanRules.ProvisionalFine(loan.DueDate, now, parameters.FineRate);
+        var compensation = FineRules.Compensation(book.Price);
+
+        return new LoanReturnPreview(loan, effectiveStatus, overdueDays, provisionalFine, book.Price, compensation);
+    }
+
+    // ===== Xác nhận trả sách và ghi nhận/thu phạt (POST /api/loans/{id}/return, FR-DESK-05…07) =====
+
+    /// <summary>
+    /// Trả sách trong một transaction (BR-38): khóa bản sao → khóa phiếu → khóa đầu sách.
+    /// Good → bản sao Available (+1 tồn); Damaged/Lost → Withdrawn (không cộng tồn, BR-18).
+    /// Tạo Fine quá hạn (BR-05) và/hoặc đền bù (BR-06); <paramref name="cashCollected"/> xác định Paid/Unpaid (BR-16).
+    /// </summary>
+    public Task<Result<ReturnLoanOutcome>> ReturnAsync(
+        int loanId, ReturnCondition condition, bool cashCollected, int collectedByLibrarianId, CancellationToken ct = default)
+    {
+        if (!Enum.IsDefined(condition))
+            throw new ArgumentOutOfRangeException(nameof(condition), condition, null);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(collectedByLibrarianId);
+
+        return repository.InTransactionAsync<ReturnLoanOutcome>(async () =>
+        {
+            var peek = await repository.FindLoanAsync(loanId, ct);
+            if (peek is null) return Violations.LoanNotFound();
+
+            // BR-38: thứ tự khóa toàn hệ thống: bản sao → phiếu → đầu sách.
+            var copy = (await repository.LockCopiesAsync([peek.BookCopyId], ct)).SingleOrDefault();
+            if (copy is null) return Violations.CopyNotFound();
+
+            var loan = await repository.LockLoanAsync(loanId, ct);
+            if (loan is null) return Violations.LoanNotFound();
+
+            var nextLoanStatus = LoanStateMachine.Apply(loan.Status, LoanEvent.Return);
+            if (!nextLoanStatus.IsSuccess) return nextLoanStatus.Violation!;
+
+            var copyEvent = condition == ReturnCondition.Good ? CopyEvent.ReturnGood : CopyEvent.ReturnDamagedOrLost;
+            var copyTransition = CopyStateMachine.Apply(copy.Status, copyEvent);
+            if (!copyTransition.IsSuccess) return copyTransition.Violation!;
+
+            // BR-21: đầu sách vô hiệu hóa vẫn phải cho phép trả sách đang mượn.
+            var book = (await repository.LockBooksAsync([loan.BookId], ct)).SingleOrDefault();
+            if (book is null) return Violations.BookNotFound();
+
+            // Đọc đồng hồ và tham số sau khi đã giữ đủ khóa (BR-35).
+            var now = clock.GetUtcNow();
+            var parameters = await parametersProvider.GetAsync(ct);
+            var settlement = FineRules.SettleReturn(loan.DueDate, now, condition, book.Price, parameters.FineRate);
+
+            loan.Status = nextLoanStatus.Value;
+            loan.ReturnDate = now;
+            loan.ReturnCondition = condition;
+
+            copy.Status = settlement.Copy.To;
+            if (condition == ReturnCondition.Damaged) copy.Condition = CopyCondition.Damaged;
+            else if (condition == ReturnCondition.Lost) copy.Condition = CopyCondition.Lost;
+
+            BookStock.Apply(book, settlement.Copy.AvailableDelta);
+
+            var createdFines = new List<FineRecord>(settlement.Fines.Count);
+            foreach (var line in settlement.Fines)
+            {
+                var fine = new FineRecord
+                {
+                    LoanId = loan.LoanId,
+                    LoanCode = loan.Code,
+                    ReaderId = loan.ReaderId,
+                    FineType = line.Type,
+                    OverdueDays = line.Type == FineType.Overdue ? settlement.OverdueDays : 0,
+                    Amount = line.Amount,
+                    Reason = BuildFineReason(line.Type, loan.Code, settlement.OverdueDays),
+                    Status = cashCollected ? FineStatus.Paid : FineStatus.Unpaid,
+                    AssessedAt = now,
+                    PaidAt = cashCollected ? now : null,
+                    CollectedBy = cashCollected ? collectedByLibrarianId : null,
+                    PaymentMethod = cashCollected ? "Cash" : null
+                };
+                await repository.AddFineAsync(fine, ct);
+                createdFines.Add(fine);
+            }
+
+            await repository.SaveChangesAsync(ct);
+
+            if (cashCollected && createdFines.Count > 0 && auditLog is not null)
+            {
+                foreach (var fine in createdFines)
+                {
+                    auditLog.Add(new AuditEntry(
+                        AuditActions.FineCollected,
+                        EntityType: "Fine",
+                        EntityId: fine.FineId.ToString(CultureInfo.InvariantCulture),
+                        Details: new
+                        {
+                            before = new
+                            {
+                                status = FineStatus.Unpaid.ToString(),
+                                paidAt = (DateTimeOffset?)null,
+                                collectedBy = (int?)null
+                            },
+                            after = new
+                            {
+                                status = fine.Status.ToString(),
+                                amount = fine.Amount,
+                                fineType = fine.FineType.ToString(),
+                                paidAt = fine.PaidAt,
+                                collectedBy = fine.CollectedBy,
+                                paymentMethod = fine.PaymentMethod
+                            },
+                            loanId = loan.LoanId,
+                            loanCode = loan.Code,
+                            note = fine.Reason
+                        },
+                        ActorUserId: collectedByLibrarianId));
+                }
+
+                await repository.SaveChangesAsync(ct);
+            }
+
+            return new ReturnLoanOutcome(loan, settlement.OverdueDays, settlement.Total, createdFines);
+        }, ct);
+    }
+
+    private static string BuildFineReason(FineType type, string loanCode, int overdueDays) => type switch
+    {
+        FineType.Overdue => $"Trả sách quá hạn {overdueDays} ngày (phiếu {loanCode})",
+        FineType.Damaged => $"Đền bù làm hỏng sách (phiếu {loanCode})",
+        FineType.Lost => $"Đền bù làm mất sách (phiếu {loanCode})",
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
+    };
 }

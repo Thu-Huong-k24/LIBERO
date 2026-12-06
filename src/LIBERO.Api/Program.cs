@@ -4,6 +4,7 @@ using LIBERO.Api.Catalog;
 using LIBERO.Api.Data;
 using LIBERO.Api.Middleware;
 using LIBERO.Api.Notifications;
+using LIBERO.Api.Reservations;
 using LIBERO.Contracts.Common;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -14,6 +15,7 @@ builder.Services.AddLiberoDatabase(builder.Configuration);
 builder.Services.AddLiberoAuditing();
 builder.Services.AddLiberoNotifications();
 builder.Services.AddLiberoCatalog();
+builder.Services.AddLiberoReservations();
 builder.Services.AddLiberoForwardedHeaders(builder.Configuration);
 builder.Services.AddLiberoRateLimiting(builder.Configuration);
 
