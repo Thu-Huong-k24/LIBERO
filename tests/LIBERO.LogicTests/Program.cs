@@ -10,6 +10,7 @@ DecorLayoutTests.RunAll();
 ApiFoundationTests.RunAll();
 ApiReservationServiceTests.RunAll();
 ApiAuthServiceTests.RunAll();
+ApiUserServiceTests.RunAll();
 ApiBookServiceTests.RunAll();
 ReadFailureTests.RunAll();
 return T.Finish();

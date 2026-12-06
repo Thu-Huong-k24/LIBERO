@@ -12,17 +12,27 @@ namespace LIBERO.Api.Tests.Infrastructure;
 /// để lấy chuỗi kết nối. Khác <see cref="ApiFactory"/> ở chỗ <b>không</b> thay <see cref="IAccountStatusReader"/>:
 /// hook D-27 đọc <c>users.status</c> thật. Dùng cho test endpoint end-to-end, kiểm quyền theo chủ sở hữu và tranh chấp.
 /// </summary>
-public sealed class PostgresApiFactory(string connectionString) : WebApplicationFactory<Program>
+public sealed class PostgresApiFactory(string connectionString, IReadOnlyDictionary<string, string?>? extraConfiguration = null)
+    : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.ConfigureAppConfiguration((_, config) =>
+        {
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Jwt:Key"] = ApiFactory.TestKey,
                 ["ConnectionStrings:Default"] = connectionString,
-                ["Database:Initialization"] = "None" // DB do fixture tạo sẵn
-            }));
+                ["Database:Initialization"] = "None", // DB do fixture tạo sẵn
+                // Biến môi trường của máy dev không được làm test tạo Admin ngoài ý muốn; test bootstrap tự đặt lại hai khóa này.
+                ["LIBERO_BOOTSTRAP_ADMIN_EMAIL"] = "",
+                ["LIBERO_BOOTSTRAP_ADMIN_PASSWORD"] = ""
+            });
+
+            // Cấu hình thêm của từng test (ví dụ biến bootstrap Admin) phủ lên trên.
+            if (extraConfiguration is not null)
+                config.AddInMemoryCollection(extraConfiguration);
+        });
 
         builder.ConfigureTestServices(services =>
             services.AddControllers().AddApplicationPart(typeof(ApiFactory).Assembly));
