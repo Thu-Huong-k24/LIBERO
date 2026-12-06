@@ -49,4 +49,19 @@ public interface ILoanRepository : IUnitOfWork
     /// <c>CONCURRENCY_CONFLICT</c> thay vì để thành lỗi 500.
     /// </summary>
     Task AddLoanAsync(LoanRecord loan, CancellationToken ct = default);
+
+    /// <summary>Đọc thường đầu sách (không khóa). Dùng để xem trước giá sách khi quét trả (BE-303).</summary>
+    Task<BookRecord?> FindBookAsync(int bookId, CancellationToken ct = default);
+
+    /// <summary>Tìm phiếu đang mở (Borrowed/Overdue) theo barcode bản sao (BE-303, UC-11).</summary>
+    Task<LoanRecord?> FindOpenLoanByBarcodeAsync(string barcode, CancellationToken ct = default);
+
+    /// <summary>Đọc thường (không khóa) phiếu mượn để biết <c>BookCopyId</c> cần khóa trước.</summary>
+    Task<LoanRecord?> FindLoanAsync(int loanId, CancellationToken ct = default);
+
+    /// <summary>Khóa dòng phiếu mượn và trả giá trị hiện tại; gọi sau khi đã khóa bản sao của phiếu (BR-38).</summary>
+    Task<LoanRecord?> LockLoanAsync(int loanId, CancellationToken ct = default);
+
+    /// <summary>Thêm khoản phạt phát sinh khi trả sách (BR-05, BR-06).</summary>
+    Task AddFineAsync(FineRecord fine, CancellationToken ct = default);
 }
