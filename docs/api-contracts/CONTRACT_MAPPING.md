@@ -31,12 +31,12 @@
 | 18 | POST | `/api/books/import` | Librarian | SDD | (multipart file) | BookImportCommitRequest | BookImportPreviewDto | BookImportResultDto | 400; 413 (>10 MB) | 3 | Chưa triển khai | D-08, D-25 |
 | 19 | GET | `/api/books/export` | Librarian | SDD | BookExportQuery | File tải xuống | 401; 403 | 3 | Chưa triển khai | D-08 |
 | 20 | GET | `/api/categories` | Reader, Librarian | SDD | — | CategoryDto[] | 401 | 1 | Đã triển khai | D-06 |
-| 21 | POST | `/api/reservations` | Reader | SDD | CreateReservationRequest | ReservationDto (201) | 401; 403 ACCOUNT_LOCKED; 404; 409 READER_HAS_UNPAID_FINES / BOOK_UNAVAILABLE / DUPLICATE_RESERVATION / CONCURRENCY_CONFLICT | 1 | Chưa triển khai |  |
-| 22 | GET | `/api/reservations/mine` | Reader | SDD | ReservationSearchQuery | PagedResult<ReservationDto> | 401 | 1 | Chưa triển khai |  |
-| 23 | DELETE | `/api/reservations/{id}/cancel` | Reader | SDD | — | ReservationDto | 401; 403 (đơn người khác); 404; 409 RESERVATION_NOT_ACTIONABLE | 1 | Chưa triển khai | D-10 |
-| 24 | GET | `/api/reservations` | Librarian | SDD | ReservationSearchQuery | PagedResult<ReservationDto> | 401; 403 | 1 | Chưa triển khai |  |
-| 25 | PUT | `/api/reservations/{id}/confirm` | Librarian | SDD | — | ReservationDto | 401; 403; 404; 409 RESERVATION_NOT_ACTIONABLE | 1 | Chưa triển khai |  |
-| 26 | PUT | `/api/reservations/{id}/reject` | Librarian | SDD | — | ReservationDto | 401; 403; 404; 409 RESERVATION_NOT_ACTIONABLE | 1 | Chưa triển khai |  |
+| 21 | POST | `/api/reservations` | Reader | SDD | CreateReservationRequest | ReservationDto (201) | 401; 403 ACCOUNT_LOCKED; 404; 409 READER_HAS_UNPAID_FINES / BOOK_UNAVAILABLE / DUPLICATE_RESERVATION / CONCURRENCY_CONFLICT | 1 | Đã triển khai |  |
+| 22 | GET | `/api/reservations/mine` | Reader | SDD | ReservationSearchQuery | PagedResult<ReservationDto> | 401 | 1 | Đã triển khai |  |
+| 23 | DELETE | `/api/reservations/{id}/cancel` | Reader | SDD | — | ReservationDto | 401; 403 (đơn người khác); 404; 409 RESERVATION_NOT_ACTIONABLE | 1 | Đã triển khai | D-10 |
+| 24 | GET | `/api/reservations` | Librarian | SDD | ReservationSearchQuery | PagedResult<ReservationDto> | 401; 403 | 1 | Đã triển khai |  |
+| 25 | PUT | `/api/reservations/{id}/confirm` | Librarian | SDD | — | ReservationDto | 401; 403; 404; 409 RESERVATION_NOT_ACTIONABLE | 1 | Đã triển khai |  |
+| 26 | PUT | `/api/reservations/{id}/reject` | Librarian | SDD | — | ReservationDto | 401; 403; 404; 409 RESERVATION_NOT_ACTIONABLE | 1 | Đã triển khai |  |
 | 27 | POST | `/api/wishlist/{bookId}` | Reader | SDD | — | 200/204 trống | 401; 404 | 2 | Chưa triển khai |  |
 | 28 | DELETE | `/api/wishlist/{bookId}` | Reader | SDD | — | 200/204 trống | 401; 404 | 2 | Chưa triển khai |  |
 | 29 | GET | `/api/wishlist` | Reader | SDD | PagedQuery | PagedResult<BookSummaryDto> | 401 | 2 | Chưa triển khai |  |

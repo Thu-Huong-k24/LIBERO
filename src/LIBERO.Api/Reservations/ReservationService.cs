@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net.Mail;
+using LIBERO.Api.Auditing;
 using LIBERO.Api.Domain;
 using LIBERO.Api.Notifications;
 using LIBERO.Api.Persistence;
@@ -22,14 +23,22 @@ public sealed class ReservationService(
     TimeProvider clock,
     ILogger<ReservationService>? logger = null,
     IEmailSender? emailSender = null,
-    INotificationService? notifications = null)
+    INotificationService? notifications = null,
+    IAuditLogWriter? auditLog = null)
 {
     /// <summary>Tình trạng của bản sao có thể giữ/cho mượn (D-05): Good hoặc MinorDamage.</summary>
     private static bool IsUsable(CopyRecord c) => c.Condition is CopyCondition.Good or CopyCondition.MinorDamage;
 
     // ===== Đặt giữ (POST /api/reservations) =====
 
-    public Task<Result<ReservationRecord>> CreateAsync(int readerId, int bookId, CancellationToken ct = default)
+    public async Task<Result<ReservationRecord>> CreateAsync(int readerId, int bookId, CancellationToken ct = default)
+    {
+        // Đơn quá hạn mà job chưa chạy vẫn giữ bản sao và chặn đặt lại (DUPLICATE_RESERVATION / hết sách giả): hết hạn trước khi kiểm tra.
+        await ExpireOverdueBeforeReadAsync(ct);
+        return await CreateCoreAsync(readerId, bookId, ct);
+    }
+
+    private Task<Result<ReservationRecord>> CreateCoreAsync(int readerId, int bookId, CancellationToken ct)
         => repository.InTransactionAsync<ReservationRecord>(async () =>
         {
             var parameters = await parametersProvider.GetAsync(ct);
@@ -168,15 +177,15 @@ public sealed class ReservationService(
     // ===== Độc giả hủy (DELETE /api/reservations/{id}/cancel) =====
 
     public Task<Result<ReservationRecord>> CancelAsync(int readerId, int reservationId, CancellationToken ct = default)
-        => TransitionAsync(reservationId, ReservationEvent.Cancel, ownerId: readerId, ct);
+        => TransitionAsync(reservationId, ReservationEvent.Cancel, ownerId: readerId, actorUserId: null, ct);
 
     // ===== Thủ thư xác nhận / từ chối (PUT …/confirm, …/reject) =====
 
-    public Task<Result<ReservationRecord>> ConfirmAsync(int reservationId, CancellationToken ct = default)
-        => TransitionAsync(reservationId, ReservationEvent.Confirm, ownerId: null, ct);
+    public Task<Result<ReservationRecord>> ConfirmAsync(int reservationId, int actorUserId, CancellationToken ct = default)
+        => TransitionAsync(reservationId, ReservationEvent.Confirm, ownerId: null, actorUserId, ct);
 
-    public Task<Result<ReservationRecord>> RejectAsync(int reservationId, CancellationToken ct = default)
-        => TransitionAsync(reservationId, ReservationEvent.Reject, ownerId: null, ct);
+    public Task<Result<ReservationRecord>> RejectAsync(int reservationId, int actorUserId, CancellationToken ct = default)
+        => TransitionAsync(reservationId, ReservationEvent.Reject, ownerId: null, actorUserId, ct);
 
     // ===== Hết hạn giữ (job, BR-04): trả tổng số đơn đã hết hạn =====
 
@@ -203,6 +212,22 @@ public sealed class ReservationService(
             if (batch.Value.Found < ExpireBatchSize) return total;
             cursor = batch.Value.LastReservationId;
         }
+    }
+
+    /// <summary>
+    /// Hết hạn theo yêu cầu (BR-04): gọi trước khi liệt kê đơn hoặc đặt giữ để người dùng không thấy đơn quá hạn là "Pending"
+    /// trong lúc job nền chưa chạy. Dùng cùng đường xử lý (khóa, lô) với job nên idempotent và an toàn khi chạy đồng thời.
+    /// Lỗi của lượt dọn chỉ được ghi log, không làm hỏng yêu cầu đang xử lý.
+    /// </summary>
+    public async Task ExpireOverdueBeforeReadAsync(CancellationToken ct = default)
+    {
+        // Truy vấn nhẹ ngoài transaction: không có đơn quá hạn (trường hợp thường gặp) thì không mở transaction nào.
+        var anyDue = await repository.FindOpenExpiredAsync(clock.GetUtcNow(), 0, 1, ct);
+        if (anyDue.Count == 0) return;
+
+        var result = await ExpireDueAsync(ct);
+        if (!result.IsSuccess)
+            logger?.LogWarning("Không dọn được đơn quá hạn trước khi đọc: {Code} {Message}", result.Violation!.Code, result.Violation.Message);
     }
 
     private readonly record struct BatchOutcome(int Found, int Expired, int LastReservationId);
@@ -252,7 +277,7 @@ public sealed class ReservationService(
     }
 
     private Task<Result<ReservationRecord>> TransitionAsync(
-        int reservationId, ReservationEvent ev, int? ownerId, CancellationToken ct)
+        int reservationId, ReservationEvent ev, int? ownerId, int? actorUserId, CancellationToken ct)
         => repository.InTransactionAsync<ReservationRecord>(async () =>
         {
             // Đọc không khóa chỉ để biết chủ đơn và bản sao cần khóa (cả hai không đổi suốt đời đơn).
@@ -283,8 +308,60 @@ public sealed class ReservationService(
             if (copy is not null && ReservationStateMachine.IsOpen(reservation.Status))
                 book = await repository.LockBookAsync(reservation.BookId, ct);
 
+            var previousStatus = reservation.Status;
             var result = Release(reservation, ev, copy, book, now);
             if (!result.IsSuccess) return result.Violation!;
+
+            if (ev == ReservationEvent.Confirm)
+            {
+                reservation.ConfirmedBy = actorUserId;
+                notifications?.Add(reservation.ReaderId, new NotificationContent(
+                    NotificationType.Success,
+                    "Đơn đặt giữ đã được xác nhận",
+                    $"Đơn đặt giữ {reservation.Code} đã được thủ thư xác nhận. Vui lòng đến quầy nhận sách trước hạn.",
+                    NotificationTargets.Reservations,
+                    TargetRefId: reservation.Code));
+
+                auditLog?.Add(new AuditEntry(
+                    AuditActions.ReservationConfirmed,
+                    EntityType: "Reservation",
+                    EntityId: reservation.Code,
+                    Details: new
+                    {
+                        before = new { status = previousStatus.ToString() },
+                        after = new
+                        {
+                            status = reservation.Status.ToString(),
+                            confirmedBy = reservation.ConfirmedBy,
+                            confirmedAt = reservation.ProcessedAt
+                        }
+                    },
+                    ActorUserId: actorUserId));
+            }
+            else if (ev == ReservationEvent.Reject)
+            {
+                notifications?.Add(reservation.ReaderId, new NotificationContent(
+                    NotificationType.Warning,
+                    "Đơn đặt giữ bị từ chối",
+                    $"Đơn đặt giữ {reservation.Code} đã bị thủ thư từ chối. Bạn có thể chọn cuốn sách khác.",
+                    NotificationTargets.Reservations,
+                    TargetRefId: reservation.Code));
+
+                auditLog?.Add(new AuditEntry(
+                    AuditActions.ReservationRejected,
+                    EntityType: "Reservation",
+                    EntityId: reservation.Code,
+                    Details: new
+                    {
+                        before = new { status = previousStatus.ToString() },
+                        after = new
+                        {
+                            status = reservation.Status.ToString(),
+                            closedAt = reservation.ProcessedAt
+                        }
+                    },
+                    ActorUserId: actorUserId));
+            }
 
             await repository.SaveChangesAsync(ct);
             return reservation;

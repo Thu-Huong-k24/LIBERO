@@ -156,6 +156,7 @@ public sealed class EfReservationRepository(LiberoDbContext db) : EfUnitOfWork(d
             ReservedAt = reservation.ReservedAt,
             ExpirationDate = reservation.ExpiresAt,
             Status = reservation.Status,
+            ConfirmedBy = reservation.ConfirmedBy is { } confirmedBy ? IdConversion.ToDb(confirmedBy) : null,
             ConfirmedAt = reservation.Status == ReservationStatus.Confirmed ? reservation.ProcessedAt : null,
             ClosedAt = ReservationStateMachine.IsOpen(reservation.Status) ? null : reservation.ProcessedAt
         };
@@ -185,10 +186,12 @@ public sealed class EfReservationRepository(LiberoDbContext db) : EfUnitOfWork(d
             switch (record.Status)
             {
                 case ReservationStatus.Pending:
+                    entity.ConfirmedBy = null;
                     entity.ConfirmedAt = null;
                     entity.ClosedAt = null;
                     break;
                 case ReservationStatus.Confirmed:
+                    entity.ConfirmedBy = record.ConfirmedBy is { } confirmedBy ? IdConversion.ToDb(confirmedBy) : null;
                     entity.ConfirmedAt = record.ProcessedAt;
                     entity.ClosedAt = null;
                     break;
@@ -262,6 +265,7 @@ public sealed class EfReservationRepository(LiberoDbContext db) : EfUnitOfWork(d
         Status = entity.Status,
         ReservedAt = entity.ReservedAt,
         ExpiresAt = entity.ExpirationDate,
+        ConfirmedBy = entity.ConfirmedBy is { } confirmedBy ? IdConversion.ToContract(confirmedBy) : null,
         ProcessedAt = entity.ClosedAt ?? entity.ConfirmedAt
     };
 }
