@@ -472,5 +472,222 @@ public class ReservationEndpointsTests(PostgresFixture postgres) : IAsyncLifetim
             Assert.Single(await db.EmailOutbox.ToListAsync());
         }
     }
+
+    // ================= GET /api/reservations/mine (#22) =================
+
+    [Fact]
+    public async Task BE_301_BR_32_Mine_AuthAndRoleChecks()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _factory.CreateClient().GetAsync("/api/reservations/mine")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _factory.CreateClient().AsRole(UserRole.Librarian, _librarianId).GetAsync("/api/reservations/mine")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _factory.CreateClient().AsRole(UserRole.Admin, _adminId).GetAsync("/api/reservations/mine")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("?page=0", "Page")]
+    [InlineData("?pageSize=0", "PageSize")]
+    [InlineData("?pageSize=101", "PageSize")]
+    [InlineData("?status=99", "Status")]
+    public async Task BE_301_BR_45_Mine_InvalidQuery_Returns400WithFieldErrors(string queryString, string expectedField)
+    {
+        var response = await _factory.CreateClient().AsRole(UserRole.Reader, _readerId).GetAsync($"/api/reservations/mine{queryString}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await ReadErrorAsync(response);
+        Assert.Equal(ApiErrorCodes.ValidationFailed, error.Code);
+        Assert.NotNull(error.FieldErrors);
+        Assert.True(error.FieldErrors.ContainsKey(expectedField));
+    }
+
+    [Fact]
+    public async Task BE_301_FR_RES_03_BR_32_Mine_ReturnsOnlyOwnReservations_NewestFirst_FilteredAndPaginated()
+    {
+        var readerClient = _factory.CreateClient().AsRole(UserRole.Reader, _readerId);
+        var otherClient = _factory.CreateClient().AsRole(UserRole.Reader, _otherReaderId);
+
+        var r1 = (await (await PostReservationAsync(readerClient, _bookId)).Content.ReadFromJsonAsync<ReservationDto>(Web))!;
+        var r2 = (await (await PostReservationAsync(readerClient, _singleCopyBookId)).Content.ReadFromJsonAsync<ReservationDto>(Web))!;
+        await PostReservationAsync(otherClient, _bookId); // của độc giả khác: không được xuất hiện
+
+        // Xác nhận r1 để thử lọc Status=Confirmed
+        await _factory.CreateClient().AsRole(UserRole.Librarian, _librarianId).PutAsync($"/api/reservations/{r1.ReservationId}/confirm", null);
+
+        var allMine = await readerClient.GetFromJsonAsync<PagedResult<ReservationDto>>("/api/reservations/mine", Web);
+        Assert.NotNull(allMine);
+        Assert.Equal(2, allMine.TotalCount);
+        Assert.Equal([r2.ReservationId, r1.ReservationId], allMine.Items.Select(x => x.ReservationId)); // mới nhất trước
+
+        var onlyConfirmed = await readerClient.GetFromJsonAsync<PagedResult<ReservationDto>>("/api/reservations/mine?status=Confirmed", Web);
+        Assert.NotNull(onlyConfirmed);
+        Assert.Single(onlyConfirmed.Items);
+        Assert.Equal(r1.ReservationId, onlyConfirmed.Items[0].ReservationId);
+
+        var hugePage = await readerClient.GetFromJsonAsync<PagedResult<ReservationDto>>("/api/reservations/mine?page=2147483647&pageSize=100", Web);
+        Assert.NotNull(hugePage);
+        Assert.Equal(2, hugePage.TotalCount);
+        Assert.Empty(hugePage.Items);
+    }
+
+    // ================= GET /api/reservations (#24) =================
+
+    [Fact]
+    public async Task BE_301_FR_RES_05_BR_32_ListAll_AuthRoleAndFilter()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _factory.CreateClient().GetAsync("/api/reservations")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _factory.CreateClient().AsRole(UserRole.Reader, _readerId).GetAsync("/api/reservations")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _factory.CreateClient().AsRole(UserRole.Admin, _adminId).GetAsync("/api/reservations")).StatusCode);
+
+        await PostReservationAsync(_factory.CreateClient().AsRole(UserRole.Reader, _readerId), _bookId);
+        await PostReservationAsync(_factory.CreateClient().AsRole(UserRole.Reader, _otherReaderId), _singleCopyBookId);
+
+        var librarianClient = _factory.CreateClient().AsRole(UserRole.Librarian, _librarianId);
+        var list = await librarianClient.GetFromJsonAsync<PagedResult<ReservationDto>>("/api/reservations?status=Pending", Web);
+        Assert.NotNull(list);
+        Assert.Equal(2, list.TotalCount);
+    }
+
+    // ================= DELETE /api/reservations/{id}/cancel (#23) =================
+
+    [Fact]
+    public async Task BE_301_FR_RES_04_BR_09_BR_32_Cancel_Ownership_States_AndStockRestore()
+    {
+        var readerClient = _factory.CreateClient().AsRole(UserRole.Reader, _readerId);
+        var otherClient = _factory.CreateClient().AsRole(UserRole.Reader, _otherReaderId);
+        var librarianClient = _factory.CreateClient().AsRole(UserRole.Librarian, _librarianId);
+
+        var r = (await (await PostReservationAsync(readerClient, _bookId)).Content.ReadFromJsonAsync<ReservationDto>(Web))!;
+
+        // 401 / 403 sai vai trò / 403 truy cập chéo / 404
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _factory.CreateClient().DeleteAsync($"/api/reservations/{r.ReservationId}/cancel")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await librarianClient.DeleteAsync($"/api/reservations/{r.ReservationId}/cancel")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await otherClient.DeleteAsync($"/api/reservations/{r.ReservationId}/cancel")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await readerClient.DeleteAsync("/api/reservations/999999/cancel")).StatusCode);
+
+        // Hủy đơn Confirmed (vẫn được phép hủy theo BR-04) → Cancelled + hoàn tồn + giữ ConfirmedBy/ConfirmedAt
+        Assert.Equal(HttpStatusCode.OK, (await librarianClient.PutAsync($"/api/reservations/{r.ReservationId}/confirm", null)).StatusCode);
+
+        var cancelledResponse = await readerClient.DeleteAsync($"/api/reservations/{r.ReservationId}/cancel");
+        Assert.Equal(HttpStatusCode.OK, cancelledResponse.StatusCode);
+        var cancelled = (await cancelledResponse.Content.ReadFromJsonAsync<ReservationDto>(Web))!;
+        Assert.Equal(ReservationStatus.Cancelled, cancelled.Status);
+        Assert.NotNull(cancelled.ProcessedAt);
+
+        // Hủy lại lần 2 → 409 RESERVATION_NOT_ACTIONABLE
+        var secondCancel = await readerClient.DeleteAsync($"/api/reservations/{r.ReservationId}/cancel");
+        Assert.Equal(HttpStatusCode.Conflict, secondCancel.StatusCode);
+        Assert.Equal(ApiErrorCodes.ReservationNotActionable, (await ReadErrorAsync(secondCancel)).Code);
+
+        await using var db = NewDb();
+        var book = await db.Books.SingleAsync(b => b.BookId == _bookId);
+        Assert.Equal(3, book.AvailableCopies);
+        var row = await db.Reservations.SingleAsync(x => x.ReservationId == r.ReservationId);
+        Assert.Equal(_librarianId, row.ConfirmedBy);
+        Assert.NotNull(row.ConfirmedAt);
+        Assert.NotNull(row.ClosedAt);
+    }
+
+    // ================= PUT confirm (#25) & reject (#26) =================
+
+    [Fact]
+    public async Task BE_301_FR_RES_05_BR_14_BR_36_ConfirmAndReject_UpdateDb_NotifyReader_AndRecordAudit()
+    {
+        var readerClient = _factory.CreateClient().AsRole(UserRole.Reader, _readerId);
+        var otherClient = _factory.CreateClient().AsRole(UserRole.Reader, _otherReaderId);
+        var librarianClient = _factory.CreateClient().AsRole(UserRole.Librarian, _librarianId);
+
+        var r1 = (await (await PostReservationAsync(readerClient, _bookId)).Content.ReadFromJsonAsync<ReservationDto>(Web))!;
+        var r2 = (await (await PostReservationAsync(otherClient, _bookId)).Content.ReadFromJsonAsync<ReservationDto>(Web))!;
+
+        // 401 / 403 / 404
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _factory.CreateClient().PutAsync($"/api/reservations/{r1.ReservationId}/confirm", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await readerClient.PutAsync($"/api/reservations/{r1.ReservationId}/confirm", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await _factory.CreateClient().AsRole(UserRole.Admin, _adminId).PutAsync($"/api/reservations/{r1.ReservationId}/reject", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await librarianClient.PutAsync("/api/reservations/999999/confirm", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await librarianClient.PutAsync("/api/reservations/999999/reject", null)).StatusCode);
+
+        // Confirm r1
+        var confirmRes = await librarianClient.PutAsync($"/api/reservations/{r1.ReservationId}/confirm", null);
+        Assert.Equal(HttpStatusCode.OK, confirmRes.StatusCode);
+        var confirmed = (await confirmRes.Content.ReadFromJsonAsync<ReservationDto>(Web))!;
+        Assert.Equal(ReservationStatus.Confirmed, confirmed.Status);
+        Assert.NotNull(confirmed.ProcessedAt);
+
+        // Confirm/Reject đơn đã Confirmed → 409 RESERVATION_NOT_ACTIONABLE
+        Assert.Equal(ApiErrorCodes.ReservationNotActionable, (await ReadErrorAsync(await librarianClient.PutAsync($"/api/reservations/{r1.ReservationId}/confirm", null))).Code);
+        Assert.Equal(ApiErrorCodes.ReservationNotActionable, (await ReadErrorAsync(await librarianClient.PutAsync($"/api/reservations/{r1.ReservationId}/reject", null))).Code);
+
+        // Reject r2 → hoàn tồn +1
+        var rejectRes = await librarianClient.PutAsync($"/api/reservations/{r2.ReservationId}/reject", null);
+        Assert.Equal(HttpStatusCode.OK, rejectRes.StatusCode);
+        var rejected = (await rejectRes.Content.ReadFromJsonAsync<ReservationDto>(Web))!;
+        Assert.Equal(ReservationStatus.Rejected, rejected.Status);
+
+        await using var db = NewDb();
+        var book = await db.Books.SingleAsync(b => b.BookId == _bookId);
+        Assert.Equal(2, book.AvailableCopies); // 3 - r1(Confirmed) - r2(Rejected trả về) = 2
+
+        var row1 = await db.Reservations.SingleAsync(x => x.ReservationId == r1.ReservationId);
+        Assert.Equal(_librarianId, row1.ConfirmedBy);
+        Assert.Null(row1.ClosedAt);
+
+        var row2 = await db.Reservations.SingleAsync(x => x.ReservationId == r2.ReservationId);
+        Assert.NotNull(row2.ClosedAt);
+
+        Assert.Contains(await db.Notifications.ToListAsync(), n => n.UserId == _readerId && n.TargetRefId == r1.ReservationCode);
+        Assert.Contains(await db.Notifications.ToListAsync(), n => n.UserId == _otherReaderId && n.TargetRefId == r2.ReservationCode);
+
+        var audits = await db.AuditLogs.ToListAsync();
+        Assert.Contains(audits, a => a.EntityType == "Reservation" && a.EntityId == r1.ReservationCode && a.UserId == _librarianId);
+        Assert.Contains(audits, a => a.EntityType == "Reservation" && a.EntityId == r2.ReservationCode && a.UserId == _librarianId);
+    }
+
+    [Fact]
+    public async Task BE_301_AC_04_BR_38_ConcurrentCancelAndConfirm_NoDeadlock_ConsistentStock()
+    {
+        var readerClient = _factory.CreateClient().AsRole(UserRole.Reader, _readerId);
+        var librarianClient = _factory.CreateClient().AsRole(UserRole.Librarian, _librarianId);
+
+        var created = (await (await PostReservationAsync(readerClient, _singleCopyBookId)).Content.ReadFromJsonAsync<ReservationDto>(Web))!;
+
+        var responses = await Concurrent.SendTogetherAsync(
+            () => readerClient.DeleteAsync($"/api/reservations/{created.ReservationId}/cancel"),
+            () => librarianClient.PutAsync($"/api/reservations/{created.ReservationId}/confirm", null));
+
+        // Cancel có thể thắng trước (Confirm nhận 409), hoặc Confirm thắng trước rồi Cancel hủy tiếp đơn Confirmed (cả 2 nhận 200)
+        Assert.All(responses, r => Assert.Contains(r.StatusCode, new[] { HttpStatusCode.OK, HttpStatusCode.Conflict }));
+        Assert.Contains(responses, r => r.StatusCode == HttpStatusCode.OK);
+
+        await using var db = NewDb();
+        var row = await db.Reservations.SingleAsync(x => x.ReservationId == created.ReservationId);
+        Assert.Equal(ReservationStatus.Cancelled, row.Status);
+        var book = await db.Books.SingleAsync(b => b.BookId == _singleCopyBookId);
+        Assert.Equal(1, book.AvailableCopies);
+        var copy = await db.BookCopies.SingleAsync(c => c.BookId == _singleCopyBookId);
+        Assert.Equal(CopyStatus.Available, copy.Status);
+    }
+
+    [Fact]
+    public async Task BE_301_AC_04_BR_38_ConcurrentConfirmAndReject_ExactlyOneWins_Other409()
+    {
+        var readerClient = _factory.CreateClient().AsRole(UserRole.Reader, _readerId);
+        var l1 = _factory.CreateClient().AsRole(UserRole.Librarian, _librarianId);
+        var l2 = _factory.CreateClient().AsRole(UserRole.Librarian, _librarianId);
+
+        var created = (await (await PostReservationAsync(readerClient, _singleCopyBookId)).Content.ReadFromJsonAsync<ReservationDto>(Web))!;
+
+        var responses = await Concurrent.SendTogetherAsync(
+            () => l1.PutAsync($"/api/reservations/{created.ReservationId}/confirm", null),
+            () => l2.PutAsync($"/api/reservations/{created.ReservationId}/reject", null));
+
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
+        var conflict = Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
+        Assert.Equal(ApiErrorCodes.ReservationNotActionable, (await ReadErrorAsync(conflict)).Code);
+
+        await using var db = NewDb();
+        var row = await db.Reservations.SingleAsync(x => x.ReservationId == created.ReservationId);
+        var book = await db.Books.SingleAsync(b => b.BookId == _singleCopyBookId);
+        var expectedAvailable = row.Status == ReservationStatus.Rejected ? 1 : 0;
+        Assert.Equal(expectedAvailable, book.AvailableCopies);
+    }
 }
 

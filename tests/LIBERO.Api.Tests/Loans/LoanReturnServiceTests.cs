@@ -426,5 +426,93 @@ public class LoanReturnServiceTests
         Assert.Equal(CopyStatus.Available, _repo.Copies[reserved.BookCopyId].Status);
         _repo.AssertLoansConsistent(maxBooks: 5);
     }
+
+    // ================= Các ca biên bổ sung (BE-303) =================
+
+    [Fact]
+    public async Task BR_17_PreviewAndReturn_AlreadyMarkedOverdueLoan_ComputesFineAndReturnsCleanly()
+    {
+        var loan = _repo.AddOpenLoan(1, T0.AddDays(-20), T0.AddDays(-6), LoanStatus.Overdue);
+        var barcode = _repo.Copies[loan.BookCopyId].Barcode;
+
+        var preview = await _loans.PreviewReturnByBarcodeAsync(barcode);
+        Assert.True(preview.IsSuccess);
+        Assert.Equal(LoanStatus.Overdue, preview.Value.EffectiveStatus);
+        Assert.Equal(6, preview.Value.OverdueDays);
+        Assert.Equal(30_000m, preview.Value.ProvisionalFine);
+
+        var returned = await _loans.ReturnAsync(loan.LoanId, ReturnCondition.Good, cashCollected: true, collectedByLibrarianId: 88);
+        Assert.True(returned.IsSuccess);
+        Assert.Equal(LoanStatus.Returned, returned.Value.Loan.Status);
+        Assert.Equal(6, returned.Value.OverdueDays);
+        Assert.Equal(30_000m, returned.Value.TotalFine);
+    }
+
+    [Fact]
+    public async Task BR_05_PreviewAndReturn_EarlyReturn_NoFine()
+    {
+        var loan = await BorrowSingleAsync();
+        _clock.Now = loan.BorrowDate.AddDays(1);
+
+        var preview = await _loans.PreviewReturnByBarcodeAsync("LB-000001");
+        Assert.True(preview.IsSuccess);
+        Assert.Equal(0, preview.Value.OverdueDays);
+        Assert.Equal(0m, preview.Value.ProvisionalFine);
+
+        var returned = await _loans.ReturnAsync(loan.LoanId, ReturnCondition.Good, cashCollected: false, collectedByLibrarianId: 88);
+        Assert.True(returned.IsSuccess);
+        Assert.Equal(0, returned.Value.OverdueDays);
+        Assert.Equal(0m, returned.Value.TotalFine);
+        Assert.Empty(returned.Value.Fines);
+    }
+
+    [Fact]
+    public async Task BR_06_ReturnDamaged_ZeroPriceBook_StillCreatesProcessingFeeFine()
+    {
+        _repo.AddBook(30, copyCount: 1, firstCopyId: 21, price: 0m);
+        var loan = await BorrowSingleAsync(readerId: 1, copyId: 21);
+
+        var returned = await _loans.ReturnAsync(loan.LoanId, ReturnCondition.Damaged, cashCollected: false, collectedByLibrarianId: 88);
+
+        Assert.True(returned.IsSuccess);
+        var fine = Assert.Single(returned.Value.Fines);
+        Assert.Equal(20_000m, fine.Amount);
+        Assert.Equal(CopyStatus.Withdrawn, _repo.Copies[21].Status);
+    }
+
+    [Fact]
+    public async Task BR_39_Return_CopyNotBorrowedAtLock_ReturnsConcurrencyConflict_AndRollsBack()
+    {
+        var loan = await BorrowSingleAsync(readerId: 1, copyId: 1);
+        _repo.Copies[1].Status = CopyStatus.Available; // giả lập bản sao đã lệch trạng thái
+
+        var result = await _loans.ReturnAsync(loan.LoanId, ReturnCondition.Good, cashCollected: false, collectedByLibrarianId: 88);
+
+        AssertViolation(result, ViolationKind.Conflict, ApiErrorCodes.ConcurrencyConflict);
+        Assert.Equal(1, _repo.Rollbacks);
+        Assert.Equal(LoanStatus.Borrowed, _repo.Loans[loan.LoanId].Status);
+    }
+
+    [Fact]
+    public async Task BR_35_Preview_UsesCurrentFineRate()
+    {
+        var loan = await BorrowSingleAsync();
+        _clock.Now = loan.DueDate.AddDays(2);
+        _parameters.Current = BusinessParameters.Default with { FineRate = 7_500m };
+
+        var preview = await _loans.PreviewReturnByBarcodeAsync("LB-000001");
+
+        Assert.True(preview.IsSuccess);
+        Assert.Equal(15_000m, preview.Value.ProvisionalFine);
+    }
+
+    [Fact]
+    public async Task BE_303_Return_InvalidArguments_ThrowsArgumentOutOfRangeException()
+    {
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            _loans.ReturnAsync(1, (ReturnCondition)99, cashCollected: false, collectedByLibrarianId: 88));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            _loans.ReturnAsync(1, ReturnCondition.Good, cashCollected: false, collectedByLibrarianId: 0));
+    }
 }
 

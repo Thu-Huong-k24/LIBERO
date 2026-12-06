@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json;
+using LIBERO.Api.Auditing;
 using LIBERO.Api.Domain;
 using LIBERO.Api.Notifications;
 using LIBERO.Api.Persistence;
@@ -1036,5 +1038,58 @@ public class ReservationServiceTests
         AssertViolation(result, ViolationKind.Conflict, ApiErrorCodes.DuplicateReservation);
         Assert.Equal(1, _repo.Rollbacks);
         _repo.AssertConsistent();
+    }
+
+    // ================= BE-301: thông báo & Audit cho Confirm/Reject =================
+
+    private sealed class SpyAuditLogWriter : IAuditLogWriter
+    {
+        public List<AuditEntry> Entries { get; } = [];
+        public void Add(AuditEntry entry) => Entries.Add(entry);
+    }
+
+    [Fact]
+    public async Task BE_301_BR_14_BR_25_BR_36_ConfirmAndReject_NotifyReaderAndRecordAuditWithBeforeAfter_OnlyOnSuccess()
+    {
+        var notifications = new SpyNotificationService();
+        var audit = new SpyAuditLogWriter();
+        var service = new ReservationService(_repo, _parameters, _clock, notifications: notifications, auditLog: audit);
+
+        var r1 = (await service.CreateAsync(1, 10)).Value;
+        var r2 = (await service.CreateAsync(2, 10)).Value;
+
+        var confirmed = await service.ConfirmAsync(r1.ReservationId, actorUserId: 77);
+        Assert.True(confirmed.IsSuccess);
+        Assert.Equal(77, confirmed.Value.ConfirmedBy);
+
+        var (readerId1, n1) = Assert.Single(notifications.UserNotifications);
+        Assert.Equal(1, readerId1);
+        Assert.Equal(NotificationTargets.Reservations, n1.TargetScreen);
+        Assert.Equal(r1.Code, n1.TargetRefId);
+
+        var confirmAudit = Assert.Single(audit.Entries);
+        Assert.Equal(AuditActions.ReservationConfirmed, confirmAudit.Action);
+        Assert.Equal("Reservation", confirmAudit.EntityType);
+        Assert.Equal(r1.Code, confirmAudit.EntityId);
+        Assert.Equal(77, confirmAudit.ActorUserId);
+        using (var doc = JsonDocument.Parse(JsonSerializer.Serialize(confirmAudit.Details)))
+        {
+            Assert.Equal("Pending", doc.RootElement.GetProperty("before").GetProperty("status").GetString());
+            Assert.Equal("Confirmed", doc.RootElement.GetProperty("after").GetProperty("status").GetString());
+            Assert.Equal(77, doc.RootElement.GetProperty("after").GetProperty("confirmedBy").GetInt32());
+        }
+
+        // Xác nhận lần hai thất bại → không thêm thông báo hay audit
+        Assert.False((await service.ConfirmAsync(r1.ReservationId, actorUserId: 77)).IsSuccess);
+        Assert.Single(notifications.UserNotifications);
+        Assert.Single(audit.Entries);
+
+        var rejected = await service.RejectAsync(r2.ReservationId, actorUserId: 78);
+        Assert.True(rejected.IsSuccess);
+        Assert.Equal(2, notifications.UserNotifications.Count);
+        Assert.Equal(2, audit.Entries.Count);
+        Assert.Equal(AuditActions.ReservationRejected, audit.Entries[1].Action);
+        Assert.Equal(r2.Code, audit.Entries[1].EntityId);
+        Assert.Equal(78, audit.Entries[1].ActorUserId);
     }
 }

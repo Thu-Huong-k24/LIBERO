@@ -62,5 +62,7 @@ public sealed class ReservationRecord
     /// <summary>BR-04: ReservedAt + ReserveHours (chốt theo ReserveHours lúc đặt, BR-35 không hồi tố).</summary>
     public required DateTimeOffset ExpiresAt { get; init; }
 
+    public int? ConfirmedBy { get; set; }
+
     public DateTimeOffset? ProcessedAt { get; set; }
 }

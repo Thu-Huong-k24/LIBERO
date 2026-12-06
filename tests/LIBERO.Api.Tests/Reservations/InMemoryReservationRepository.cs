@@ -172,7 +172,7 @@ public sealed partial class InMemoryReservationRepository : IReservationReposito
     {
         ReservationId = r.ReservationId, Code = r.Code, ReaderId = r.ReaderId, BookId = r.BookId,
         BookCopyId = r.BookCopyId, Status = r.Status, ReservedAt = r.ReservedAt, ExpiresAt = r.ExpiresAt,
-        ProcessedAt = r.ProcessedAt
+        ConfirmedBy = r.ConfirmedBy, ProcessedAt = r.ProcessedAt
     };
 
     public Task<int> NextReservationNumberAsync(CancellationToken ct = default) => Task.FromResult(++_nextNumber);
@@ -209,7 +209,7 @@ public sealed partial class InMemoryReservationRepository : IReservationReposito
         {
             ReservationId = p.Value.ReservationId, Code = p.Value.Code, ReaderId = p.Value.ReaderId,
             BookId = p.Value.BookId, BookCopyId = p.Value.BookCopyId, Status = p.Value.Status,
-            ReservedAt = p.Value.ReservedAt, ExpiresAt = p.Value.ExpiresAt, ProcessedAt = p.Value.ProcessedAt
+            ReservedAt = p.Value.ReservedAt, ExpiresAt = p.Value.ExpiresAt, ConfirmedBy = p.Value.ConfirmedBy, ProcessedAt = p.Value.ProcessedAt
         }),
         Loans.ToDictionary(p => p.Key, p => CloneLoan(p.Value)),
         Fines.ToDictionary(p => p.Key, p => CloneFine(p.Value)));
