@@ -33,6 +33,7 @@ public static class ApiAuthServiceTests
     {
         Mapping();
         Request();
+        NullInput();
         Failures();
         HandlerDoesNotLogOutAtLogin();
         MalformedResponses();
@@ -161,6 +162,35 @@ public static class ApiAuthServiceTests
         Eq("a@b.vn", body.RootElement.GetProperty("identifier").GetString(), "identifier đã cắt khoảng trắng");
         Eq("Mat khau 1!", body.RootElement.GetProperty("password").GetString(), "mật khẩu giữ nguyên, không cắt khoảng trắng");
         Check(tokens.Token != "token-cu-con-sot-lai", "token cũ được thay bằng token mới");
+    }
+
+    // ---------- Đầu vào null ----------
+
+    private static void NullInput()
+    {
+        Group("FE-101 · Caller truyền userName null");
+
+        var stub = RespondJson(HttpStatusCode.BadRequest,
+            Error(400, "Dữ liệu không hợp lệ.", ApiErrorCodes.ValidationFailed,
+                new Dictionary<string, string[]> { ["Identifier"] = ["Nhập email hoặc mã người dùng."] }));
+        var (service, tokens, _) = NewService(stub);
+
+        AuthResult? result = null;
+        Exception? thrown = null;
+        try
+        {
+            result = Await(service.SignInAsync(null!, "mk"));
+        }
+        catch (Exception ex)
+        {
+            thrown = ex;
+        }
+
+        Check(thrown is null, "userName null không ném NullReferenceException", thrown?.GetType().Name);
+        Check(result is { Success: false }, "userName null: thất bại theo thông báo của server");
+        using var body = JsonDocument.Parse(stub.Bodies[0]);
+        Eq(string.Empty, body.RootElement.GetProperty("identifier").GetString(), "userName null được gửi như chuỗi rỗng để server báo 400 theo trường");
+        Check(tokens.Token is null, "không có token");
     }
 
     // ---------- Lỗi ----------
