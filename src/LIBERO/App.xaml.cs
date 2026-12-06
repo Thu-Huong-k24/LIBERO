@@ -47,7 +47,7 @@ public partial class App : Application
         var books = ServiceSelector.Pick<IBookService>("Catalog/Books", apiOptions.UseCatalog || apiOptions.UseBooks, () => new MockBookService(), api: () => new ApiBookService(api), flags: "Api:UseCatalog hoặc Api:UseBooks");
         var loans = ServiceSelector.Pick<ILoanService>("Loans", apiOptions.UseLoans, () => new MockLoanService(), api: null);
         var users = ServiceSelector.Pick<IUserService>("Users", apiOptions.UseUsers, () => new MockUserService(), api: null);
-        var reservations = ServiceSelector.Pick<IReservationService>("Reservations", apiOptions.UseReservations, () => new MockReservationService(), api: null);
+        var reservations = ServiceSelector.Pick<IReservationService>("Reservations", apiOptions.UseReservations, () => new MockReservationService(), api: () => new ApiReservationService(api));
         var settings = ServiceSelector.Pick<ISystemSettingsService>("Config", apiOptions.UseConfig, () => new MockSystemSettingsService(), api: null);
 
         INavigationService? navigation = null;

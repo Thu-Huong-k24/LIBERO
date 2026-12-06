@@ -8,6 +8,7 @@ WindowShellTests.RunAll();
 DemoAccountTests.RunAll();
 DecorLayoutTests.RunAll();
 ApiFoundationTests.RunAll();
+ApiReservationServiceTests.RunAll();
 ApiAuthServiceTests.RunAll();
 ApiBookServiceTests.RunAll();
 ReadFailureTests.RunAll();

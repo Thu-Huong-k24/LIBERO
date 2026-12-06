@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json;
+using LIBERO.Api.Auditing;
 using LIBERO.Api.Domain;
 using LIBERO.Api.Notifications;
 using LIBERO.Api.Persistence;
@@ -354,7 +356,7 @@ public class ReservationServiceTests
     public async Task FR_RES_04_BR_04_Cancel_ByOwner_Confirmed_IsAllowed()
     {
         var r = await Create();
-        await _service.ConfirmAsync(r.ReservationId);
+        await _service.ConfirmAsync(r.ReservationId, 900);
 
         var result = await _service.CancelAsync(1, r.ReservationId);
 
@@ -413,6 +415,62 @@ public class ReservationServiceTests
     }
 
     [Fact]
+    public async Task BR_04_BR_15_Create_SameBookAfterOverdueReservation_JobNotRunYet_ExpiresOldOneAndSucceeds()
+    {
+        // Review: đơn quá hạn mà job chưa chạy vẫn chặn đặt lại (DUPLICATE_RESERVATION) dù độc giả không còn giữ được sách.
+        var old = await Create();
+        _clock.Now = old.ExpiresAt.AddMinutes(1);
+
+        var result = await _service.CreateAsync(1, 10);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(ReservationStatus.Expired, _repo.Reservations[old.ReservationId].Status);
+        Assert.Equal(ReservationStatus.Pending, result.Value.Status);
+        _repo.AssertConsistent();
+    }
+
+    [Fact]
+    public async Task BR_04_BR_09_Create_LastCopyHeldByOverdueReservation_JobNotRunYet_CopyIsReleasedAndReusable()
+    {
+        var single = 20;
+        _repo.AddBook(single, copyCount: 1, firstCopyId: 100);
+        var old = (await _service.CreateAsync(2, single)).Value;
+        _clock.Now = old.ExpiresAt.AddSeconds(1);
+
+        var result = await _service.CreateAsync(1, single);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(old.BookCopyId, result.Value.BookCopyId);
+        Assert.Equal(0, _repo.Books[single].AvailableCopies); // tồn không âm, không đếm đôi
+        _repo.AssertConsistent();
+    }
+
+    [Fact]
+    public async Task BR_04_Create_ExactlyAtExpiresAt_OldReservationStillOpen_StillDuplicate()
+    {
+        var old = await Create();
+        _clock.Now = old.ExpiresAt; // đúng ExpiresAt vẫn còn hiệu lực (cùng biên với Cancel)
+
+        AssertViolation(await _service.CreateAsync(1, 10), ViolationKind.Conflict, ApiErrorCodes.DuplicateReservation);
+        Assert.Equal(ReservationStatus.Pending, _repo.Reservations[old.ReservationId].Status);
+    }
+
+    [Fact]
+    public async Task FR_RES_06_BR_04_ExpireOverdueBeforeRead_ExpiresOverdue_LeavesFutureOnes_AndReleasesCopy()
+    {
+        var overdue = await Create(reader: 1);
+        _clock.Now = overdue.ExpiresAt.AddMinutes(1);
+        var fresh = await Create(reader: 2); // đặt sau thời điểm đơn đầu quá hạn nên hạn còn xa
+
+        await _service.ExpireOverdueBeforeReadAsync();
+
+        Assert.Equal(ReservationStatus.Expired, _repo.Reservations[overdue.ReservationId].Status);
+        Assert.Equal(ReservationStatus.Pending, _repo.Reservations[fresh.ReservationId].Status);
+        Assert.Equal(2, _repo.Books[10].AvailableCopies); // 3 bản − 1 đơn còn hiệu lực; bản của đơn quá hạn đã được nhả (BR-09)
+        _repo.AssertConsistent();
+    }
+
+    [Fact]
     public async Task BR_04_Cancel_ExactlyAtExpiresAt_StillAllowed_72HoursIsTheMaximum()
     {
         var r = await Create();
@@ -466,7 +524,7 @@ public class ReservationServiceTests
     {
         var r = await Create();
 
-        var result = await _service.ConfirmAsync(r.ReservationId);
+        var result = await _service.ConfirmAsync(r.ReservationId, 900);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(ReservationStatus.Confirmed, result.Value.Status);
@@ -479,9 +537,9 @@ public class ReservationServiceTests
     public async Task FR_RES_03_BR_14_Confirm_Twice_SecondIsNotActionable()
     {
         var r = await Create();
-        await _service.ConfirmAsync(r.ReservationId);
+        await _service.ConfirmAsync(r.ReservationId, 900);
 
-        AssertViolation(await _service.ConfirmAsync(r.ReservationId), ViolationKind.Conflict, ApiErrorCodes.ReservationNotActionable);
+        AssertViolation(await _service.ConfirmAsync(r.ReservationId, 900), ViolationKind.Conflict, ApiErrorCodes.ReservationNotActionable);
     }
 
     [Fact]
@@ -490,7 +548,7 @@ public class ReservationServiceTests
         var r = await Create();
         await _service.CancelAsync(1, r.ReservationId);
 
-        AssertViolation(await _service.ConfirmAsync(r.ReservationId), ViolationKind.Conflict, ApiErrorCodes.ReservationNotActionable);
+        AssertViolation(await _service.ConfirmAsync(r.ReservationId, 900), ViolationKind.Conflict, ApiErrorCodes.ReservationNotActionable);
     }
 
     [Fact]
@@ -499,14 +557,14 @@ public class ReservationServiceTests
         var r = await Create();
         _clock.Now = r.ExpiresAt.AddMinutes(1);
 
-        AssertViolation(await _service.ConfirmAsync(r.ReservationId), ViolationKind.Conflict, ApiErrorCodes.ReservationNotActionable);
+        AssertViolation(await _service.ConfirmAsync(r.ReservationId, 900), ViolationKind.Conflict, ApiErrorCodes.ReservationNotActionable);
     }
 
     [Fact]
     public async Task FR_RES_03_BR_43_ConfirmAndReject_UnknownReservation_NotFound()
     {
-        AssertViolation(await _service.ConfirmAsync(999), ViolationKind.NotFound, null);
-        AssertViolation(await _service.RejectAsync(999), ViolationKind.NotFound, null);
+        AssertViolation(await _service.ConfirmAsync(999, 900), ViolationKind.NotFound, null);
+        AssertViolation(await _service.RejectAsync(999, 900), ViolationKind.NotFound, null);
     }
 
     [Fact]
@@ -514,7 +572,7 @@ public class ReservationServiceTests
     {
         var r = await Create();
 
-        var result = await _service.RejectAsync(r.ReservationId);
+        var result = await _service.RejectAsync(r.ReservationId, 900);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(ReservationStatus.Rejected, result.Value.Status);
@@ -528,9 +586,9 @@ public class ReservationServiceTests
     public async Task BR_14_Reject_Confirmed_NotActionable_OnlyPendingCanBeRejected()
     {
         var r = await Create();
-        await _service.ConfirmAsync(r.ReservationId);
+        await _service.ConfirmAsync(r.ReservationId, 900);
 
-        var result = await _service.RejectAsync(r.ReservationId);
+        var result = await _service.RejectAsync(r.ReservationId, 900);
 
         AssertViolation(result, ViolationKind.Conflict, ApiErrorCodes.ReservationNotActionable);
         Assert.Equal(CopyStatus.Reserved, _repo.Copies[r.BookCopyId].Status);
@@ -541,7 +599,7 @@ public class ReservationServiceTests
     public async Task BR_14_Reject_ThenReaderMayReserveAgain()
     {
         var r = await Create();
-        await _service.RejectAsync(r.ReservationId);
+        await _service.RejectAsync(r.ReservationId, 900);
 
         Assert.True((await _service.CreateAsync(1, 10)).IsSuccess);
     }
@@ -553,7 +611,7 @@ public class ReservationServiceTests
     {
         var pending = await Create(1);
         var confirmed = await Create(2);
-        await _service.ConfirmAsync(confirmed.ReservationId);
+        await _service.ConfirmAsync(confirmed.ReservationId, 900);
         _clock.Now = T0.AddHours(72).AddMinutes(1);
 
         var result = await _service.ExpireDueAsync();
@@ -676,7 +734,7 @@ public class ReservationServiceTests
             });
         };
 
-        var result = await _service.ConfirmAsync(r.ReservationId);
+        var result = await _service.ConfirmAsync(r.ReservationId, 900);
 
         AssertViolation(result, ViolationKind.Conflict, ApiErrorCodes.ReservationNotActionable);
         Assert.Equal(ReservationStatus.Cancelled, _repo.Reservations[r.ReservationId].Status); // không bị ghi đè thành Confirmed
@@ -846,10 +904,10 @@ public class ReservationServiceTests
                     await _service.CancelAsync(rng.Next(1, 9), cancel.ReservationId);
                     break;
                 case 3 when _repo.Reservations.Count > 0:
-                    await _service.ConfirmAsync(_repo.Reservations.Values.ElementAt(rng.Next(_repo.Reservations.Count)).ReservationId);
+                    await _service.ConfirmAsync(_repo.Reservations.Values.ElementAt(rng.Next(_repo.Reservations.Count)).ReservationId, 900);
                     break;
                 case 4 when _repo.Reservations.Count > 0:
-                    await _service.RejectAsync(_repo.Reservations.Values.ElementAt(rng.Next(_repo.Reservations.Count)).ReservationId);
+                    await _service.RejectAsync(_repo.Reservations.Values.ElementAt(rng.Next(_repo.Reservations.Count)).ReservationId, 900);
                     break;
                 case 5:
                     _clock.Now = _clock.Now.AddHours(rng.Next(0, 40));
@@ -1036,5 +1094,58 @@ public class ReservationServiceTests
         AssertViolation(result, ViolationKind.Conflict, ApiErrorCodes.DuplicateReservation);
         Assert.Equal(1, _repo.Rollbacks);
         _repo.AssertConsistent();
+    }
+
+    // ================= BE-301: thông báo & Audit cho Confirm/Reject =================
+
+    private sealed class SpyAuditLogWriter : IAuditLogWriter
+    {
+        public List<AuditEntry> Entries { get; } = [];
+        public void Add(AuditEntry entry) => Entries.Add(entry);
+    }
+
+    [Fact]
+    public async Task BE_301_BR_14_BR_25_BR_36_ConfirmAndReject_NotifyReaderAndRecordAuditWithBeforeAfter_OnlyOnSuccess()
+    {
+        var notifications = new SpyNotificationService();
+        var audit = new SpyAuditLogWriter();
+        var service = new ReservationService(_repo, _parameters, _clock, notifications: notifications, auditLog: audit);
+
+        var r1 = (await service.CreateAsync(1, 10)).Value;
+        var r2 = (await service.CreateAsync(2, 10)).Value;
+
+        var confirmed = await service.ConfirmAsync(r1.ReservationId, actorUserId: 77);
+        Assert.True(confirmed.IsSuccess);
+        Assert.Equal(77, confirmed.Value.ConfirmedBy);
+
+        var (readerId1, n1) = Assert.Single(notifications.UserNotifications);
+        Assert.Equal(1, readerId1);
+        Assert.Equal(NotificationTargets.Reservations, n1.TargetScreen);
+        Assert.Equal(r1.Code, n1.TargetRefId);
+
+        var confirmAudit = Assert.Single(audit.Entries);
+        Assert.Equal(AuditActions.ReservationConfirmed, confirmAudit.Action);
+        Assert.Equal("Reservation", confirmAudit.EntityType);
+        Assert.Equal(r1.Code, confirmAudit.EntityId);
+        Assert.Equal(77, confirmAudit.ActorUserId);
+        using (var doc = JsonDocument.Parse(JsonSerializer.Serialize(confirmAudit.Details)))
+        {
+            Assert.Equal("Pending", doc.RootElement.GetProperty("before").GetProperty("status").GetString());
+            Assert.Equal("Confirmed", doc.RootElement.GetProperty("after").GetProperty("status").GetString());
+            Assert.Equal(77, doc.RootElement.GetProperty("after").GetProperty("confirmedBy").GetInt32());
+        }
+
+        // Xác nhận lần hai thất bại → không thêm thông báo hay audit
+        Assert.False((await service.ConfirmAsync(r1.ReservationId, actorUserId: 77)).IsSuccess);
+        Assert.Single(notifications.UserNotifications);
+        Assert.Single(audit.Entries);
+
+        var rejected = await service.RejectAsync(r2.ReservationId, actorUserId: 78);
+        Assert.True(rejected.IsSuccess);
+        Assert.Equal(2, notifications.UserNotifications.Count);
+        Assert.Equal(2, audit.Entries.Count);
+        Assert.Equal(AuditActions.ReservationRejected, audit.Entries[1].Action);
+        Assert.Equal(r2.Code, audit.Entries[1].EntityId);
+        Assert.Equal(78, audit.Entries[1].ActorUserId);
     }
 }
