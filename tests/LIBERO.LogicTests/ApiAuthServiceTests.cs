@@ -5,6 +5,7 @@ using System.Text.Json;
 using LIBERO.Config;
 using LIBERO.Contracts.Auth;
 using LIBERO.Contracts.Common;
+using LIBERO.Contracts.Users;
 using LIBERO.Models;
 using LIBERO.Services.Api;
 using LIBERO.Services.Auth;
@@ -20,8 +21,8 @@ using V = LIBERO.LogicTests.Phase7VmTests;
 namespace LIBERO.LogicTests;
 
 /// <summary>
-/// FE-101 (phần 1): adapter <see cref="ApiAuthService"/>. Kiểm: ánh xạ <c>LoginResponse</c> → <c>AuthenticatedUser</c> (id <c>int</c> → <c>string</c>,
-/// vai trò), ghi token, từng loại lỗi (401 INVALID_CREDENTIALS, 403 ACCOUNT_LOCKED, 400 có FieldErrors, 429, 500, mất mạng) → kết quả cho
+/// FE-101: adapter <see cref="ApiAuthService"/>. Kiểm: ánh xạ <c>LoginResponse</c> + <c>GET /me</c> → <c>AuthenticatedUser</c> (id <c>int</c> → <c>string</c>,
+/// vai trò, họ tên, email), ghi token, từng loại lỗi (401 INVALID_CREDENTIALS, 403 ACCOUNT_LOCKED, 400 có FieldErrors, 429, 500, mất mạng) → kết quả cho
 /// form đăng nhập, phản hồi hỏng, cờ <c>Api:UseAuth</c> bật/tắt. Chỉ dùng máy chủ giả; không kiểm XAML hay cửa sổ.
 /// </summary>
 public static class ApiAuthServiceTests
@@ -37,6 +38,7 @@ public static class ApiAuthServiceTests
         Failures();
         HandlerDoesNotLogOutAtLogin();
         MalformedResponses();
+        ProfileFetch();
         NotConnectedMethods();
         LoginFormIntegration();
         FlagSelection();
@@ -75,6 +77,31 @@ public static class ApiAuthServiceTests
     private static StubHandler RespondJson(HttpStatusCode status, object body) => Respond(status, JsonSerializer.Serialize(body, Web));
 
     private static StubHandler Throw(Exception ex) => new(_ => throw ex);
+
+    private static HttpResponseMessage JsonResponse(HttpStatusCode status, object body)
+        => new(status) { Content = new StringContent(JsonSerializer.Serialize(body, Web), Encoding.UTF8, "application/json") };
+
+    private static UserDto Me(int userId, ContractRole role, string fullName = "Nguyễn Thị Mới", string email = "moi@uit.edu.vn")
+        => new()
+        {
+            UserId = userId,
+            UserCode = role == ContractRole.Admin ? "AD0001" : "22520001",
+            FullName = fullName,
+            Email = email,
+            Role = role,
+            Status = UserStatus.Active,
+            CreatedAt = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero)
+        };
+
+    /// <summary>Máy chủ giả: <c>POST /api/auth/login</c> trả <paramref name="login"/>, <c>GET /api/me</c> do <paramref name="me"/> trả lời.</summary>
+    private static StubHandler Server(LoginResponse login, Func<HttpRequestMessage, Task<HttpResponseMessage>> me)
+        => new(request => request.RequestUri!.AbsolutePath == "/api/me"
+            ? me(request)
+            : Task.FromResult(JsonResponse(HttpStatusCode.OK, login)));
+
+    /// <summary>Đăng nhập thành công và <c>/me</c> trả hồ sơ khớp token.</summary>
+    private static StubHandler LoginStub(int userId, ContractRole role, string fullName = "Nguyễn Thị Mới", string email = "moi@uit.edu.vn")
+        => Server(Ok(userId, role), _ => Task.FromResult(JsonResponse(HttpStatusCode.OK, Me(userId, role, fullName, email))));
 
     private static string Base64Url(string text)
         => Convert.ToBase64String(Encoding.UTF8.GetBytes(text)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
@@ -116,7 +143,7 @@ public static class ApiAuthServiceTests
                      (ContractRole.Reader, UiRole.Reader), (ContractRole.Librarian, UiRole.Librarian), (ContractRole.Admin, UiRole.Admin)
                  })
         {
-            var (service, tokens, _) = NewService(RespondJson(HttpStatusCode.OK, Ok(7, contract)));
+            var (service, tokens, _) = NewService(LoginStub(7, contract));
             var result = Await(service.SignInAsync("a@b.vn", "mk"));
 
             Check(result.Success && result.User is not null, $"{contract}: đăng nhập thành công có người dùng");
@@ -125,17 +152,17 @@ public static class ApiAuthServiceTests
             Check(tokens.Token == JwtFor(7, contract), $"{contract}: token được ghi vào kho trước khi trả kết quả");
         }
 
-        var (byEmail, _, _) = NewService(RespondJson(HttpStatusCode.OK, Ok(3, ContractRole.Reader)));
+        var (byEmail, _, _) = NewService(LoginStub(3, ContractRole.Reader, "Lê Minh Anh", "anh@uit.edu.vn"));
         var email = Await(byEmail.SignInAsync("  anh@uit.edu.vn ", "mk")).User;
-        Eq("anh@uit.edu.vn", email?.Email, "định danh là email → Email, đã cắt khoảng trắng");
-        Eq("anh@uit.edu.vn", email?.FullName, "tên hiển thị tạm là chuỗi đã nhập (chờ GET /me, BE-103)");
+        Eq("Lê Minh Anh", email?.FullName, "họ tên lấy từ GET /me, không phải chuỗi người dùng đã nhập");
+        Eq("anh@uit.edu.vn", email?.Email, "email lấy từ GET /me");
 
-        var (byCode, _, _) = NewService(RespondJson(HttpStatusCode.OK, Ok(4, ContractRole.Librarian)));
+        var (byCode, _, _) = NewService(LoginStub(4, ContractRole.Librarian, "Nguyễn Thị Lan", "lan@uit.edu.vn"));
         var code = Await(byCode.SignInAsync("NV0007", "mk")).User;
-        Eq(string.Empty, code?.Email, "định danh là mã người dùng → không bịa email");
-        Eq("NV0007", code?.FullName, "định danh là mã người dùng → tên hiển thị tạm là mã");
+        Eq("Nguyễn Thị Lan", code?.FullName, "đăng nhập bằng mã người dùng vẫn có họ tên thật");
+        Eq("lan@uit.edu.vn", code?.Email, "đăng nhập bằng mã người dùng vẫn có email thật (không còn rỗng)");
 
-        var (big, _, _) = NewService(RespondJson(HttpStatusCode.OK, Ok(int.MaxValue, ContractRole.Reader)));
+        var (big, _, _) = NewService(LoginStub(int.MaxValue, ContractRole.Reader));
         Eq("2147483647", Await(big.SignInAsync("a@b.vn", "mk")).User?.Id, "id lớn nhất của int vẫn đúng");
     }
 
@@ -145,7 +172,7 @@ public static class ApiAuthServiceTests
     {
         Group("FE-101 · Request đăng nhập");
 
-        var stub = RespondJson(HttpStatusCode.OK, Ok(1, ContractRole.Reader));
+        var stub = LoginStub(1, ContractRole.Reader);
         var (service, tokens, _) = NewService(stub);
         tokens.Set("token-cu-con-sot-lai");
 
@@ -162,6 +189,13 @@ public static class ApiAuthServiceTests
         Eq("a@b.vn", body.RootElement.GetProperty("identifier").GetString(), "identifier đã cắt khoảng trắng");
         Eq("Mat khau 1!", body.RootElement.GetProperty("password").GetString(), "mật khẩu giữ nguyên, không cắt khoảng trắng");
         Check(tokens.Token != "token-cu-con-sot-lai", "token cũ được thay bằng token mới");
+
+        Eq(2, stub.Requests.Count, "đúng hai request: đăng nhập rồi GET /me");
+        var profileRequest = stub.Requests[1];
+        Eq(HttpMethod.Get, profileRequest.Method, "hồ sơ lấy bằng GET");
+        Eq("/api/me", profileRequest.RequestUri?.AbsolutePath, "đúng route CONTRACT_MAPPING #6");
+        Eq(tokens.Token, profileRequest.Headers.Authorization?.Parameter, "GET /me mang đúng token vừa nhận");
+        Eq("Bearer", profileRequest.Headers.Authorization?.Scheme, "GET /me dùng sơ đồ Bearer");
     }
 
     // ---------- Đầu vào null ----------
@@ -291,6 +325,64 @@ public static class ApiAuthServiceTests
         Check(!Await(empty.SignInAsync("a@b.vn", "mk")).Success && emptyTokens.Token is null, "thân rỗng: thất bại, không lưu token");
     }
 
+    // ---------- GET /me sau đăng nhập ----------
+
+    private static void ProfileFetch()
+    {
+        Group("FE-101 · Hồ sơ GET /me sau đăng nhập: lỗi thì không vào ứng dụng với tên sai");
+
+        var login = Ok(5, ContractRole.Reader);
+
+        var (s401, t401, l401) = NewService(Server(login, _ => Task.FromResult(JsonResponse(HttpStatusCode.Unauthorized,
+            Error(401, "Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.")))));
+        var r401 = Await(s401.SignInAsync("a@b.vn", "mk"));
+        Check(!r401.Success && r401.User is null, "/me 401: đăng nhập thất bại, không có người dùng");
+        Check(t401.Token is null, "/me 401: token bị xóa");
+        Eq(0, l401.Count, "/me 401 khi chưa có phiên: không toast, không đăng xuất giả");
+
+        var lockedMessage = "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ Admin";
+        var (s403, t403, l403) = NewService(Server(login, _ => Task.FromResult(JsonResponse(HttpStatusCode.Forbidden,
+            Error(403, lockedMessage, ApiErrorCodes.AccountLocked)))));
+        var r403 = Await(s403.SignInAsync("a@b.vn", "mk"));
+        Check(!r403.Success && r403.ErrorMessage == lockedMessage, "/me 403 ACCOUNT_LOCKED (khóa ngay sau khi đăng nhập): hiện thông báo khóa");
+        Check(t403.Token is null && l403.Count == 0, "/me 403 khóa: token bị xóa, không đăng xuất giả");
+
+        var (s500, t500, _) = NewService(Server(login, _ => Task.FromResult(JsonResponse(HttpStatusCode.InternalServerError, Error(500, "x")))));
+        var r500 = Await(s500.SignInAsync("a@b.vn", "mk"));
+        Check(!r500.Success && r500.ErrorMessage == ApiFailure.ServerMessage, "/me 500: thông báo chung của máy chủ");
+        Check(t500.Token is null, "/me 500: token bị xóa");
+
+        var (sNet, tNet, _) = NewService(Server(login, _ => throw new HttpRequestException("mất mạng")));
+        var rNet = Await(sNet.SignInAsync("a@b.vn", "mk"));
+        Check(!rNet.Success && rNet.ErrorMessage == ApiFailure.NetworkMessage, "/me mất mạng: thông báo kết nối");
+        Check(tNet.Token is null, "/me mất mạng: token bị xóa");
+
+        foreach (var (name, me) in new (string, UserDto)[]
+                 {
+                     ("userId khác token", Me(6, ContractRole.Reader)),
+                     ("vai trò khác LoginResponse", Me(5, ContractRole.Admin)),
+                     ("họ tên rỗng", Me(5, ContractRole.Reader, fullName: "  "))
+                 })
+        {
+            var (svc, tokens, _) = NewService(Server(login, _ => Task.FromResult(JsonResponse(HttpStatusCode.OK, me))));
+            var result = Await(svc.SignInAsync("a@b.vn", "mk"));
+            Check(!result.Success && result.User is null && result.ErrorMessage == ApiAuthService.InvalidResponseMessage, $"/me {name}: thất bại với thông báo chung");
+            Check(tokens.Token is null, $"/me {name}: token bị xóa");
+        }
+
+        var (sEmpty, tEmpty, _) = NewService(Server(login, _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(string.Empty, Encoding.UTF8, "application/json")
+        })));
+        Check(!Await(sEmpty.SignInAsync("a@b.vn", "mk")).Success && tEmpty.Token is null, "/me thân rỗng: thất bại, token bị xóa");
+
+        // Đăng nhập sai thì không gọi /me (không có token để gọi).
+        var wrong = RespondJson(HttpStatusCode.Unauthorized, Error(401, "Tên đăng nhập hoặc mật khẩu không chính xác", ApiErrorCodes.InvalidCredentials));
+        var (sWrong, _, _) = NewService(wrong);
+        Await(sWrong.SignInAsync("a@b.vn", "sai"));
+        Eq(1, wrong.Requests.Count, "đăng nhập sai: chỉ một request, không gọi GET /me");
+    }
+
     // ---------- Phương thức chưa nối ----------
 
     private static void NotConnectedMethods()
@@ -319,7 +411,7 @@ public static class ApiAuthServiceTests
     {
         Group("FE-101 · Form đăng nhập dùng adapter mà không đổi ViewModel");
 
-        var (service, _, _) = NewService(RespondJson(HttpStatusCode.OK, Ok(12, ContractRole.Admin)));
+        var (service, _, _) = NewService(LoginStub(12, ContractRole.Admin, "Trần Văn Kiên", "kien@uit.edu.vn"));
         var form = new LoginFormViewModel(service);
         AuthenticatedUser? signedIn = null;
         form.SignedIn += user => signedIn = user;
@@ -327,7 +419,8 @@ public static class ApiAuthServiceTests
         form.Password = "Mat khau 1!";
         form.SignInCommand.Execute(null);
         V.WaitFor(() => signedIn is not null);
-        Check(signedIn is { Id: "12", Role: UiRole.Admin }, "đăng nhập thành công phát SignedIn với id và vai trò từ API", signedIn?.ToString());
+        Check(signedIn is { Id: "12", Role: UiRole.Admin, FullName: "Trần Văn Kiên", Email: "kien@uit.edu.vn" },
+            "đăng nhập thành công phát SignedIn với id, vai trò, họ tên và email từ API", signedIn?.ToString());
         Eq(string.Empty, form.GeneralError, "không có lỗi chung khi thành công");
 
         var (bad, _, _) = NewService(RespondJson(HttpStatusCode.Unauthorized,

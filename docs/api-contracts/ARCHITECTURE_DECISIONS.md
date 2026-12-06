@@ -62,6 +62,7 @@
 | **D-32** | Job nền và tham số nghiệp vụ | Decided | Bản 1.0 chạy **một** instance API; job nền không có khóa phân tán nên không chạy nhiều instance. Tham số nghiệp vụ (`IBusinessParametersProvider`) đọc lại ở mỗi lần dùng trong transaction, chưa cache; nếu sau này cache phải có cách làm mới ngay khi Admin đổi cấu hình. Không dùng Redis ở 1.0 (SRS ghi tùy chọn). |
 | **D-33** | Phương thức đọc của dịch vụ UI | Decided | Mọi phương thức đọc trong `Services/Data` (`Get…`, `Find…`, `Is…`) trả `ServiceResult<T>`, không trả giá trị trần. Không tìm thấy = thành công với `Value = null`; lỗi tải (mất mạng, 500, 403…) = `Success = false`. Trang dùng `ValueOrThrow()` để vào trạng thái lỗi có Thử lại; lệnh và hộp thoại kiểm `Success` và báo toast. |
 | **D-34** | Đăng nhập vào tài khoản đang bị khóa | Provisional | `POST /auth/login` kiểm mật khẩu **trước** khi xét khóa. Sai mật khẩu → luôn 401 `INVALID_CREDENTIALS` (không tăng bộ đếm, không ghi thêm Audit/thông báo); đúng mật khẩu mà tài khoản `Locked` → 403 `ACCOUNT_LOCKED` (BR-29). Lần sai thứ 5 vẫn trả 401, lần thử đúng kế tiếp mới là 403. Số lần sai tối đa là hằng số 5 (không đọc `system_configs`). |
+| **D-35** | Đổi mật khẩu, hồ sơ và Admin demo | Provisional | `PUT /me/password`: sai mật khẩu hiện tại → 409 `WRONG_CURRENT_PASSWORD` và ghi Audit "Đổi mật khẩu thất bại", **không** tăng `failed_login_count` (không khóa tài khoản); mật khẩu mới phải khác mật khẩu cũ (D-25, 400 trên `NewPassword`). Số điện thoại hồ sơ: 9–15 chữ số. Dev-seed tạo Admin demo `AD0001`, bỏ qua nếu đã có Admin. |
 
 ## Chi tiết (căn cứ và tác động)
 
@@ -442,6 +443,16 @@
 - **Tác động FE:** Không đổi. Người dùng nhập sai mật khẩu vào tài khoản đang bị khóa sẽ thấy thông báo sai thông tin thay vì thông báo khóa
 - **Tác động BE:** BE-101; `BE-103` (đổi mật khẩu) và OTP (BE-104) không được tạo ra đường dò trạng thái khóa tương tự
 - **Tác động kiểm thử:** `LoginEndpointTests` (`BR_29_*`, `BR_28_BR_38_*`) trên PostgreSQL thật
+
+### D-35 — Đổi mật khẩu, hồ sơ và Admin demo  `Provisional`
+
+- **Quyết định:** Xem bảng tổng hợp. (1) `PUT /me/password` kiểm validate 400 trước khi kiểm mật khẩu hiện tại (400 không bao giờ là cách dò mật khẩu); sai mật khẩu hiện tại là 409, Audit `PasswordChangeFailed` vẫn được lưu dù request trả lỗi, `Details` không chứa mật khẩu. Hàng `users` bị khóa (`SELECT … FOR UPDATE`) khi kiểm và đổi, nên hai request đổi mật khẩu đồng thời với cùng mật khẩu hiện tại chỉ một request thành công. (2) Số điện thoại: bỏ khoảng trắng, 9–15 chữ số (WPF hiện chặn 9–12; Contracts cho tối đa 15; SRS không có định dạng riêng); rỗng = xóa số. (3) `UpdateProfileRequest.Email`: `null` = giữ nguyên, chuỗi trắng là 400; lưu chữ thường (BR-26); trùng email của tài khoản khác (không phân biệt hoa thường) → 409 `DUPLICATE_EMAIL`, kể cả khi hai người cùng đổi sang một email (ràng buộc `uq_users_email` bắt được). (4) `database/dev-seed` tạo Admin demo `AD0001` bằng `ON CONFLICT DO NOTHING`; nếu API đã bootstrap Admin thật trước đó, Admin demo bị bỏ qua và ngược lại bootstrap bỏ qua khi đã có Admin.
+- **Căn cứ:** D-34 (`BE-103` không được tạo đường dò trạng thái khóa): đổi mật khẩu cần token hợp lệ nên không lộ gì về tài khoản khác; không tăng bộ đếm đăng nhập vì BR-28 chỉ nói "đăng nhập sai" và để chủ tài khoản gõ nhầm ô "mật khẩu hiện tại" không bị khóa.
+- **Rủi ro còn mở:** token bị đánh cắp có thể dò mật khẩu hiện tại qua endpoint này mà không bị khóa hay giới hạn tần suất (chỉ có Audit "Đổi mật khẩu thất bại" để phát hiện). Cân nhắc giới hạn tần suất theo người dùng hoặc đếm lần sai (cần chủ dự án xác nhận vì chạm BR-28). JWT đã cấp vẫn hợp lệ sau khi đổi mật khẩu (không có thu hồi token).
+- **Contract/DTO:** Không đổi
+- **Tác động FE:** `ApiUserService` chỉ cho sửa hồ sơ của chính người đang đăng nhập; thông báo "khác mật khẩu cũ" cố ý không chứa cụm "hiện tại" để `AccountViewModel` đặt lỗi đúng ô
+- **Tác động BE:** BE-103, BE-007
+- **Tác động kiểm thử:** `MeEndpointTests`, `DevSeedTests` trên PostgreSQL thật
 
 ## Mâu thuẫn tài liệu còn tồn tại (đã chọn mặc định, chưa "sửa" tài liệu gốc)
 
