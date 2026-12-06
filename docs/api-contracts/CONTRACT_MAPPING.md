@@ -16,9 +16,9 @@
 | 3 | POST | `/api/auth/forgot-password` | Public | SDD | ForgotPasswordRequest | 200 trống | 400; 404 (email không tồn tại, UC-03 3a) | 1 | Chưa triển khai |  |
 | 4 | POST | `/api/auth/verify-otp` | Public | SDD | VerifyOtpRequest | 200 trống | 400 INVALID_OTP (+FieldErrors.Otp) | 1 | Chưa triển khai | D-11 |
 | 5 | POST | `/api/auth/reset-password` | Public | SDD | ResetPasswordRequest | 200 trống | 400 INVALID_OTP / VALIDATION_FAILED | 1 | Chưa triển khai | D-11 |
-| 6 | GET | `/api/me` | All | SDD | — | UserDto | 401 | 1 | Chưa triển khai |  |
-| 7 | PUT | `/api/me` | All | SDD | UpdateProfileRequest | UserDto | 400; 409 DUPLICATE_EMAIL | 1 | Chưa triển khai | D-09 |
-| 8 | PUT | `/api/me/password` | All | SDD | ChangePasswordRequest | 200 trống | 400; 409 WRONG_CURRENT_PASSWORD | 1 | Chưa triển khai | D-09 |
+| 6 | GET | `/api/me` | All | SDD | — | UserDto | 401 | 1 | Đã triển khai |  |
+| 7 | PUT | `/api/me` | All | SDD | UpdateProfileRequest | UserDto | 400; 409 DUPLICATE_EMAIL | 1 | Đã triển khai | D-09 |
+| 8 | PUT | `/api/me/password` | All | SDD | ChangePasswordRequest | 200 trống | 400; 409 WRONG_CURRENT_PASSWORD | 1 | Đã triển khai | D-09 |
 | 9 | GET | `/api/admin/users` | Admin | SDD | UserSearchQuery | PagedResult<AdminUserDto> | 401; 403 | 1 | Chưa triển khai |  |
 | 10 | POST | `/api/admin/users` | Admin | SDD | CreateUserRequest | AdminUserDto (201) | 400; 409 DUPLICATE_EMAIL | 1 | Chưa triển khai |  |
 | 11 | PUT | `/api/admin/users/{id}` | Admin | SDD | UpdateUserRequest | AdminUserDto | 400; 404; 409 DUPLICATE_EMAIL | 1 | Chưa triển khai |  |

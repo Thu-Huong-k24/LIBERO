@@ -19,6 +19,17 @@ dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5433;Da
 dotnet user-secrets set "Jwt:Key" "<chuỗi ngẫu nhiên >= 32 ký tự>"
 ```
 
+## Admin khởi tạo và dữ liệu demo (BE-007, D-A5)
+
+- **Admin thật:** đặt **cả hai** biến `LIBERO_BOOTSTRAP_ADMIN_EMAIL` và `LIBERO_BOOTSTRAP_ADMIN_PASSWORD` (user-secrets hoặc biến môi trường, không commit). Khi khởi động, nếu **chưa có Admin nào**, API tạo tài khoản `AD0001` (vai trò Admin, đang hoạt động, mật khẩu băm BCrypt work factor 12, ghi Audit "Tạo tài khoản" với người thực hiện là hệ thống). Không đặt biến nào thì không có tài khoản mặc định và API không chạm DB lúc khởi động vì việc này.
+- Đã có Admin (kể cả Admin bị khóa) thì biến bị bỏ qua và **không bao giờ ghi đè** mật khẩu Admin hiện có. Nên xóa biến mật khẩu khỏi môi trường sau lần chạy đầu.
+- Cấu hình sai thì API **không khởi động** kèm thông báo nêu rõ lý do (không in mật khẩu): chỉ đặt một biến, mật khẩu < 8 hoặc > 128 ký tự, email sai định dạng, email đã thuộc tài khoản không phải Admin.
+- **Dữ liệu demo cho dev** (30 thể loại, 12 sách, 5 tài khoản mẫu): `database/dev-seed/` (có README). Script từ chối chạy nếu chưa đặt `libero.allow_dev_seed = 'on'`; không đưa vào migration hay quy trình triển khai.
+
+## Hồ sơ cá nhân (BE-103)
+
+- `GET/PUT /api/me` và `PUT /api/me/password` (mọi vai trò): danh tính lấy từ JWT, không nhận `UserId`. `PUT /me` chỉ đổi họ tên, số điện thoại và (tùy chọn) email; email trùng → 409 `DUPLICATE_EMAIL`. Đổi mật khẩu: sai mật khẩu hiện tại → 409 `WRONG_CURRENT_PASSWORD`, mật khẩu mới ≥ 8 ký tự và khác mật khẩu cũ. Ghi Audit "Cập nhật hồ sơ", "Đổi mật khẩu", "Đổi mật khẩu thất bại" (không chứa mật khẩu). Xem D-35 về giới hạn còn mở (chưa có giới hạn tần suất cho việc dò mật khẩu hiện tại).
+
 ## Gói đã kiểm tra trên net10.0 (D-A2)
 
 EF Core 10.0.15, Npgsql.EntityFrameworkCore.PostgreSQL 10.0.4, JwtBearer 10.0.15, BCrypt.Net-Next 4.2.0.

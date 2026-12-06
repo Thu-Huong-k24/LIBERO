@@ -11,6 +11,8 @@
   <ItemGroup>
     <!-- Schema chuẩn: SchemaParityTests tạo DB từ script này rồi so với DB tạo từ migration EF. -->
     <Content Include="..\..\database\scripts\0001_init_schema.sql" Link="Schema\0001_init_schema.sql" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Dữ liệu demo cho dev (BE-007): DevSeedTests chạy script này bằng psql thật. -->
+    <Content Include="..\..\database\dev-seed\0001_dev_seed.sql" Link="DevSeed\0001_dev_seed.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

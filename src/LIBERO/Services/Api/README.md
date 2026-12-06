@@ -55,7 +55,8 @@ Mỗi nhóm dịch vụ bật riêng bằng cờ `Api:Use*`; nhóm nào tắt v�
 
 | Muốn thử | Bật | Ghi chú |
 |---|---|---|
-| Đăng nhập bằng tài khoản thật | `UseAuth` | Chạy API với PostgreSQL và có tài khoản (dev-seed của BE-007, hoặc tạo tay). Chỉ `SignInAsync` đã nối: đăng ký, OTP, đặt lại mật khẩu báo "chưa kết nối API" (đăng ký và OTP chưa có endpoint). Tên hiển thị tạm là chuỗi đã nhập cho tới khi nối `GET /me` (FE-101 phần 2) |
+| Đăng nhập bằng tài khoản thật | `UseAuth` | Chạy API với PostgreSQL và có tài khoản (`database/dev-seed`, mật khẩu demo `12345678`, hoặc Admin bootstrap, xem `src/LIBERO.Api/README.md`). Đăng nhập gọi `POST /auth/login` rồi `GET /me` nên tên và email hiển thị là của tài khoản thật; `/me` lỗi thì đăng nhập thất bại. Đăng ký, OTP, đặt lại mật khẩu báo "chưa kết nối API" (chưa có endpoint) |
+| Hồ sơ và đổi mật khẩu của chính mình | `UseAuth` + `UseUsers` | Màn Tài khoản (độc giả) và hộp thoại hồ sơ (thủ thư/admin) chạy qua `GET/PUT /me`, `PUT /me/password`. **Bật `UseUsers` thì các màn quản lý người dùng của Admin báo "chưa kết nối API"** cho tới khi có FE-105 (BE-105). Dòng "Mã người dùng" hiện id số của API, chưa phải mã thẻ |
 | Đăng nhập rồi tra cứu sách (mốc M1) | `UseAuth` + `UseCatalog` | Các màn mượn, đặt giữ, người dùng, cấu hình vẫn là mock |
 
 Biến môi trường tương đương: `Api__UseAuth=true`, `Api__UseCatalog=true`, `Api__BaseUrl=http://localhost:5080`.

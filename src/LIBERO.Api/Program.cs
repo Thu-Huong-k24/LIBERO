@@ -24,6 +24,9 @@ var app = builder.Build();
 // Database:Initialization=Migrate áp dụng migration lúc khởi động (mặc định None, xem DatabaseExtensions).
 await app.Services.InitializeLiberoDatabaseAsync();
 
+// D-A5: tạo Admin đầu tiên từ LIBERO_BOOTSTRAP_ADMIN_EMAIL/PASSWORD nếu chưa có Admin; không đặt biến thì không làm gì.
+await app.Services.BootstrapLiberoAdminAsync();
+
 // Đặt đầu pipeline và trước xác thực: bắt ngoại lệ, đổi 401/403/404… thành ApiError (BE-004).
 app.UseLiberoErrorHandling();
 // Thứ tự: IP thật (forwarded headers) → giới hạn tần suất → xác thực, để request bị chặn không tốn truy vấn DB của hook D-27.

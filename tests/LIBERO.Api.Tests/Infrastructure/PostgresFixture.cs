@@ -69,6 +69,29 @@ public sealed class PostgresFixture : IAsyncLifetime
         return connectionString;
     }
 
+    /// <summary>
+    /// Chạy một tệp SQL bằng <c>psql</c> thật trong container (không qua Npgsql), để kiểm script như người dùng chạy tay:
+    /// psql tiếp tục chạy câu lệnh kế tiếp sau một lỗi trừ khi có <c>ON_ERROR_STOP</c>, điều Npgsql không tái hiện được.
+    /// <paramref name="setupCommands"/> chạy trước tệp, cùng phiên (ví dụ <c>SET libero.allow_dev_seed = 'on'</c>).
+    /// </summary>
+    public async Task<(long ExitCode, string Stdout, string Stderr)> RunPsqlAsync(
+        string connectionString, string scriptContent, bool onErrorStop, params string[] setupCommands)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(connectionString);
+        var file = $"/tmp/{Guid.NewGuid():N}.sql";
+        await _container.CopyAsync(System.Text.Encoding.UTF8.GetBytes(scriptContent), file);
+
+        var command = new List<string> { "psql", "-U", builder.Username!, "-d", builder.Database!, "-X" };
+        if (onErrorStop)
+            command.AddRange(["-v", "ON_ERROR_STOP=1"]);
+        foreach (var setup in setupCommands)
+            command.AddRange(["-c", setup]);
+        command.AddRange(["-f", file]);
+
+        var result = await _container.ExecAsync(command);
+        return (result.ExitCode ?? -1, result.Stdout, result.Stderr);
+    }
+
     public static LiberoDbContext NewContext(string connectionString) =>
         new(new DbContextOptionsBuilder<LiberoDbContext>().UseNpgsql(connectionString).Options);
 }
