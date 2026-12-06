@@ -2,12 +2,14 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using LIBERO.Api.Auditing;
 using LIBERO.Api.Data.Entities;
 using LIBERO.Api.Persistence;
 using LIBERO.Api.Tests.Infrastructure;
 using LIBERO.Contracts.Books;
 using LIBERO.Contracts.Common;
 using LIBERO.Contracts.Users;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Xunit;
 
@@ -396,4 +398,396 @@ public class CatalogEndpointsTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Equal("Tài liệu chuyên ngành số 0450", result.Items[0].Title);
         Assert.True(sw.ElapsedMilliseconds < 2000, $"Thời gian tìm kiếm {sw.ElapsedMilliseconds}ms vượt ngưỡng 2000ms (NFR-02).");
     }
+
+    // ================= GET /api/books/{id} (#14, BE-202) =================
+
+    [Fact]
+    public async Task BE_202_GetBookById_WithoutToken_Returns401_AndAdmin_Returns403()
+    {
+        var existingId = await GetFirstActiveBookIdAsync();
+
+        var unauth = await _factory.CreateClient().GetAsync($"/api/books/{existingId}");
+        Assert.Equal(HttpStatusCode.Unauthorized, unauth.StatusCode);
+
+        var adminRes = await _factory.CreateClient().AsRole(UserRole.Admin, _adminId).GetAsync($"/api/books/{existingId}");
+        Assert.Equal(HttpStatusCode.Forbidden, adminRes.StatusCode);
+    }
+
+    [Fact]
+    public async Task BE_202_FR_CAT_04_GetBookById_ReaderAndLibrarian_ReturnsFullBookDetailDtoWithPrimaryAuthorAndNullFlags()
+    {
+        long bookId;
+        long primaryAuthorId;
+        await using (var db = PostgresFixture.NewContext(_connectionString))
+        {
+            var primary = new Author { AuthorName = "Nguyễn Nhật Ánh" };
+            var secondary = new Author { AuthorName = "Đồng tác giả" };
+            db.Authors.AddRange(primary, secondary);
+            await db.SaveChangesAsync();
+
+            primaryAuthorId = primary.AuthorId;
+            var book = new Book
+            {
+                Title = "Cho tôi xin một vé đi tuổi thơ",
+                Isbn = "978-604-2-00099-9",
+                CategoryId = _kinhTeCategory.CategoryId,
+                Publisher = "NXB Trẻ",
+                PublicationYear = 2018,
+                Price = 85_000m,
+                CallNumber = "895.92 NGU",
+                ShelfLocation = "Tầng 2 · B4",
+                Summary = "Truyện dài về tuổi thơ.",
+                CoverImageUrl = "https://cdn.example.com/ve-di-tuoi-tho.png",
+                TotalCopies = 5,
+                AvailableCopies = 2,
+                RatingAverage = 4.75m,
+                IsActive = true,
+                SearchText = TextNormalizer.BuildBookSearchText("Cho tôi xin một vé đi tuổi thơ", "978-604-2-00099-9", primary.AuthorName, "895.92 NGU")
+            };
+            book.BookAuthors.Add(new BookAuthor { AuthorId = secondary.AuthorId, AuthorOrder = 2 });
+            book.BookAuthors.Add(new BookAuthor { AuthorId = primary.AuthorId, AuthorOrder = 1 });
+            db.Books.Add(book);
+            await db.SaveChangesAsync();
+            bookId = book.BookId;
+        }
+
+        foreach (var (role, userId) in new[] { (UserRole.Reader, _readerId), (UserRole.Librarian, _librarianId) })
+        {
+            var response = await _factory.CreateClient().AsRole(role, userId).GetAsync($"/api/books/{bookId}");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+            var detail = await response.Content.ReadFromJsonAsync<BookDetailDto>(Web);
+            Assert.NotNull(detail);
+            Assert.Equal(IdConversion.ToContract(bookId), detail.BookId);
+            Assert.Equal("Cho tôi xin một vé đi tuổi thơ", detail.Title);
+            Assert.Equal("978-604-2-00099-9", detail.Isbn);
+            Assert.Equal(IdConversion.ToContract(primaryAuthorId), detail.AuthorId);
+            Assert.Equal("Nguyễn Nhật Ánh", detail.AuthorName);
+            Assert.Equal(IdConversion.ToContract(_kinhTeCategory.CategoryId), detail.CategoryId);
+            Assert.Equal(_kinhTeCategory.CategoryName, detail.CategoryName);
+            Assert.Equal("NXB Trẻ", detail.Publisher);
+            Assert.Equal((short)2018, detail.PublishYear);
+            Assert.Equal(85_000m, detail.Price);
+            Assert.Equal("895.92 NGU", detail.CallNumber);
+            Assert.Equal("Tầng 2 · B4", detail.ShelfLocation);
+            Assert.Equal("Truyện dài về tuổi thơ.", detail.Description);
+            Assert.Equal("https://cdn.example.com/ve-di-tuoi-tho.png", detail.CoverImageUrl);
+            Assert.Equal(5, detail.TotalCopies);
+            Assert.Equal(2, detail.AvailableCopies);
+            Assert.Equal(BookAvailabilityStatus.Limited, detail.AvailabilityStatus);
+            Assert.Equal(4.75m, detail.RatingAverage);
+            Assert.True(detail.IsActive);
+            Assert.Null(detail.IsWishlisted); // Chờ BE-207
+            Assert.Null(detail.CanReview);    // Chờ BE-208
+        }
+    }
+
+    [Fact]
+    public async Task BE_202_BR_21_GetBookById_InactiveBook_Returns404ForReader_AndReturnsDetailForLibrarian()
+    {
+        long inactiveId;
+        await using (var db = PostgresFixture.NewContext(_connectionString))
+        {
+            inactiveId = await db.Books
+                .Where(b => !b.IsActive)
+                .Select(b => b.BookId)
+                .FirstAsync();
+        }
+
+        var readerResponse = await _factory.CreateClient()
+            .AsRole(UserRole.Reader, _readerId)
+            .GetAsync($"/api/books/{inactiveId}");
+        Assert.Equal(HttpStatusCode.NotFound, readerResponse.StatusCode);
+        var readerError = await readerResponse.Content.ReadFromJsonAsync<ApiError>(Web);
+        Assert.NotNull(readerError);
+        Assert.Equal(404, readerError.Status);
+
+        var librarianResponse = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .GetAsync($"/api/books/{inactiveId}");
+        Assert.Equal(HttpStatusCode.OK, librarianResponse.StatusCode);
+        var detail = await librarianResponse.Content.ReadFromJsonAsync<BookDetailDto>(Web);
+        Assert.NotNull(detail);
+        Assert.False(detail.IsActive);
+        Assert.Equal("Sách Ngừng Lưu Hành", detail.Title);
+    }
+
+    [Theory]
+    [InlineData("999999")]
+    [InlineData("0")]
+    [InlineData("-1")]
+    public async Task BE_202_BR_43_GetBookById_NotFoundOrInvalidId_Returns404ApiError(string id)
+    {
+        var response = await _factory.CreateClient()
+            .AsRole(UserRole.Reader, _readerId)
+            .GetAsync($"/api/books/{id}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<ApiError>(Web);
+        Assert.NotNull(error);
+        Assert.Equal(404, error.Status);
+        Assert.False(string.IsNullOrWhiteSpace(error.Message));
+    }
+
+    private async Task<long> GetFirstActiveBookIdAsync()
+    {
+        await using var db = PostgresFixture.NewContext(_connectionString);
+        return await db.Books.Where(b => b.IsActive).Select(b => b.BookId).FirstAsync();
+    }
+
+    // ================= POST /api/books (#16, BE-203 phần 1) =================
+
+    [Fact]
+    public async Task BE_203_CreateBook_WithoutToken_Returns401_AndReaderOrAdmin_Returns403()
+    {
+        var request = NewCreateRequest("978-604-9-11111-1", "LB-000400");
+
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await _factory.CreateClient().PostAsJsonAsync("/api/books", request, Web)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await _factory.CreateClient().AsRole(UserRole.Reader, _readerId).PostAsJsonAsync("/api/books", request, Web)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await _factory.CreateClient().AsRole(UserRole.Admin, _adminId).PostAsJsonAsync("/api/books", request, Web)).StatusCode);
+    }
+
+    [Fact]
+    public async Task BE_203_FR_BOOK_02_BR_19_D_06_D_25_BR_36_CreateBook_ValidRequest_CreatesBookCopiesAndAuditLog()
+    {
+        var request = new CreateBookRequest
+        {
+            Title = "  Kiến trúc Phần mềm Thực chiến  ",
+            Isbn = "978-604-9-22222-1",
+            AuthorName = "  Phạm Văn Mới  ",
+            CategoryName = "  Kiến trúc hệ thống  ",
+            Publisher = "NXB Thông tin",
+            PublishYear = 2025,
+            Price = 185_000m,
+            CallNumber = "005.12 PHA",
+            ShelfLocation = "Tầng 3 · A2",
+            Description = "Sách chuyên khảo.",
+            CopyCount = 3,
+            StartBarcode = "LB-000501",
+            InitialCondition = CopyCondition.MinorDamage
+        };
+
+        var librarianClient = _factory.CreateClient().AsRole(UserRole.Librarian, _librarianId);
+        var response = await librarianClient.PostAsJsonAsync("/api/books", request, Web);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await response.Content.ReadFromJsonAsync<BookDetailDto>(Web);
+        Assert.NotNull(created);
+        Assert.True(created.BookId > 0);
+        Assert.Equal("Kiến trúc Phần mềm Thực chiến", created.Title);
+        Assert.Equal("978-604-9-22222-1", created.Isbn);
+        Assert.Equal("Phạm Văn Mới", created.AuthorName);
+        Assert.Equal("Kiến trúc hệ thống", created.CategoryName);
+        Assert.Equal("NXB Thông tin", created.Publisher);
+        Assert.Equal(2025, created.PublishYear);
+        Assert.Equal(185_000m, created.Price);
+        Assert.Equal("005.12 PHA", created.CallNumber);
+        Assert.Equal("Tầng 3 · A2", created.ShelfLocation);
+        Assert.Equal("Sách chuyên khảo.", created.Description);
+        Assert.Equal(3, created.TotalCopies);
+        Assert.Equal(3, created.AvailableCopies);
+        Assert.Equal(BookAvailabilityStatus.Limited, created.AvailabilityStatus);
+        Assert.True(created.IsActive);
+
+        await using (var db = PostgresFixture.NewContext(_connectionString))
+        {
+            var copies = await db.BookCopies
+                .Where(c => c.BookId == created.BookId)
+                .OrderBy(c => c.Barcode)
+                .ToListAsync();
+            Assert.Equal(["LB-000501", "LB-000502", "LB-000503"], copies.Select(c => c.Barcode));
+            Assert.All(copies, c =>
+            {
+                Assert.Equal(CopyStatus.Available, c.Status);
+                Assert.Equal(CopyCondition.MinorDamage, c.ConditionStatus);
+                Assert.Equal("Tầng 3", c.FloorLabel);
+                Assert.Equal("A2", c.ShelfLabel);
+            });
+
+            var audit = await db.AuditLogs
+                .Where(a => a.Action == AuditActions.BookCreated && a.EntityId == created.BookId.ToString())
+                .SingleAsync();
+            Assert.Equal("Book", audit.EntityType);
+            Assert.Equal(_librarianId, audit.UserId);
+            Assert.Contains("LB-000501 - LB-000503", audit.Details);
+        }
+
+        // Tìm được ngay qua BE-201 (không dấu) và đọc được qua BE-202
+        var search = await librarianClient.GetFromJsonAsync<PagedResult<BookSummaryDto>>(
+            "/api/books/search?query=" + Uri.EscapeDataString("kien truc phan mem thuc chien"), Web);
+        Assert.NotNull(search);
+        Assert.Contains(search.Items, b => b.BookId == created.BookId);
+    }
+
+    [Fact]
+    public async Task BE_203_D_06_CreateBook_ReusesExistingCategoryAndAuthor_AccentAndCaseInsensitive()
+    {
+        int categoriesBefore;
+        int authorsBefore;
+        await using (var db = PostgresFixture.NewContext(_connectionString))
+        {
+            categoriesBefore = await db.Categories.CountAsync();
+            authorsBefore = await db.Authors.CountAsync();
+        }
+
+        var request = NewCreateRequest("978-604-9-33333-1", "LB-000550",
+            authorName: "do xuan loi",
+            categoryName: "cong nghe thong tin");
+
+        var response = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PostAsJsonAsync("/api/books", request, Web);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await response.Content.ReadFromJsonAsync<BookDetailDto>(Web);
+        Assert.NotNull(created);
+        Assert.Equal(IdConversion.ToContract(_cnttCategory.CategoryId), created.CategoryId);
+        Assert.Equal("Công nghệ thông tin", created.CategoryName);
+        Assert.Equal("Đỗ Xuân Lôi", created.AuthorName);
+
+        await using (var db = PostgresFixture.NewContext(_connectionString))
+        {
+            Assert.Equal(categoriesBefore, await db.Categories.CountAsync());
+            Assert.Equal(authorsBefore, await db.Authors.CountAsync());
+        }
+    }
+
+    [Theory]
+    [InlineData("978-604-0-00101-1")] // trùng chính xác
+    [InlineData("9786040001011")]     // trùng sau khi bỏ dấu gạch
+    public async Task BE_203_BR_20_CreateBook_DuplicateIsbn_Returns409DuplicateIsbn(string duplicateIsbn)
+    {
+        var request = NewCreateRequest(duplicateIsbn, "LB-000580");
+
+        var response = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PostAsJsonAsync("/api/books", request, Web);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<ApiError>(Web);
+        Assert.NotNull(error);
+        Assert.Equal(ApiErrorCodes.DuplicateIsbn, error.Code);
+    }
+
+    [Fact]
+    public async Task BE_203_BR_19_CreateBook_OverlappingBarcodeRange_Returns409AndCreatesNothing()
+    {
+        var librarianClient = _factory.CreateClient().AsRole(UserRole.Librarian, _librarianId);
+
+        var first = NewCreateRequest("978-604-9-44444-1", "LB-000602", copyCount: 1);
+        Assert.Equal(HttpStatusCode.Created, (await librarianClient.PostAsJsonAsync("/api/books", first, Web)).StatusCode);
+
+        // Dãy LB-000601..LB-000603 đè lên LB-000602 đã có → từ chối toàn bộ, không tạo LB-000601
+        var overlapping = NewCreateRequest("978-604-9-44444-2", "LB-000601", copyCount: 3);
+        var response = await librarianClient.PostAsJsonAsync("/api/books", overlapping, Web);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<ApiError>(Web);
+        Assert.NotNull(error);
+        Assert.Equal(ApiErrorCodes.DuplicateBarcode, error.Code);
+
+        await using var db = PostgresFixture.NewContext(_connectionString);
+        Assert.False(await db.Books.AnyAsync(b => b.Isbn == "978-604-9-44444-2"));
+        Assert.False(await db.BookCopies.AnyAsync(c => c.Barcode == "LB-000601"));
+    }
+
+    [Fact]
+    public async Task BE_203_BR_45_D_25_CreateBook_InvalidInput_Returns400WithFieldErrors()
+    {
+        // Tầng DataAnnotations (ModelStateErrorFactory): giá âm, chuỗi rỗng và số bản sao < 1.
+        var modelInvalid = new CreateBookRequest
+        {
+            Title = "Valid Title",
+            Isbn = "978-604-9-44444-3",
+            AuthorName = "",
+            CategoryName = "Văn học",
+            Price = -10m,
+            CopyCount = 0,
+            StartBarcode = "LB-000610"
+        };
+
+        var modelResponse = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PostAsJsonAsync("/api/books", modelInvalid, Web);
+
+        Assert.Equal(HttpStatusCode.BadRequest, modelResponse.StatusCode);
+        var modelError = await modelResponse.Content.ReadFromJsonAsync<ApiError>(Web);
+        Assert.NotNull(modelError?.FieldErrors);
+        Assert.Equal(ApiErrorCodes.ValidationFailed, modelError.Code);
+        foreach (var field in new[] { "AuthorName", "Price", "CopyCount" })
+            Assert.True(modelError.FieldErrors.ContainsKey(field), $"Thiếu FieldErrors.{field}");
+
+        // Tầng nghiệp vụ CatalogService: toàn khoảng trắng, ISBN không chứa chữ số, năm ngoài [1000..2200], barcode không chứa chữ số, InitialCondition không hợp lệ.
+        var invalid = new CreateBookRequest
+        {
+            Title = "   ",
+            Isbn = "---",
+            AuthorName = "   ",
+            CategoryName = " ",
+            PublishYear = 999,
+            Price = 10_000m,
+            CopyCount = 1,
+            StartBarcode = "LB-NODIGITS",
+            InitialCondition = CopyCondition.Damaged
+        };
+
+        var response = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PostAsJsonAsync("/api/books", invalid, Web);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<ApiError>(Web);
+        Assert.NotNull(error?.FieldErrors);
+        Assert.Equal(ApiErrorCodes.ValidationFailed, error.Code);
+        foreach (var field in new[] { "Title", "Isbn", "AuthorName", "CategoryName", "PublishYear", "StartBarcode", "InitialCondition" })
+            Assert.True(error.FieldErrors.ContainsKey(field), $"Thiếu FieldErrors.{field}");
+    }
+
+    [Fact]
+    public async Task BE_203_BR_38_CreateBook_ConcurrentSameIsbn_OnlyOneSucceeds()
+    {
+        var req1 = NewCreateRequest("978-604-9-55555-1", "LB-000701");
+        var req2 = NewCreateRequest("978-604-9-55555-1", "LB-000711");
+
+        var responses = await Concurrent.SendTogetherAsync(
+            () => _factory.CreateClient().AsRole(UserRole.Librarian, _librarianId).PostAsJsonAsync("/api/books", req1, Web),
+            () => _factory.CreateClient().AsRole(UserRole.Librarian, _librarianId).PostAsJsonAsync("/api/books", req2, Web));
+
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task BE_203_BR_19_BR_38_CreateBook_ConcurrentOverlappingBarcode_OnlyOneSucceeds()
+    {
+        var req1 = NewCreateRequest("978-604-9-66666-1", "LB-000801", copyCount: 2);
+        var req2 = NewCreateRequest("978-604-9-66666-2", "LB-000802", copyCount: 2);
+
+        var responses = await Concurrent.SendTogetherAsync(
+            () => _factory.CreateClient().AsRole(UserRole.Librarian, _librarianId).PostAsJsonAsync("/api/books", req1, Web),
+            () => _factory.CreateClient().AsRole(UserRole.Librarian, _librarianId).PostAsJsonAsync("/api/books", req2, Web));
+
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
+        Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
+    }
+
+    private static CreateBookRequest NewCreateRequest(
+        string isbn,
+        string startBarcode,
+        int copyCount = 2,
+        string authorName = "Tác giả Mới",
+        string categoryName = "Công nghệ thông tin") => new()
+    {
+        Title = "Sách kiểm thử " + isbn,
+        Isbn = isbn,
+        AuthorName = authorName,
+        CategoryName = categoryName,
+        Price = 120_000m,
+        CopyCount = copyCount,
+        StartBarcode = startBarcode,
+        InitialCondition = CopyCondition.Good
+    };
 }

@@ -2,6 +2,7 @@ using System.Globalization;
 using LIBERO.Models;
 using LIBERO.Services.Data;
 using BookAvailabilityStatus = LIBERO.Contracts.Books.BookAvailabilityStatus;
+using BookDetailDto = LIBERO.Contracts.Books.BookDetailDto;
 using BookSummaryDto = LIBERO.Contracts.Books.BookSummaryDto;
 using CategoryDto = LIBERO.Contracts.Books.CategoryDto;
 using ContractPagedBooks = LIBERO.Contracts.Common.PagedResult<LIBERO.Contracts.Books.BookSummaryDto>;
@@ -11,9 +12,9 @@ namespace LIBERO.Services.Api;
 
 /// <summary>
 /// Adapter <see cref="IBookService"/> gọi <c>LIBERO.Api</c>.
-/// FE-201 (phần 1): triển khai tìm kiếm/lọc phân trang (<c>GET /api/books/search</c>) và thể loại (<c>GET /api/categories</c>);
-/// các phương thức chưa có endpoint backend (BE-202..205) tạm ủy quyền cho <paramref name="fallback"/> (<see cref="MockBookService"/>)
-/// để các màn hình khác không hỏng khi bật cờ <c>Api:UseCatalog</c>.
+/// FE-201: triển khai tìm kiếm/lọc phân trang (<c>GET /api/books/search</c>), thể loại (<c>GET /api/categories</c>)
+/// và chi tiết sách (<c>GET /api/books/{id}</c>); các phương thức quản lý kho/bản sao chưa có endpoint backend (BE-203..205)
+/// tạm ủy quyền cho <paramref name="fallback"/> (<see cref="MockBookService"/>) để các màn hình khác không hỏng khi bật cờ <c>Api:UseCatalog</c>.
 /// </summary>
 public sealed class ApiBookService(
     ApiClient api,
@@ -82,8 +83,21 @@ public sealed class ApiBookService(
         return ServiceResult<IReadOnlyList<string>>.Ok(cache!.Names);
     }
 
-    public Task<ServiceResult<Book?>> GetBookAsync(string id, CancellationToken cancellationToken = default)
-        => _fallback.GetBookAsync(id, cancellationToken);
+    public async Task<ServiceResult<Book?>> GetBookAsync(string id, CancellationToken cancellationToken = default)
+    {
+        if (!ApiIds.TryToApi(id, out var bookId))
+            return ServiceResult<Book?>.Fail("Mã sách không hợp lệ.");
+
+        var result = await _api.GetAsync<BookDetailDto>($"api/books/{bookId.ToString(CultureInfo.InvariantCulture)}", cancellationToken);
+        if (result.IsSuccess)
+            return ServiceResult<Book?>.Ok(MapBook(result.Value!));
+
+        // D-33: không tìm thấy (404) là thành công với Value = null để BookDetailViewModel hiện trạng thái NotFound.
+        if (result.Failure!.Kind == ApiFailureKind.NotFound)
+            return ServiceResult<Book?>.Ok(null);
+
+        return result.Failure.ToServiceResult<Book?>();
+    }
 
     public Task<ServiceResult<BookStockSummary>> GetStockSummaryAsync(CancellationToken cancellationToken = default)
         => _fallback.GetStockSummaryAsync(cancellationToken);
@@ -247,6 +261,16 @@ public sealed class ApiBookService(
         StockStatus = MapStatus(dto.AvailabilityStatus),
         Rating = (double)dto.RatingAverage
     };
+
+    private static Book MapBook(BookDetailDto dto)
+    {
+        var book = MapBook((BookSummaryDto)dto);
+        book.Publisher = dto.Publisher ?? string.Empty;
+        book.Price = dto.Price;
+        book.Shelf = dto.ShelfLocation ?? string.Empty;
+        book.Description = dto.Description ?? string.Empty;
+        return book;
+    }
 
     private static BookAvailabilityStatus MapStatus(StockStatus status) => status switch
     {
