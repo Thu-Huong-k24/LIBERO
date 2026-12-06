@@ -8,6 +8,6 @@ WindowShellTests.RunAll();
 DemoAccountTests.RunAll();
 DecorLayoutTests.RunAll();
 ApiFoundationTests.RunAll();
-ApiAuthServiceTests.RunAll();
+ApiBookServiceTests.RunAll();
 ReadFailureTests.RunAll();
 return T.Finish();
