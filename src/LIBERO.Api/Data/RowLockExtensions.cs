@@ -53,6 +53,16 @@ public static class RowLockExtensions
         (await LockAsync(db, db.Loans.FromSql(
             $"SELECT * FROM loans WHERE loan_id = {loanId} FOR UPDATE"), ct)).SingleOrDefault();
 
+    /// <summary>
+    /// Khóa một tài khoản và trả giá trị hiện tại; null nếu không tồn tại. Dùng cho đăng nhập (BR-28): các lần thử đồng thời
+    /// vào cùng tài khoản được xếp hàng nên bộ đếm sai không mất cập nhật. Hàng <c>users</c> không nằm trong chuỗi khóa
+    /// bản sao → đơn/phiếu → sách nên không tạo vòng chờ với các thao tác lưu thông.
+    /// </summary>
+    public static async Task<User?> LockUserAsync(
+        this LiberoDbContext db, long userId, CancellationToken ct = default) =>
+        (await LockAsync(db, db.Users.FromSql(
+            $"SELECT * FROM users WHERE user_id = {userId} FOR UPDATE"), ct)).SingleOrDefault();
+
     private static long[] SortedDistinct(IEnumerable<long> ids) =>
         ids.Distinct().Order().ToArray();
 
