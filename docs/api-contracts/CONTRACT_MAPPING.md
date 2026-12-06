@@ -11,7 +11,7 @@
 
 | # | Method | Route | Quyền | Nguồn | Request | Response | Lỗi (HTTP + `Code`) | Phase BE | Trạng thái BE | Quyết định |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | POST | `/api/auth/login` | Public | SDD | LoginRequest | LoginResponse | 401 INVALID_CREDENTIALS; 403 ACCOUNT_LOCKED | 1 | Chưa triển khai | D-A3, D-12 |
+| 1 | POST | `/api/auth/login` | Public | SDD | LoginRequest | LoginResponse | 401 INVALID_CREDENTIALS; 403 ACCOUNT_LOCKED | 1 | Đã triển khai | D-A3, D-12 |
 | 2 | POST | `/api/auth/register` | Public | SDD | RegisterRequest | UserDto (201) | 400 VALIDATION_FAILED; 409 DUPLICATE_EMAIL / DUPLICATE_IDENTITY_NUMBER | 1 | Chưa triển khai |  |
 | 3 | POST | `/api/auth/forgot-password` | Public | SDD | ForgotPasswordRequest | 200 trống | 400; 404 (email không tồn tại, UC-03 3a) | 1 | Chưa triển khai |  |
 | 4 | POST | `/api/auth/verify-otp` | Public | SDD | VerifyOtpRequest | 200 trống | 400 INVALID_OTP (+FieldErrors.Otp) | 1 | Chưa triển khai | D-11 |
