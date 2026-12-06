@@ -14,14 +14,38 @@ public sealed class Book
     public string Publisher { get; set; } = string.Empty;
     public int Year { get; set; }
 
+    private int? _totalCopies;
+    private int? _availableCopies;
+    private StockStatus? _stockStatus;
+
     /// <summary>Các bản sao vật lý (kể cả hỏng/mất, để giữ lịch sử).</summary>
     public List<BookCopy> Copies { get; } = new();
 
     /// <summary>Tổng số bản sao vật lý (mọi trạng thái).</summary>
-    public int TotalCopies => Copies.Count;
+    public int TotalCopies
+    {
+        get => Copies.Count > 0 ? Copies.Count : (_totalCopies ?? 0);
+        set
+        {
+            if (Copies.Count > 0)
+                throw new InvalidOperationException("Không thể gán TotalCopies khi Book.Copies đã có phần tử.");
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            _totalCopies = value;
+        }
+    }
 
     /// <summary>Bản sao khả dụng cho mượn/đặt giữ (chỉ trạng thái Available).</summary>
-    public int AvailableCopies => Copies.Count(c => c.Status == CopyStatus.Available);
+    public int AvailableCopies
+    {
+        get => Copies.Count > 0 ? Copies.Count(c => c.Status == CopyStatus.Available) : (_availableCopies ?? 0);
+        set
+        {
+            if (Copies.Count > 0)
+                throw new InvalidOperationException("Không thể gán AvailableCopies khi Book.Copies đã có phần tử.");
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            _availableCopies = value;
+        }
+    }
 
     public int BorrowedCopies => Copies.Count(c => c.Status == CopyStatus.Borrowed);
 
@@ -52,8 +76,21 @@ public sealed class Book
     /// <summary>Đường dẫn ảnh bìa do người dùng tải lên (nếu có); null thì dùng bìa thiết kế sẵn.</summary>
     public string? CoverImagePath { get; set; }
 
-    /// <summary>Quy tắc BR-08: hơn 3 bản = sẵn sàng, 1 đến 3 = còn ít, 0 = hết sách.</summary>
-    public StockStatus StockStatus => AvailableCopies switch
+    /// <summary>Quy tắc BR-08: hơn 3 bản = sẵn sàng, 1 đến 3 = còn ít, 0 = hết sách (hoặc theo server).</summary>
+    public StockStatus StockStatus
+    {
+        get => Copies.Count > 0
+            ? ComputeStockStatus(AvailableCopies)
+            : (_stockStatus ?? ComputeStockStatus(AvailableCopies));
+        set
+        {
+            if (Copies.Count > 0)
+                throw new InvalidOperationException("Không thể gán StockStatus khi Book.Copies đã có phần tử.");
+            _stockStatus = value;
+        }
+    }
+
+    private static StockStatus ComputeStockStatus(int available) => available switch
     {
         > 3 => StockStatus.Available,
         > 0 => StockStatus.Limited,
