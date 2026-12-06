@@ -29,6 +29,8 @@ public static class ApiReservationServiceTests
         InvalidIds();
         PagingAndFilter();
         ActiveReservation();
+        ActiveReservationUsesServerFilter();
+        PagingRobustness();
         ErrorResponses();
         FeatureFlagSelection();
     }
@@ -228,6 +230,62 @@ public static class ApiReservationServiceTests
         var (broken, _, _) = Create((_, _) => new HttpResponseMessage(HttpStatusCode.InternalServerError));
         var err = Await(broken.GetActiveReservationAsync("u", "10"));
         Check(!err.Success, "Lỗi 500 → Fail, không giả vờ Ok(null)");
+    }
+
+    private static void ActiveReservationUsesServerFilter()
+    {
+        Group("FE-301 · GetActiveReservationAsync lọc phía máy chủ theo trạng thái, dừng khi đã thấy đơn");
+
+        var (svc, stub, _) = Create((req, _) =>
+        {
+            var pending = req.RequestUri!.Query.Contains("status=Pending");
+            return JsonResponse(HttpStatusCode.OK, new LIBERO.Contracts.Common.PagedResult<ReservationDto>
+            {
+                Items = pending ? [SampleDto(id: 5, bookId: 10, status: ContractStatus.Pending)] : [],
+                Page = 1, PageSize = 100, TotalCount = pending ? 1 : 0
+            });
+        });
+        var found = Await(svc.GetActiveReservationAsync("u", "10"));
+        Check(found.Success && found.Value?.Id == "5", "Tìm thấy đơn Pending của đúng sách");
+        Eq(1, stub.Requests.Count, "Thấy đơn ở lần lọc đầu thì không gọi thêm");
+        Check(stub.Requests[0].PathAndQuery.Contains("status=Pending"), "Gửi bộ lọc status=Pending, không tải cả lịch sử");
+
+        var (none, stubNone, _) = Create((_, _) => JsonResponse(HttpStatusCode.OK, new LIBERO.Contracts.Common.PagedResult<ReservationDto>
+        {
+            Items = [], Page = 1, PageSize = 100, TotalCount = 0
+        }));
+        var missing = Await(none.GetActiveReservationAsync("u", "10"));
+        Check(missing.Success && missing.Value is null, "Không có đơn mở → Ok(null)");
+        Eq(2, stubNone.Requests.Count, "Hỏi cả Pending và Confirmed");
+        Check(stubNone.Requests[1].PathAndQuery.Contains("status=Confirmed"), "Lần hai lọc status=Confirmed");
+    }
+
+    private static void PagingRobustness()
+    {
+        Group("FE-301 · Phân trang: loại dòng trùng và báo lỗi khi vượt giới hạn trang");
+
+        // Giữa hai lần gọi có đơn mới: dòng của trang 1 trôi sang đầu trang 2 → không được hiện hai lần.
+        var (dup, _, _) = Create((req, _) =>
+        {
+            var isPage1 = req.RequestUri!.Query.Contains("page=1");
+            return JsonResponse(HttpStatusCode.OK, new LIBERO.Contracts.Common.PagedResult<ReservationDto>
+            {
+                Items = isPage1 ? [SampleDto(id: 1)] : [SampleDto(id: 1), SampleDto(id: 2)],
+                Page = isPage1 ? 1 : 2, PageSize = 100, TotalCount = 3
+            });
+        });
+        var list = Await(dup.GetAllReservationsAsync(new ReservationQuery()));
+        Check(list.Success, "Tải được dù có dòng trùng giữa các trang");
+        Eq(2, list.Value!.Count, "Đơn trùng giữa hai trang chỉ xuất hiện một lần");
+
+        // Máy chủ luôn báo còn dữ liệu: dừng ở giới hạn trang và báo lỗi, không trả danh sách cụt như đã đủ.
+        var (endless, stubEndless, _) = Create((req, call) => JsonResponse(HttpStatusCode.OK, new LIBERO.Contracts.Common.PagedResult<ReservationDto>
+        {
+            Items = [SampleDto(id: call)], Page = call, PageSize = 100, TotalCount = 1_000_000
+        }));
+        var truncated = Await(endless.GetAllReservationsAsync(new ReservationQuery()));
+        Check(!truncated.Success, "Vượt giới hạn trang → Fail, không im lặng cắt cụt");
+        Eq(50, stubEndless.Requests.Count, "Dừng đúng ở giới hạn 50 trang");
     }
 
     private static void ErrorResponses()

@@ -398,7 +398,7 @@ public class LoanServiceTests
     private async Task<ReservationRecord> ConfirmedReservation(int readerId, int bookId)
     {
         var r = (await _reservations.CreateAsync(readerId, bookId)).Value;
-        Assert.True((await _reservations.ConfirmAsync(r.ReservationId)).IsSuccess);
+        Assert.True((await _reservations.ConfirmAsync(r.ReservationId, 900)).IsSuccess);
         return _repo.Reservations[r.ReservationId];
     }
 
@@ -700,7 +700,7 @@ public class LoanServiceTests
                     break;
                 case 1:
                     if (await PickReservation(random, ReservationStatus.Pending) is { } pending)
-                        await _reservations.ConfirmAsync(pending.ReservationId);
+                        await _reservations.ConfirmAsync(pending.ReservationId, 900);
                     break;
                 case 2:
                     if (await PickReservation(random, null) is { } open)
@@ -708,7 +708,7 @@ public class LoanServiceTests
                     break;
                 case 3:
                     if (await PickReservation(random, ReservationStatus.Pending) is { } toReject)
-                        await _reservations.RejectAsync(toReject.ReservationId);
+                        await _reservations.RejectAsync(toReject.ReservationId, 900);
                     break;
                 case 4:
                 case 5:

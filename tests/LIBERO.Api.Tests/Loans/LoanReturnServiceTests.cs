@@ -415,7 +415,7 @@ public class LoanReturnServiceTests
     {
         // Độc giả 1 đặt giữ sách 10 -> Thủ thư xác nhận -> Mượn tại quầy -> Trả sách Good
         var reserved = (await _reservations.CreateAsync(1, 10)).Value;
-        Assert.True((await _reservations.ConfirmAsync(reserved.ReservationId)).IsSuccess);
+        Assert.True((await _reservations.ConfirmAsync(reserved.ReservationId, 900)).IsSuccess);
         var borrowed = (await _loans.CreateAsync(Code(1), [reserved.BookCopyId])).Value.Single();
 
         Assert.Equal(2, _repo.Books[10].AvailableCopies);

@@ -31,7 +31,14 @@ public sealed class ReservationService(
 
     // ===== Đặt giữ (POST /api/reservations) =====
 
-    public Task<Result<ReservationRecord>> CreateAsync(int readerId, int bookId, CancellationToken ct = default)
+    public async Task<Result<ReservationRecord>> CreateAsync(int readerId, int bookId, CancellationToken ct = default)
+    {
+        // Đơn quá hạn mà job chưa chạy vẫn giữ bản sao và chặn đặt lại (DUPLICATE_RESERVATION / hết sách giả): hết hạn trước khi kiểm tra.
+        await ExpireOverdueBeforeReadAsync(ct);
+        return await CreateCoreAsync(readerId, bookId, ct);
+    }
+
+    private Task<Result<ReservationRecord>> CreateCoreAsync(int readerId, int bookId, CancellationToken ct)
         => repository.InTransactionAsync<ReservationRecord>(async () =>
         {
             var parameters = await parametersProvider.GetAsync(ct);
@@ -174,10 +181,10 @@ public sealed class ReservationService(
 
     // ===== Thủ thư xác nhận / từ chối (PUT …/confirm, …/reject) =====
 
-    public Task<Result<ReservationRecord>> ConfirmAsync(int reservationId, int? actorUserId = null, CancellationToken ct = default)
+    public Task<Result<ReservationRecord>> ConfirmAsync(int reservationId, int actorUserId, CancellationToken ct = default)
         => TransitionAsync(reservationId, ReservationEvent.Confirm, ownerId: null, actorUserId, ct);
 
-    public Task<Result<ReservationRecord>> RejectAsync(int reservationId, int? actorUserId = null, CancellationToken ct = default)
+    public Task<Result<ReservationRecord>> RejectAsync(int reservationId, int actorUserId, CancellationToken ct = default)
         => TransitionAsync(reservationId, ReservationEvent.Reject, ownerId: null, actorUserId, ct);
 
     // ===== Hết hạn giữ (job, BR-04): trả tổng số đơn đã hết hạn =====
@@ -205,6 +212,22 @@ public sealed class ReservationService(
             if (batch.Value.Found < ExpireBatchSize) return total;
             cursor = batch.Value.LastReservationId;
         }
+    }
+
+    /// <summary>
+    /// Hết hạn theo yêu cầu (BR-04): gọi trước khi liệt kê đơn hoặc đặt giữ để người dùng không thấy đơn quá hạn là "Pending"
+    /// trong lúc job nền chưa chạy. Dùng cùng đường xử lý (khóa, lô) với job nên idempotent và an toàn khi chạy đồng thời.
+    /// Lỗi của lượt dọn chỉ được ghi log, không làm hỏng yêu cầu đang xử lý.
+    /// </summary>
+    public async Task ExpireOverdueBeforeReadAsync(CancellationToken ct = default)
+    {
+        // Truy vấn nhẹ ngoài transaction: không có đơn quá hạn (trường hợp thường gặp) thì không mở transaction nào.
+        var anyDue = await repository.FindOpenExpiredAsync(clock.GetUtcNow(), 0, 1, ct);
+        if (anyDue.Count == 0) return;
+
+        var result = await ExpireDueAsync(ct);
+        if (!result.IsSuccess)
+            logger?.LogWarning("Không dọn được đơn quá hạn trước khi đọc: {Code} {Message}", result.Violation!.Code, result.Violation.Message);
     }
 
     private readonly record struct BatchOutcome(int Found, int Expired, int LastReservationId);
