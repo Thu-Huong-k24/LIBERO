@@ -27,6 +27,7 @@ using ContractCopyCondition = LIBERO.Contracts.Books.CopyCondition;
 using ContractCopyStatus = LIBERO.Contracts.Books.CopyStatus;
 using ContractPagedBooks = LIBERO.Contracts.Common.PagedResult<LIBERO.Contracts.Books.BookSummaryDto>;
 using CreateBookRequest = LIBERO.Contracts.Books.CreateBookRequest;
+using InventoryStatsDto = LIBERO.Contracts.Books.InventoryStatsDto;
 using UiRole = LIBERO.Models.UserRole;
 using UpdateBookRequest = LIBERO.Contracts.Books.UpdateBookRequest;
 using V = LIBERO.LogicTests.Phase7VmTests;
@@ -35,7 +36,7 @@ namespace LIBERO.LogicTests;
 
 /// <summary>
 /// FE-201 &amp; FE-203: kiểm thử adapter <see cref="ApiBookService"/> (tìm kiếm, thể loại, chi tiết, tra cứu ISBN/Barcode,
-/// thêm/sửa sách, nhập thêm bản sao) và luồng <see cref="AddEditBookViewModel"/> trong LogicHarness.
+/// thêm/sửa sách, nhập thêm bản sao, thống kê kho) và luồng <see cref="AddEditBookViewModel"/>/<see cref="ManageBooksViewModel"/> trong LogicHarness.
 /// </summary>
 public static class ApiBookServiceTests
 {
@@ -49,6 +50,7 @@ public static class ApiBookServiceTests
         BookDetailMappingAndErrors();
         LookupEndpointsMappingAndErrors();
         CreateUpdateAndAddCopiesMappingAndErrors();
+        InventoryStatsMappingAndErrors();
         LargePageExportPagination();
         OutOfRangePageClamping();
         BookModelBackwardCompatibilityAndGuards();
@@ -725,10 +727,86 @@ public static class ApiBookServiceTests
         Eq(0, toasts.Shown.Count, "hủy chủ động không bắn toast lỗi");
 
         stub.Requests.Clear();
-        Check(Await(svc.GetStockSummaryAsync()).Success, "GetStockSummaryAsync ủy quyền fallback thành công");
         Check(Await(svc.GetLowStockBooksAsync(3)).Success, "GetLowStockBooksAsync ủy quyền fallback thành công");
         Check(Await(svc.GetFeaturedBooksAsync(5)).Success, "GetFeaturedBooksAsync ủy quyền fallback thành công");
         Eq(0, stub.Requests.Count, "các hàm fallback không gửi HTTP request sai");
+    }
+
+    private static void InventoryStatsMappingAndErrors()
+    {
+        Group("FE-203 · GetStockSummaryAsync gọi GET /api/books/inventory/stats + TotalCount");
+
+        var (svc, _, _, _, stub) = NewService(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/api/books/inventory/stats")
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, new InventoryStatsDto
+                {
+                    TotalCopies = 25,
+                    AvailableCopies = 16,
+                    BorrowedOrReservedCopies = 6,
+                    DamagedCopies = 2,
+                    LostCopies = 1
+                }));
+            }
+
+            if (req.RequestUri.AbsolutePath == "/api/books/search")
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, new ContractPagedBooks
+                {
+                    Items = [SampleBookDto(id: 1, title: "A")],
+                    Page = 1,
+                    PageSize = 1,
+                    TotalCount = 12
+                }));
+            }
+
+            return Task.FromResult(JsonResponse(HttpStatusCode.NotFound, new ApiError { Status = 404, Message = "Not found" }));
+        });
+
+        var ok = Await(svc.GetStockSummaryAsync());
+        Check(ok.Success && ok.Value is not null, "GetStockSummaryAsync thành công");
+        Eq(12, ok.Value!.TotalTitles, "TotalTitles lấy từ TotalCount của search?page=1&pageSize=1");
+        Eq(25, ok.Value.TotalCopies, "TotalCopies map từ InventoryStatsDto");
+        Eq(16, ok.Value.AvailableCopies, "AvailableCopies map từ InventoryStatsDto");
+        Eq(6, ok.Value.BorrowedCopies, "BorrowedCopies nhận BorrowedOrReservedCopies");
+        Eq(0, ok.Value.ReservedCopies, "ReservedCopies = 0 (đã gộp vào BorrowedCopies)");
+        Eq(3, ok.Value.UnavailableCopies, "UnavailableCopies = DamagedCopies + LostCopies");
+        Eq(2, stub.Requests.Count, "gọi đúng 2 request: /inventory/stats và /search");
+        Eq("/api/books/inventory/stats", stub.Requests[0].RequestUri!.PathAndQuery, "request đầu là inventory/stats");
+        Eq("/api/books/search?page=1&pageSize=1", stub.Requests[1].RequestUri!.PathAndQuery, "request hai lấy TotalCount");
+
+        // 401/403 từ inventory/stats dừng ngay, không gọi thêm search.
+        var (forbiddenSvc, _, _, toasts403, stub403) = NewService(_ =>
+            Task.FromResult(JsonResponse(HttpStatusCode.Forbidden, new ApiError { Status = 403, Message = "Bạn không có quyền thực hiện thao tác này." })));
+        var r403 = Await(forbiddenSvc.GetStockSummaryAsync());
+        Check(!r403.Success && stub403.Requests.Count == 1 && toasts403.Shown.Count == 1,
+            "403 ở inventory/stats → Fail ngay, không gọi tiếp search");
+
+        var (unauthSvc, session401, tokens401, _, stub401) = NewService(_ =>
+            Task.FromResult(JsonResponse(HttpStatusCode.Unauthorized, new ApiError { Status = 401, Message = "Hết phiên." })));
+        var r401 = Await(unauthSvc.GetStockSummaryAsync());
+        Check(!r401.Success && stub401.Requests.Count == 1 && !session401.IsSignedIn && tokens401.Token is null,
+            "401 ở inventory/stats → Fail, xóa token và đăng xuất");
+
+        // 500 ở lượt search cũng trả Fail rõ ràng.
+        var (searchErrSvc, _, _, _, _) = NewService(req =>
+            req.RequestUri!.AbsolutePath == "/api/books/inventory/stats"
+                ? Task.FromResult(JsonResponse(HttpStatusCode.OK, new InventoryStatsDto
+                {
+                    TotalCopies = 1,
+                    AvailableCopies = 1,
+                    BorrowedOrReservedCopies = 0,
+                    DamagedCopies = 0,
+                    LostCopies = 0
+                }))
+                : Task.FromResult(JsonResponse(HttpStatusCode.InternalServerError, new ApiError { Status = 500, Message = "err" })));
+        var r500 = Await(searchErrSvc.GetStockSummaryAsync());
+        Check(!r500.Success && r500.Message == ApiFailure.ServerMessage, "500 ở search TotalCount → Fail");
+
+        var (netSvc, _, _, _, _) = NewService(_ => throw new HttpRequestException("mất mạng"));
+        var rNet = Await(netSvc.GetStockSummaryAsync());
+        Check(!rNet.Success && rNet.Message == ApiFailure.NetworkMessage, "mất mạng ở GetStockSummaryAsync → Fail");
     }
 
     // ---------- Cờ cấu hình & ViewModel ----------
@@ -768,6 +846,18 @@ public static class ApiBookServiceTests
         {
             if (req.RequestUri!.AbsolutePath == "/api/categories")
                 return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleCategories()));
+
+            if (req.RequestUri.AbsolutePath == "/api/books/inventory/stats")
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, new InventoryStatsDto
+                {
+                    TotalCopies = 18,
+                    AvailableCopies = 11,
+                    BorrowedOrReservedCopies = 5,
+                    DamagedCopies = 1,
+                    LostCopies = 1
+                }));
+            }
 
             if (req.RequestUri.AbsolutePath == "/api/books/77")
             {
@@ -839,11 +929,12 @@ public static class ApiBookServiceTests
         Check(!browse.HasError && browse.Books.Count == 1, "bấm Thử lại sau khi API phục hồi → tải lại thành công");
         Check(stub.Requests.Count >= 4, "đã gửi đúng các HTTP request qua ApiClient");
 
-        // Các màn hình dùng hàm chưa có endpoint vẫn tải bình thường khi bật cờ UseCatalog
+        // ManageBooksViewModel tải được danh sách và thống kê toàn kho từ API.
         var manage = new ManageBooksViewModel(svc, new CsvBookExportService(), new V.FakeFiles(), new V.FakeToasts(), new V.FakeNav(), new V.FakeDialogs());
         V.WaitFor(() => !manage.IsLoading);
-        Check(!manage.HasError && manage.Books.Count == 6 && manage.TitlesText != "0",
-            "ManageBooksViewModel tải được danh sách API + thống kê fallback");
+        Check(!manage.HasError && manage.Books.Count == 6 && manage.TitlesText == "6"
+            && manage.TotalCopiesText == "18" && manage.AvailableCopiesText == "11" && manage.InUseCopiesText == "7",
+            "ManageBooksViewModel tải được danh sách + 4 thẻ thống kê kho từ API");
 
         var readerDash = new ReaderDashboardViewModel(svc, new MockLoanService(), new MockReservationService(), new V.FakeSession(), new V.FakeNav());
         V.WaitFor(() => !readerDash.IsLoading);
