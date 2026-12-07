@@ -27,7 +27,7 @@
 | 14 | GET | `/api/books/{id}` | Reader, Librarian | SDD | — | BookDetailDto | 401; 404 | 1 | Đã triển khai | D-22 |
 | 15 | GET | `/api/books/lookup?isbn=` | Librarian | SDD | BookLookupQuery | BookLookupResultDto | 400; 404; 409 BOOK_UNAVAILABLE (ForCheckout) | 1 | Chưa triển khai | D-03, D-05 |
 | 16 | POST | `/api/books` | Librarian | SDD | CreateBookRequest | BookDetailDto (201) | 400; 409 DUPLICATE_ISBN / DUPLICATE_BARCODE | 1 | Đã triển khai | D-06, D-25 |
-| 17 | PUT | `/api/books/{id}` | Librarian | SDD | UpdateBookRequest | BookDetailDto | 400; 404; 409 DUPLICATE_BARCODE | 1 | Chưa triển khai | D-06 |
+| 17 | PUT | `/api/books/{id}` | Librarian | SDD | UpdateBookRequest | BookDetailDto | 400; 404; 409 DUPLICATE_BARCODE | 1 | Đã triển khai | D-06 |
 | 18 | POST | `/api/books/import` | Librarian | SDD | (multipart file) | BookImportCommitRequest | BookImportPreviewDto | BookImportResultDto | 400; 413 (>10 MB) | 3 | Chưa triển khai | D-08, D-25 |
 | 19 | GET | `/api/books/export` | Librarian | SDD | BookExportQuery | File tải xuống | 401; 403 | 3 | Chưa triển khai | D-08 |
 | 20 | GET | `/api/categories` | Reader, Librarian | SDD | — | CategoryDto[] | 401 | 1 | Đã triển khai | D-06 |
