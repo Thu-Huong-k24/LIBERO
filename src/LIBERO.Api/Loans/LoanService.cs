@@ -11,7 +11,8 @@ namespace LIBERO.Api.Loans;
 /// <summary>
 /// Logic mượn/trả sách tại quầy (FR-DESK-01…07, BR-01, BR-02, BR-05…07, BR-09, BR-12, BR-13, BR-16…18, BR-36, BR-38)
 /// trên <see cref="ILoanRepository"/>. Kết quả là <see cref="Result{T}"/>; tầng endpoint đổi <see cref="RuleViolation"/>
-/// sang <c>ApiException</c>. Chưa có controller/repository DB (BE-302/BE-303 phần DB).
+/// sang <c>ApiException</c>. Phần đọc đã có <c>ReadersController</c> và <c>EfLoanRepository</c> (BE-302, #32); các thao tác ghi/khóa giao dịch của
+/// <c>ILoanRepository</c> chưa cài (Ngày 6–8) nên chưa được gắn vào route nào.
 /// </summary>
 public sealed class LoanService(
     ILoanRepository repository,

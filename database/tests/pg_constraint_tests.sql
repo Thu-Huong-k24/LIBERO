@@ -87,6 +87,14 @@ SELECT pg_temp.expect_ok('users: second NULL identity_number is also accepted',
     $$INSERT INTO users(user_code, full_name, email, password_hash) VALUES ('T-U2','x','t-u2@test.local','x')$$);
 SELECT pg_temp.expect_error('users: upper-case email rejected (BR-26)',
     $$INSERT INTO users(user_code, full_name, email, password_hash) VALUES ('T-U3','x','T-U3@TEST.LOCAL','x')$$, '23514');
+SELECT pg_temp.expect_error('users: user_code differing only by case rejected (uq_users_user_code_lower)',
+    $$INSERT INTO users(user_code, full_name, email, password_hash) VALUES ('t-r1','x','t-r1-case@test.local','x')$$, '23505');
+SELECT pg_temp.assert_true('users: lower(user_code) lookup is backed by uq_users_user_code_lower',
+    EXISTS (
+        SELECT 1 FROM pg_indexes
+        WHERE schemaname = 'public' AND tablename = 'users' AND indexname = 'uq_users_user_code_lower'
+          AND indexdef ILIKE '%UNIQUE%' AND indexdef ILIKE '%lower(%user_code%'
+    ));
 SELECT pg_temp.expect_error('users: duplicate email rejected',
     $$INSERT INTO users(user_code, full_name, email, password_hash) VALUES ('T-U4','x','t-r1@test.local','x')$$, '23505');
 SELECT pg_temp.expect_error('users: Locked without reason rejected (BR-30)',
