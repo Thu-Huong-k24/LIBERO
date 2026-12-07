@@ -441,8 +441,8 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
         var contractAuthorId = IdConversion.ToContract(authorId);
         var entityId = contractBookId.ToString(CultureInfo.InvariantCulture);
 
-        // BR-36: ghi Audit sửa thông tin sách và/hoặc nhập thêm bản sao trong cùng transaction.
-        if (metadataChanged || input.Barcodes.Count == 0)
+        // BR-36: ghi Audit khi thông tin sách thật sự đổi, và/hoặc khi nhập thêm bản sao, trong cùng transaction.
+        if (metadataChanged)
         {
             audit.Add(new AuditEntry(
                 AuditActions.BookUpdated,
@@ -568,17 +568,14 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
         if (!additionalValid)
             errors[nameof(UpdateBookRequest.AdditionalCopies)] = [$"Số bản nhập thêm phải từ 0 đến {BarcodeSequence.MaxCount}."];
 
-        ValidateInitialCondition(request.InitialCondition, errors);
-
         IReadOnlyList<string> barcodes = Array.Empty<string>();
         if (additionalValid && request.AdditionalCopies > 0)
         {
+            // Tình trạng ban đầu chỉ có nghĩa khi thật sự nhập thêm bản sao; không thêm thì bỏ qua trường này.
+            ValidateInitialCondition(request.InitialCondition, errors);
+
             if (!BarcodeSequence.TryGenerate(request.StartBarcode, request.AdditionalCopies, ValidationLimits.BarcodeMaxLength, out barcodes, out var barcodeError))
                 errors[nameof(UpdateBookRequest.StartBarcode)] = [barcodeError!];
-        }
-        else if (request.AdditionalCopies > BarcodeSequence.MaxCount && string.IsNullOrWhiteSpace(request.StartBarcode))
-        {
-            errors[nameof(UpdateBookRequest.StartBarcode)] = ["Nhập mã vạch bắt đầu."];
         }
 
         if (errors.Count > 0)
