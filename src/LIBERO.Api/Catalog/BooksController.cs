@@ -8,11 +8,27 @@ namespace LIBERO.Api.Catalog;
 
 [ApiController]
 [Route("api/books")]
-[Authorize(Policy = Policies.ReaderOrLibrarian)]
+[Authorize]
 public sealed class BooksController(ICatalogService catalog, ICurrentUser currentUser) : ControllerBase
 {
     /// <summary>Tìm kiếm và lọc danh mục sách có phân trang (CONTRACT_MAPPING #13, FR-CAT-01/02/03/05, BR-08).</summary>
     [HttpGet("search")]
+    [Authorize(Policy = Policies.ReaderOrLibrarian)]
     public async Task<ActionResult<PagedResult<BookSummaryDto>>> Search([FromQuery] BookSearchQuery request, CancellationToken ct)
         => Ok(await catalog.SearchBooksAsync(request, currentUser.Role, ct));
+
+    /// <summary>Chi tiết đầu sách (CONTRACT_MAPPING #14, FR-CAT-04, BR-21, D-22).</summary>
+    [HttpGet("{id:int}")]
+    [Authorize(Policy = Policies.ReaderOrLibrarian)]
+    public async Task<ActionResult<BookDetailDto>> GetById(int id, CancellationToken ct)
+        => Ok(await catalog.GetBookByIdAsync(id, currentUser.Role, ct));
+
+    /// <summary>Thêm đầu sách mới kèm các bản sao liên tiếp (CONTRACT_MAPPING #16, FR-BOOK-02, BR-19, BR-20, D-06, D-25).</summary>
+    [HttpPost]
+    [Authorize(Policy = Policies.LibrarianOnly)]
+    public async Task<ActionResult<BookDetailDto>> Create([FromBody] CreateBookRequest request, CancellationToken ct)
+    {
+        var created = await catalog.CreateBookAsync(request, ct);
+        return CreatedAtAction(nameof(GetById), new { id = created.BookId }, created);
+    }
 }
