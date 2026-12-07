@@ -3,12 +3,14 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using LIBERO.Config;
+using LIBERO.Controls;
 using LIBERO.Contracts.Common;
 using LIBERO.Data.Mock;
 using LIBERO.Models;
 using LIBERO.Services.Api;
 using LIBERO.Services.Auth;
 using LIBERO.Services.Data;
+using LIBERO.Services.Navigation;
 using LIBERO.Services.Session;
 using LIBERO.Services.Toasts;
 using LIBERO.ViewModels.Librarian;
@@ -16,20 +18,24 @@ using LIBERO.ViewModels.Reader;
 using LIBERO.ViewModels.Shell;
 using static LIBERO.LogicTests.T;
 using BookAvailabilityStatus = LIBERO.Contracts.Books.BookAvailabilityStatus;
+using BookCopyDto = LIBERO.Contracts.Books.BookCopyDto;
 using BookDetailDto = LIBERO.Contracts.Books.BookDetailDto;
+using BookLookupResultDto = LIBERO.Contracts.Books.BookLookupResultDto;
 using BookSummaryDto = LIBERO.Contracts.Books.BookSummaryDto;
 using CategoryDto = LIBERO.Contracts.Books.CategoryDto;
+using ContractCopyCondition = LIBERO.Contracts.Books.CopyCondition;
+using ContractCopyStatus = LIBERO.Contracts.Books.CopyStatus;
 using ContractPagedBooks = LIBERO.Contracts.Common.PagedResult<LIBERO.Contracts.Books.BookSummaryDto>;
+using CreateBookRequest = LIBERO.Contracts.Books.CreateBookRequest;
 using UiRole = LIBERO.Models.UserRole;
+using UpdateBookRequest = LIBERO.Contracts.Books.UpdateBookRequest;
 using V = LIBERO.LogicTests.Phase7VmTests;
 
 namespace LIBERO.LogicTests;
 
 /// <summary>
-/// FE-201: kiểm thử adapter <see cref="ApiBookService"/> (tìm kiếm sách, thể loại và chi tiết sách) trong LogicHarness:
-/// ánh xạ DTO → model UI, đổi id int ↔ string, truy vấn/lọc/phân trang, kẹp trang ngoài phạm vi, xuất CSV phân trang lớn,
-/// TTL &amp; khử trùng danh mục, chi tiết sách (404 → null, id sai → Fail), fallback mock cho hàm chưa có endpoint,
-/// từng loại lỗi (401, 403, 400, 409, 500, mất mạng), cờ <c>Api:UseCatalog</c> và nối với ViewModel.
+/// FE-201 &amp; FE-203: kiểm thử adapter <see cref="ApiBookService"/> (tìm kiếm, thể loại, chi tiết, tra cứu ISBN/Barcode,
+/// thêm/sửa sách, nhập thêm bản sao) và luồng <see cref="AddEditBookViewModel"/> trong LogicHarness.
 /// </summary>
 public static class ApiBookServiceTests
 {
@@ -41,6 +47,8 @@ public static class ApiBookServiceTests
         CategoriesMappingAndCache();
         SearchQueryAndDtoMapping();
         BookDetailMappingAndErrors();
+        LookupEndpointsMappingAndErrors();
+        CreateUpdateAndAddCopiesMappingAndErrors();
         LargePageExportPagination();
         OutOfRangePageClamping();
         BookModelBackwardCompatibilityAndGuards();
@@ -48,6 +56,7 @@ public static class ApiBookServiceTests
         CancellationAndFallbackDelegation();
         CatalogFlagSelection();
         ViewModelsWithApiBookService();
+        AddEditBookViewModelWithApiBookService();
     }
 
     // ---------- Hỗ trợ ----------
@@ -55,11 +64,13 @@ public static class ApiBookServiceTests
     private sealed class StubHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> respond) : HttpMessageHandler
     {
         public List<HttpRequestMessage> Requests { get; } = [];
+        public List<string?> RequestBodies { get; } = [];
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Requests.Add(request);
-            return respond(request);
+            RequestBodies.Add(request.Content is null ? null : await request.Content.ReadAsStringAsync(CancellationToken.None));
+            return await respond(request);
         }
     }
 
@@ -866,5 +877,335 @@ public static class ApiBookServiceTests
         V.WaitFor(() => !editBook.IsLoading);
         Check(!editBook.HasError && editBook.BookTitle == "Kinh tế học vi mô" && editBook.Floor == "Tầng 2" && editBook.Shelf == "K3",
             "AddEditBookViewModel nạp chi tiết sách từ GET /api/books/{id}");
+    }
+
+    private static void LookupEndpointsMappingAndErrors()
+    {
+        Group("FE-203 · GetBookByCodeAsync & FindCopyAsync gọi GET /api/books/lookup");
+
+        var (svc, _, _, toasts, stub) = NewService(req =>
+        {
+            var pathAndQuery = req.RequestUri!.PathAndQuery;
+            if (pathAndQuery.Contains("isbn=978-604-0-00101-1"))
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, new BookLookupResultDto
+                {
+                    Book = SampleBookDetailDto(id: 42, title: "Sách Lookup", shelfLocation: "Tầng 3 · A5", publisher: "NXB Trẻ"),
+                    Copy = null
+                }));
+            }
+
+            if (pathAndQuery.Contains("barcode=LB-000101"))
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, new BookLookupResultDto
+                {
+                    Book = SampleBookDetailDto(id: 42, title: "Sách Lookup", shelfLocation: "Tầng 3 · A5"),
+                    Copy = new BookCopyDto
+                    {
+                        BookCopyId = 9,
+                        BookId = 42,
+                        Barcode = "LB-000101",
+                        ConditionStatus = ContractCopyCondition.MinorDamage,
+                        Status = ContractCopyStatus.Withdrawn
+                    }
+                }));
+            }
+
+            if (pathAndQuery.Contains("boom"))
+                return Task.FromResult(JsonResponse(HttpStatusCode.InternalServerError, new ApiError { Status = 500, Message = "err" }));
+
+            if (pathAndQuery.Contains("isbn=---"))
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.BadRequest, new ApiError
+                {
+                    Status = 400,
+                    Code = ApiErrorCodes.ValidationFailed,
+                    Message = "Dữ liệu không hợp lệ.",
+                    FieldErrors = new Dictionary<string, string[]> { ["Isbn"] = ["ISBN không hợp lệ."] }
+                }));
+            }
+
+            return Task.FromResult(JsonResponse(HttpStatusCode.NotFound, new ApiError { Status = 404, Message = "Không tìm thấy." }));
+        });
+
+        var blankIsbn = Await(svc.GetBookByCodeAsync("   "));
+        Check(blankIsbn.Success && blankIsbn.Value is null && stub.Requests.Count == 0,
+            "GetBookByCodeAsync chuỗi trắng → Ok(null), không gọi HTTP");
+
+        var foundIsbn = Await(svc.GetBookByCodeAsync(" 978-604-0-00101-1 "));
+        Check(foundIsbn.Success && foundIsbn.Value?.Id == "42" && foundIsbn.Value.Publisher == "NXB Trẻ",
+            "GetBookByCodeAsync → Book đầy đủ từ BookLookupResultDto");
+        Eq("/api/books/lookup?isbn=978-604-0-00101-1", stub.Requests[0].RequestUri!.PathAndQuery, "route lookup theo ISBN");
+
+        var missingIsbn = Await(svc.GetBookByCodeAsync("978-0-00-000000-0"));
+        Check(missingIsbn.Success && missingIsbn.Value is null, "GetBookByCodeAsync nhận 404 → Ok(null)");
+
+        var notAnIsbn = Await(svc.GetBookByCodeAsync("---"));
+        Check(notAnIsbn.Success && notAnIsbn.Value is null,
+            "GetBookByCodeAsync chuỗi không phải ISBN (server 400) → Ok(null) để vào luồng 'chưa có, tạo mới'");
+
+        var errIsbn = Await(svc.GetBookByCodeAsync("boom"));
+        Check(!errIsbn.Success && errIsbn.Message == ApiFailure.ServerMessage, "GetBookByCodeAsync nhận 500 → Fail");
+
+        stub.Requests.Clear();
+        toasts.Shown.Clear();
+        var blankBarcode = Await(svc.FindCopyAsync(" "));
+        Check(blankBarcode.Success && blankBarcode.Value is null && stub.Requests.Count == 0,
+            "FindCopyAsync chuỗi trắng → Ok(null), không gọi HTTP");
+
+        var foundCopy = Await(svc.FindCopyAsync(" LB-000101 "));
+        Check(foundCopy.Success && foundCopy.Value is not null
+            && foundCopy.Value.Barcode == "LB-000101"
+            && foundCopy.Value.Copy.BookId == "42"
+            && foundCopy.Value.Copy.Status == CopyStatus.Unavailable
+            && foundCopy.Value.Copy.Condition == CopyCondition.Good
+            && foundCopy.Value.Copy.Location == "Tầng 3 · A5",
+            "FindCopyAsync ánh xạ BookCopy (Withdrawn → Unavailable, MinorDamage → Good, Location)");
+        Eq("/api/books/lookup?barcode=LB-000101", stub.Requests[0].RequestUri!.PathAndQuery, "route lookup theo Barcode");
+
+        var missingCopy = Await(svc.FindCopyAsync("LB-MISSING"));
+        Check(missingCopy.Success && missingCopy.Value is null, "FindCopyAsync nhận 404 → Ok(null)");
+    }
+
+    private static void CreateUpdateAndAddCopiesMappingAndErrors()
+    {
+        Group("FE-203 · AddBookAsync, UpdateBookAsync, AddCopiesAsync gọi POST/PUT /api/books");
+
+        var categoryCalls = 0;
+        var (svc, _, _, _, stub) = NewService(req =>
+        {
+            if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/api/categories")
+            {
+                categoryCalls++;
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleCategories()));
+            }
+
+            if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == "/api/books")
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.Created, SampleBookDetailDto(
+                    id: 101,
+                    title: "Sách Mới",
+                    category: "Chủ đề Mới",
+                    totalCopies: 3,
+                    availableCopies: 3)));
+            }
+
+            if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/api/books/101")
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleBookDetailDto(
+                    id: 101,
+                    title: "Sách Cũ",
+                    category: "Kinh tế",
+                    publisher: "NXB Giáo Dục",
+                    year: 2021,
+                    price: 85_000m,
+                    callNumber: "330 ECO",
+                    shelfLocation: "Tầng 1 · K1",
+                    description: "Giữ nguyên mô tả.",
+                    isActive: false,
+                    totalCopies: 3,
+                    availableCopies: 3)));
+            }
+
+            if (req.Method == HttpMethod.Put && req.RequestUri!.AbsolutePath == "/api/books/101")
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleBookDetailDto(
+                    id: 101,
+                    title: "Sách Đã Sửa",
+                    category: "Kinh tế",
+                    totalCopies: 5,
+                    availableCopies: 5)));
+            }
+
+            if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/api/books/404")
+                return Task.FromResult(JsonResponse(HttpStatusCode.NotFound, new ApiError { Status = 404, Message = "Không thấy" }));
+
+            return Task.FromResult(JsonResponse(HttpStatusCode.Conflict, new ApiError
+            {
+                Status = 409,
+                Code = ApiErrorCodes.DuplicateIsbn,
+                Message = "ISBN đã tồn tại trong hệ thống."
+            }));
+        });
+
+        Await(svc.GetCategoriesAsync());
+        Eq(1, categoryCalls, "tải trước cache thể loại");
+
+        var draftNoBarcode = new BookDraft("Sách A", "TG A", "978-604-9-11111-1", "CNTT", "", 0, 50_000m, "", "Tầng 1 · A1", "", 2, null);
+        var noBarcodeRes = Await(svc.AddBookAsync(draftNoBarcode));
+        Check(!noBarcodeRes.Success && noBarcodeRes.Message!.Contains("mã vạch") && stub.Requests.Count == 1,
+            "AddBookAsync thiếu StartBarcode → Fail không gửi HTTP");
+
+        var draftCreate = draftNoBarcode with { StartBarcode = " LB-000501 " };
+        var created = Await(svc.AddBookAsync(draftCreate));
+        Check(created.Success && created.Value?.Id == "101", "AddBookAsync thành công trả Book");
+        var createPayload = JsonSerializer.Deserialize<CreateBookRequest>(stub.RequestBodies[^1]!, Web)!;
+        Check(createPayload.PublishYear is null
+            && createPayload.Publisher is null
+            && createPayload.CopyCount == 2
+            && createPayload.StartBarcode == "LB-000501"
+            && createPayload.InitialCondition == ContractCopyCondition.Good,
+            "AddBookAsync map Year=0 → PublishYear=null, Publisher rỗng → null, StartBarcode trim");
+
+        Await(svc.GetCategoriesAsync());
+        Eq(2, categoryCalls, "AddBookAsync xóa cache thể loại để nạp thể loại mới tạo (D-06)");
+
+        var badUpdateId = Await(svc.UpdateBookAsync("abc", draftCreate));
+        Check(!badUpdateId.Success, "UpdateBookAsync id sai → Fail");
+
+        var updateWithoutBarcode = Await(svc.UpdateBookAsync("101", draftNoBarcode));
+        Check(!updateWithoutBarcode.Success, "UpdateBookAsync Copies > 0 thiếu StartBarcode → Fail");
+
+        var draftEdit = draftNoBarcode with { Title = "Sách Đã Sửa", Copies = 0 };
+        var updated = Await(svc.UpdateBookAsync("101", draftEdit));
+        Check(updated.Success && updated.Value?.Title == "Sách Đã Sửa", "UpdateBookAsync Copies=0 không đòi StartBarcode");
+        var updatePayload = JsonSerializer.Deserialize<UpdateBookRequest>(stub.RequestBodies[^1]!, Web)!;
+        Check(!updatePayload.IsActive && updatePayload.AdditionalCopies == 0 && updatePayload.StartBarcode is null,
+            "UpdateBookAsync giữ nguyên IsActive hiện tại (sách đang ẩn không tự hiện lại), AdditionalCopies=0, StartBarcode=null");
+
+        var requestsBefore404 = stub.Requests.Count;
+        var update404 = Await(svc.UpdateBookAsync("404", draftEdit));
+        Check(!update404.Success && stub.Requests.Skip(requestsBefore404).All(r => r.Method == HttpMethod.Get),
+            "UpdateBookAsync không đọc được sách (404) → Fail và không gửi PUT");
+
+        var addCopiesMissingBarcode = Await(svc.AddCopiesAsync("101", 2));
+        Check(!addCopiesMissingBarcode.Success, "AddCopiesAsync 3 tham số thiếu StartBarcode → Fail rõ ràng");
+
+        var addCopiesZero = Await(svc.AddCopiesAsync("101", 0, "LB-000700"));
+        Check(!addCopiesZero.Success, "AddCopiesAsync copies < 1 → Fail");
+
+        var addCopies404 = Await(svc.AddCopiesAsync("404", 2, "LB-000700"));
+        Check(!addCopies404.Success && addCopies404.Message == "Không tìm thấy sách.", "AddCopiesAsync 404 → Fail");
+
+        var addedCopies = Await(svc.AddCopiesAsync("101", 2, " LB-000701 "));
+        Check(addedCopies.Success && addedCopies.Value?.TotalCopies == 5, "AddCopiesAsync gọi GET + PUT cập nhật bản sao");
+        var addCopiesPayload = JsonSerializer.Deserialize<UpdateBookRequest>(stub.RequestBodies[^1]!, Web)!;
+        Check(!addCopiesPayload.IsActive
+            && addCopiesPayload.Title == "Sách Cũ"
+            && addCopiesPayload.AdditionalCopies == 2
+            && addCopiesPayload.StartBarcode == "LB-000701",
+            "AddCopiesAsync giữ nguyên metadata + IsActive từ GET rồi gửi AdditionalCopies và StartBarcode");
+    }
+
+    private static void AddEditBookViewModelWithApiBookService()
+    {
+        Group("FE-203 · AddEditBookViewModel thêm/sửa/nhập bản sao với StartBarcode qua ApiBookService");
+        MockDataSeed.Reset();
+
+        var step = 0;
+        var (svc, _, _, toasts, stub) = NewService(req =>
+        {
+            if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/api/categories")
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleCategories()));
+
+            if (req.Method == HttpMethod.Get && req.RequestUri!.PathAndQuery.StartsWith("/api/books/lookup", StringComparison.Ordinal))
+            {
+                if (req.RequestUri.Query.Contains("978-604-9-99999-1"))
+                    return Task.FromResult(JsonResponse(HttpStatusCode.NotFound, new ApiError { Status = 404, Message = "Not found" }));
+
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, new BookLookupResultDto
+                {
+                    Book = SampleBookDetailDto(id: 88, title: "Sách Có Sẵn", category: "Kinh tế", totalCopies: 2, availableCopies: 2),
+                    Copy = null
+                }));
+            }
+
+            if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == "/api/books")
+            {
+                step++;
+                if (step == 1)
+                {
+                    return Task.FromResult(JsonResponse(HttpStatusCode.BadRequest, new ApiError
+                    {
+                        Status = 400,
+                        Code = ApiErrorCodes.ValidationFailed,
+                        Message = "Dữ liệu không hợp lệ.",
+                        FieldErrors = new Dictionary<string, string[]>
+                        {
+                            ["StartBarcode"] = ["Mã vạch bắt đầu không hợp lệ từ server."]
+                        }
+                    }));
+                }
+
+                return Task.FromResult(JsonResponse(HttpStatusCode.Created, SampleBookDetailDto(id: 102, title: "Sách Tạo Từ VM", totalCopies: 2, availableCopies: 2)));
+            }
+
+            if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/api/books/88")
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleBookDetailDto(id: 88, title: "Sách Có Sẵn", category: "Kinh tế", totalCopies: 2, availableCopies: 2)));
+
+            if (req.Method == HttpMethod.Put && req.RequestUri!.AbsolutePath == "/api/books/88")
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleBookDetailDto(id: 88, title: "Sách Có Sẵn", category: "Kinh tế", totalCopies: 5, availableCopies: 5)));
+
+            return Task.FromResult(JsonResponse(HttpStatusCode.NotFound, new ApiError { Status = 404, Message = "Not found" }));
+        });
+
+        var nav = new TrackingNav();
+        var vm = new AddEditBookViewModel(svc, new V.FakeFiles(), toasts, nav, editingBookId: null);
+        V.WaitFor(() => !vm.IsLoading);
+
+        vm.Isbn = "978-604-9-99999-1";
+        vm.LookupCommand.Execute(null);
+        V.WaitFor(() => vm.HasLookupNote);
+        Check(!vm.IsExistingMatch && vm.LookupKind == BadgeKind.Info, "Tra cứu ISBN mới → chưa có trong hệ thống");
+
+        vm.BookTitle = "Sách Tạo Từ VM";
+        vm.Author = "Tác giả VM";
+        vm.SelectedCategory = "Công nghệ thông tin";
+        vm.CopiesText = "2";
+
+        // Thiếu StartBarcode → chặn ở client bằng BarcodeError, không gọi POST.
+        vm.SaveCommand.Execute(null);
+        Check(vm.BarcodeError.Length > 0 && !stub.Requests.Any(r => r.Method == HttpMethod.Post),
+            "AddEditBookViewModel bắt thiếu StartBarcode tại client");
+
+        // Server trả 400 FieldErrors.StartBarcode → hiện ngay cạnh ô StartBarcode.
+        vm.StartBarcode = "INVALID";
+        vm.SaveCommand.Execute(null);
+        V.WaitFor(() => vm.BarcodeError.Contains("không hợp lệ từ server"));
+        Check(vm.BarcodeError == "Mã vạch bắt đầu không hợp lệ từ server.",
+            "AddEditBookViewModel hiển thị FieldErrors.StartBarcode từ API");
+
+        // Đổi StartBarcode hợp lệ → POST thành công và GoBack.
+        vm.StartBarcode = "LB-002001";
+        vm.SaveCommand.Execute(null);
+        V.WaitFor(() => nav.BackCount > 0);
+        Eq(1, nav.BackCount, "AddEditBookViewModel tạo sách thành công qua API và quay lại");
+
+        // Nhánh tra cứu thấy ISBN trùng → nhập thêm bản sao kèm StartBarcode → gọi PUT /api/books/88.
+        var vmAddCopies = new AddEditBookViewModel(svc, new V.FakeFiles(), toasts, new V.FakeNav(), editingBookId: null);
+        V.WaitFor(() => !vmAddCopies.IsLoading);
+        vmAddCopies.Isbn = "978-604-0-00101-1";
+        vmAddCopies.LookupCommand.Execute(null);
+        V.WaitFor(() => vmAddCopies.IsExistingMatch);
+        vmAddCopies.CopiesText = "3";
+        vmAddCopies.StartBarcode = "LB-002101";
+        vmAddCopies.SaveCommand.Execute(null);
+        V.WaitFor(() => stub.Requests.Any(r => r.Method == HttpMethod.Put && r.RequestUri!.AbsolutePath == "/api/books/88"));
+        var putBody = JsonSerializer.Deserialize<UpdateBookRequest>(stub.RequestBodies[^1]!, Web)!;
+        Check(putBody.AdditionalCopies == 3 && putBody.StartBarcode == "LB-002101",
+            "AddEditBookViewModel nhánh thêm bản sao gọi PUT /api/books/{id} kèm StartBarcode");
+
+        // Chế độ sửa giữ Copies = 0, không nhập StartBarcode → vẫn lưu hợp lệ.
+        var vmEditZero = new AddEditBookViewModel(svc, new V.FakeFiles(), toasts, new V.FakeNav(), editingBookId: "88");
+        V.WaitFor(() => !vmEditZero.IsLoading);
+        vmEditZero.SaveCommand.Execute(null);
+        V.WaitFor(() => stub.Requests.Count(r => r.Method == HttpMethod.Put && r.RequestUri!.AbsolutePath == "/api/books/88") >= 2);
+        var putZeroBody = JsonSerializer.Deserialize<UpdateBookRequest>(stub.RequestBodies[^1]!, Web)!;
+        Check(putZeroBody.AdditionalCopies == 0 && putZeroBody.StartBarcode is null,
+            "AddEditBookViewModel chế độ sửa với Copies=0 không yêu cầu StartBarcode");
+    }
+
+    private sealed class TrackingNav : INavigationService
+    {
+        public int BackCount { get; private set; }
+        public AppRoute CurrentRoute => AppRoute.Dashboard;
+        public object? CurrentParameter => null;
+        public LIBERO.ViewModels.Pages.PageViewModelBase? CurrentPage => null;
+        public bool CanGoBack => true;
+        public Func<double>? ScrollOffsetProvider { get; set; }
+        public event EventHandler<NavigatedEventArgs>? Navigated { add { } remove { } }
+        public void Navigate(AppRoute route, object? parameter = null) { }
+        public void NavigateRoot(AppRoute route, object? parameter = null) { }
+        public void GoBack() => BackCount++;
     }
 }

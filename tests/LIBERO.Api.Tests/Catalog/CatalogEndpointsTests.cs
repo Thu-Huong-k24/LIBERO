@@ -9,6 +9,7 @@ using LIBERO.Api.Persistence;
 using LIBERO.Api.Tests.Infrastructure;
 using LIBERO.Contracts.Books;
 using LIBERO.Contracts.Common;
+using LIBERO.Contracts.Reservations;
 using LIBERO.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -1232,6 +1233,266 @@ public class CatalogEndpointsTests(PostgresFixture postgres) : IAsyncLifetime
         var dbBook = await db.Books.SingleAsync(b => b.BookId == IdConversion.ToDb(created.BookId));
         Assert.Equal(7, dbBook.TotalCopies);
         Assert.Equal(7, dbBook.AvailableCopies);
+    }
+
+    // ================= GET /api/books/lookup (#15, BE-204) =================
+
+    [Fact]
+    public async Task BE_204_Lookup_WithoutToken_Returns401_AndReaderOrAdmin_Returns403()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await _factory.CreateClient().GetAsync("/api/books/lookup?isbn=978-604-0-00101-1")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await _factory.CreateClient().AsRole(UserRole.Reader, _readerId).GetAsync("/api/books/lookup?isbn=978-604-0-00101-1")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await _factory.CreateClient().AsRole(UserRole.Admin, _adminId).GetAsync("/api/books/lookup?isbn=978-604-0-00101-1")).StatusCode);
+    }
+
+    [Fact]
+    public async Task BE_204_BR_20_LookupByIsbn_ReturnsBookDetailWithNullCopy_EvenWhenInactive()
+    {
+        var active = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .GetFromJsonAsync<BookLookupResultDto>("/api/books/lookup?isbn=9786040001011", Web);
+        Assert.NotNull(active);
+        Assert.Equal("Giải thuật và Lập trình", active.Book.Title);
+        Assert.Equal("978-604-0-00101-1", active.Book.Isbn);
+        Assert.Null(active.Copy);
+
+        var inactive = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .GetFromJsonAsync<BookLookupResultDto>("/api/books/lookup?isbn=978-0-00-000001-0", Web);
+        Assert.NotNull(inactive);
+        Assert.False(inactive.Book.IsActive);
+        Assert.Null(inactive.Copy);
+
+        var notFound = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .GetAsync("/api/books/lookup?isbn=978-0-00-000000-0");
+        Assert.Equal(HttpStatusCode.NotFound, notFound.StatusCode);
+    }
+
+    [Fact]
+    public async Task BE_204_D_05_LookupByBarcode_ReturnsBookAndCopy_CaseInsensitive_And404WhenMissing()
+    {
+        var createResp = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PostAsJsonAsync("/api/books", NewCreateRequest("978-604-9-12345-6", "LB-001001", copyCount: 2), Web);
+        Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
+
+        var result = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .GetFromJsonAsync<BookLookupResultDto>("/api/books/lookup?barcode=lb-001002", Web);
+
+        Assert.NotNull(result);
+        Assert.Equal("978-604-9-12345-6", result.Book.Isbn);
+        Assert.NotNull(result.Copy);
+        Assert.Equal(result.Book.BookId, result.Copy.BookId);
+        Assert.Equal("LB-001002", result.Copy.Barcode);
+        Assert.Equal(CopyStatus.Available, result.Copy.Status);
+
+        var missing = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .GetAsync("/api/books/lookup?barcode=LB-NOT-EXIST");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
+    [Fact]
+    public async Task BE_204_D_03_D_05_BR_13_LookupForCheckout_PrioritizesConfirmedReservationForUserCode_ThenLowestAvailableCopyId()
+    {
+        long bookId;
+        string isbn = "978-604-9-22222-1";
+        string readerACode;
+        string readerBCode;
+        int reservedCopyId;
+        int firstAvailableCopyId;
+
+        await using (var db = PostgresFixture.NewContext(_connectionString))
+        {
+            var readerA = Seed.NewUser(UserRole.Reader);
+            var readerB = Seed.NewUser(UserRole.Reader);
+            db.Users.AddRange(readerA, readerB);
+            await db.SaveChangesAsync();
+            readerACode = readerA.UserCode;
+            readerBCode = readerB.UserCode;
+
+            var author = new Author { AuthorName = "Tác giả Lookup" };
+            var book = new Book
+            {
+                Title = "Sách ưu tiên đặt giữ",
+                Isbn = isbn,
+                CategoryId = _cnttCategory.CategoryId,
+                Price = 95_000m,
+                TotalCopies = 5,
+                AvailableCopies = 2,
+                IsActive = true,
+                SearchText = TextNormalizer.BuildBookSearchText("Sách ưu tiên đặt giữ", isbn, author.AuthorName, null)
+            };
+            book.BookAuthors.Add(new BookAuthor { Author = author, AuthorOrder = 1 });
+
+            var damagedCopy = new BookCopy { Barcode = "LB-001101", ConditionStatus = CopyCondition.Damaged, Status = CopyStatus.Withdrawn };
+            var borrowedCopy = new BookCopy { Barcode = "LB-001102", ConditionStatus = CopyCondition.Good, Status = CopyStatus.Borrowed };
+            var availableFirst = new BookCopy { Barcode = "LB-001103", ConditionStatus = CopyCondition.MinorDamage, Status = CopyStatus.Available };
+            var availableSecond = new BookCopy { Barcode = "LB-001104", ConditionStatus = CopyCondition.Good, Status = CopyStatus.Available };
+            var reservedForA = new BookCopy { Barcode = "LB-001105", ConditionStatus = CopyCondition.Good, Status = CopyStatus.Reserved };
+            book.Copies.AddRange(damagedCopy, borrowedCopy, availableFirst, availableSecond, reservedForA);
+
+            db.Books.Add(book);
+            await db.SaveChangesAsync();
+
+            var now = DateTimeOffset.UtcNow;
+            db.Reservations.Add(new Reservation
+            {
+                UserId = readerA.UserId,
+                BookId = book.BookId,
+                BookCopyId = reservedForA.BookCopyId,
+                ReservedAt = now.AddHours(-2),
+                ExpirationDate = now.AddHours(24),
+                Status = ReservationStatus.Confirmed,
+                ConfirmedBy = IdConversion.ToDb(_librarianId),
+                ConfirmedAt = now.AddHours(-1)
+            });
+            await db.SaveChangesAsync();
+
+            bookId = book.BookId;
+            firstAvailableCopyId = IdConversion.ToContract(availableFirst.BookCopyId);
+            reservedCopyId = IdConversion.ToContract(reservedForA.BookCopyId);
+        }
+
+        // Reader A có đơn Confirmed còn hạn -> ưu tiên đúng bản đang giữ cho Reader A (không phân biệt hoa thường UserCode).
+        var forA = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .GetFromJsonAsync<BookLookupResultDto>(
+                $"/api/books/lookup?isbn={isbn}&forCheckout=true&userCode={Uri.EscapeDataString(readerACode.ToLowerInvariant())}", Web);
+        Assert.NotNull(forA?.Copy);
+        Assert.Equal(reservedCopyId, forA.Copy.BookCopyId);
+        Assert.Equal("LB-001105", forA.Copy.Barcode);
+        Assert.Equal(CopyStatus.Reserved, forA.Copy.Status);
+
+        // Reader B không có đơn Confirmed -> chọn bản Available có BookCopyId nhỏ nhất.
+        var forB = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .GetFromJsonAsync<BookLookupResultDto>(
+                $"/api/books/lookup?isbn={isbn}&forCheckout=true&userCode={Uri.EscapeDataString(readerBCode)}", Web);
+        Assert.NotNull(forB?.Copy);
+        Assert.Equal(firstAvailableCopyId, forB.Copy.BookCopyId);
+        Assert.Equal("LB-001103", forB.Copy.Barcode);
+        Assert.Equal(CopyStatus.Available, forB.Copy.Status);
+
+        // Không truyền UserCode -> chọn bản Available nhỏ nhất.
+        var withoutReader = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .GetFromJsonAsync<BookLookupResultDto>($"/api/books/lookup?isbn={isbn}&forCheckout=true", Web);
+        Assert.Equal(firstAvailableCopyId, withoutReader?.Copy?.BookCopyId);
+        Assert.Equal(IdConversion.ToContract(bookId), withoutReader?.Book.BookId);
+    }
+
+    [Fact]
+    public async Task BE_204_D_05_LookupForCheckout_UnavailableOrInactiveOrExpiredReservation_Returns409BookUnavailable()
+    {
+        const string reservedOnlyIsbn = "978-604-9-33333-1";
+        string holderCode;
+        string otherCode;
+
+        await using (var db = PostgresFixture.NewContext(_connectionString))
+        {
+            var holder = Seed.NewUser(UserRole.Reader);
+            var other = Seed.NewUser(UserRole.Reader);
+            db.Users.AddRange(holder, other);
+            await db.SaveChangesAsync();
+            holderCode = holder.UserCode;
+            otherCode = other.UserCode;
+
+            // 1. Sách chỉ còn 1 bản Reserved cho holder -> holder vẫn mượn được nếu còn hạn, còn other -> 409.
+            var author = new Author { AuthorName = "Tác giả Hết sách" };
+            var reservedOnlyBook = new Book
+            {
+                Title = "Sách giữ hết",
+                Isbn = reservedOnlyIsbn,
+                CategoryId = _cnttCategory.CategoryId,
+                Price = 80_000m,
+                TotalCopies = 1,
+                AvailableCopies = 0,
+                IsActive = true,
+                SearchText = TextNormalizer.BuildBookSearchText("Sách giữ hết", reservedOnlyIsbn, author.AuthorName, null)
+            };
+            reservedOnlyBook.BookAuthors.Add(new BookAuthor { Author = author, AuthorOrder = 1 });
+            var copy = new BookCopy { Barcode = "LB-001201", ConditionStatus = CopyCondition.Good, Status = CopyStatus.Reserved };
+            reservedOnlyBook.Copies.Add(copy);
+            db.Books.Add(reservedOnlyBook);
+            await db.SaveChangesAsync();
+
+            var now = DateTimeOffset.UtcNow;
+            db.Reservations.Add(new Reservation
+            {
+                UserId = holder.UserId,
+                BookId = reservedOnlyBook.BookId,
+                BookCopyId = copy.BookCopyId,
+                ReservedAt = now.AddHours(-26),
+                ExpirationDate = now.AddHours(-1), // Đã hết hạn xác nhận
+                Status = ReservationStatus.Confirmed,
+                ConfirmedBy = IdConversion.ToDb(_librarianId),
+                ConfirmedAt = now.AddHours(-25)
+            });
+
+            // 2. Đầu sách vô hiệu hóa dù còn bản Available.
+            var disabledBook = new Book
+            {
+                Title = "Sách ngừng lưu thông",
+                Isbn = "978-604-9-33333-2",
+                CategoryId = _cnttCategory.CategoryId,
+                Price = 80_000m,
+                TotalCopies = 1,
+                AvailableCopies = 1,
+                IsActive = false,
+                SearchText = TextNormalizer.BuildBookSearchText("Sách ngừng lưu thông", "978-604-9-33333-2", author.AuthorName, null)
+            };
+            disabledBook.BookAuthors.Add(new BookAuthor { Author = author, AuthorOrder = 1 });
+            disabledBook.Copies.Add(new BookCopy { Barcode = "LB-001202", ConditionStatus = CopyCondition.Good, Status = CopyStatus.Available });
+            db.Books.Add(disabledBook);
+
+            await db.SaveChangesAsync();
+        }
+
+        // Người khác -> 409 BOOK_UNAVAILABLE
+        var forOther = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .GetAsync($"/api/books/lookup?isbn={reservedOnlyIsbn}&forCheckout=true&userCode={Uri.EscapeDataString(otherCode)}");
+        Assert.Equal(HttpStatusCode.Conflict, forOther.StatusCode);
+        Assert.Equal(ApiErrorCodes.BookUnavailable, (await forOther.Content.ReadFromJsonAsync<ApiError>(Web))?.Code);
+
+        // Đơn Confirmed đã quá ExpirationDate -> cũng 409 BOOK_UNAVAILABLE
+        var forExpiredHolder = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .GetAsync($"/api/books/lookup?isbn={reservedOnlyIsbn}&forCheckout=true&userCode={Uri.EscapeDataString(holderCode)}");
+        Assert.Equal(HttpStatusCode.Conflict, forExpiredHolder.StatusCode);
+        Assert.Equal(ApiErrorCodes.BookUnavailable, (await forExpiredHolder.Content.ReadFromJsonAsync<ApiError>(Web))?.Code);
+
+        // Đầu sách IsActive = false với ForCheckout=true -> 409 BOOK_UNAVAILABLE
+        var forInactive = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .GetAsync("/api/books/lookup?isbn=978-604-9-33333-2&forCheckout=true");
+        Assert.Equal(HttpStatusCode.Conflict, forInactive.StatusCode);
+        Assert.Equal(ApiErrorCodes.BookUnavailable, (await forInactive.Content.ReadFromJsonAsync<ApiError>(Web))?.Code);
+    }
+
+    [Theory]
+    [InlineData("/api/books/lookup", "Isbn")]
+    [InlineData("/api/books/lookup?isbn=978-604-2-00001-1&barcode=LB-000001", "Barcode")]
+    [InlineData("/api/books/lookup?barcode=LB-000001&forCheckout=true", "ForCheckout")]
+    [InlineData("/api/books/lookup?isbn=978-604-2-00001-1&userCode=RD001", "UserCode")]
+    [InlineData("/api/books/lookup?isbn=---", "Isbn")]
+    public async Task BE_204_BR_45_Lookup_InvalidQuery_Returns400WithFieldErrors(string url, string expectedField)
+    {
+        var response = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .GetAsync(url);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<ApiError>(Web);
+        Assert.Equal(ApiErrorCodes.ValidationFailed, error?.Code);
+        Assert.NotNull(error?.FieldErrors);
+        Assert.True(error.FieldErrors.ContainsKey(expectedField), $"Thiếu FieldErrors.{expectedField}");
     }
 
     private static CreateBookRequest NewCreateRequest(
