@@ -63,6 +63,7 @@
 | **D-33** | Phương thức đọc của dịch vụ UI | Decided | Mọi phương thức đọc trong `Services/Data` (`Get…`, `Find…`, `Is…`) trả `ServiceResult<T>`, không trả giá trị trần. Không tìm thấy = thành công với `Value = null`; lỗi tải (mất mạng, 500, 403…) = `Success = false`. Trang dùng `ValueOrThrow()` để vào trạng thái lỗi có Thử lại; lệnh và hộp thoại kiểm `Success` và báo toast. |
 | **D-34** | Đăng nhập vào tài khoản đang bị khóa | Provisional | `POST /auth/login` kiểm mật khẩu **trước** khi xét khóa. Sai mật khẩu → luôn 401 `INVALID_CREDENTIALS` (không tăng bộ đếm, không ghi thêm Audit/thông báo); đúng mật khẩu mà tài khoản `Locked` → 403 `ACCOUNT_LOCKED` (BR-29). Lần sai thứ 5 vẫn trả 401, lần thử đúng kế tiếp mới là 403. Số lần sai tối đa là hằng số 5 (không đọc `system_configs`). |
 | **D-35** | Đổi mật khẩu, hồ sơ và Admin demo | Provisional | `PUT /me/password`: sai mật khẩu hiện tại → 409 `WRONG_CURRENT_PASSWORD` và ghi Audit "Đổi mật khẩu thất bại", **không** tăng `failed_login_count` (không khóa tài khoản); mật khẩu mới phải khác mật khẩu cũ (D-25, 400 trên `NewPassword`). Số điện thoại hồ sơ: 9–15 chữ số. Dev-seed tạo Admin demo `AD0001`, bỏ qua nếu đã có Admin. |
+| **D-36** | Giới hạn số bản sao mỗi lần nhập | Provisional | `POST /books`: `CopyCount` từ 1 đến 1000, ngoài khoảng → 400 `FieldErrors.CopyCount` (tránh cấp phát bộ nhớ theo số client gửi → 500). Contracts không đổi. |
 
 ## Chi tiết (căn cứ và tác động)
 
@@ -453,6 +454,15 @@
 - **Tác động FE:** `ApiUserService` chỉ cho sửa hồ sơ của chính người đang đăng nhập; thông báo "khác mật khẩu cũ" cố ý không chứa cụm "hiện tại" để `AccountViewModel` đặt lỗi đúng ô
 - **Tác động BE:** BE-103, BE-007
 - **Tác động kiểm thử:** `MeEndpointTests`, `DevSeedTests` trên PostgreSQL thật
+
+### D-36 — Giới hạn số bản sao mỗi lần nhập sách  `Provisional`
+
+- **Quyết định:** `POST /books`: `CopyCount` phải từ 1 đến **1000** (`BarcodeSequence.MaxCount`); ngoài khoảng → 400 `FieldErrors.CopyCount` ("Số bản nhập phải từ 1 đến 1000."). `BarcodeSequence.TryGenerate` cũng tự chặn, để không có đường gọi nào cấp phát mảng theo số do client gửi.
+- **Căn cứ:** Contracts chỉ có `[Range(1, int.MaxValue)]` nên `CopyCount = 2_000_000_000` làm `new string[count]` ném `OutOfMemoryException` → 500. SRS/BR không nêu mức trần; 1000 là mặc định an toàn (một đợt nhập thực tế thấp hơn nhiều), chủ dự án có thể đổi hằng số.
+- **Contract/DTO:** Không đổi (mức trần chỉ kiểm ở server, chưa đưa vào `ValidationLimits`; nếu muốn UI chặn sớm thì cần bump Contracts và ghi `CONTRACT_CHANGELOG.md`)
+- **Tác động FE:** `MockBookService` vẫn chỉ chặn `< 1`; `ApiBookService` nhận 400 `FieldErrors.CopyCount` như các lỗi khác
+- **Tác động BE:** BE-203
+- **Tác động kiểm thử:** `BarcodeSequenceTests`, `CatalogEndpointsTests` (`BE_203_BR_19_D_36_*`)
 
 ## Mâu thuẫn tài liệu còn tồn tại (đã chọn mặc định, chưa "sửa" tài liệu gốc)
 

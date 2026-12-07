@@ -446,8 +446,9 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
 
         var description = NormalizeOptional(request.Description);
 
-        if (request.CopyCount < 1)
-            errors[nameof(CreateBookRequest.CopyCount)] = ["Số bản nhập phải từ 1 trở lên."];
+        var copyCountValid = request.CopyCount is >= 1 and <= BarcodeSequence.MaxCount;
+        if (!copyCountValid)
+            errors[nameof(CreateBookRequest.CopyCount)] = [BarcodeSequence.CountOutOfRangeMessage];
 
         if (!Enum.IsDefined(request.InitialCondition)
             || request.InitialCondition is not (CopyCondition.Good or CopyCondition.MinorDamage))
@@ -456,7 +457,7 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
         }
 
         IReadOnlyList<string> barcodes = Array.Empty<string>();
-        if (request.CopyCount >= 1)
+        if (copyCountValid)
         {
             if (!BarcodeSequence.TryGenerate(request.StartBarcode, request.CopyCount, ValidationLimits.BarcodeMaxLength, out barcodes, out var barcodeError))
                 errors[nameof(CreateBookRequest.StartBarcode)] = [barcodeError!];

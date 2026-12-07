@@ -38,6 +38,28 @@ public class BarcodeSequenceTests
         Assert.False(string.IsNullOrWhiteSpace(error));
     }
 
+    [Theory]
+    [InlineData(BarcodeSequence.MaxCount + 1)]
+    [InlineData(int.MaxValue)]
+    public void BR_19_D_36_TryGenerate_CountAboveMax_ReturnsError_WithoutAllocating(int count)
+    {
+        var ok = BarcodeSequence.TryGenerate("B0000000001", count, 50, out var barcodes, out var error);
+
+        Assert.False(ok);
+        Assert.Empty(barcodes);
+        Assert.Contains(BarcodeSequence.MaxCount.ToString(), error);
+    }
+
+    [Fact]
+    public void BR_19_D_36_TryGenerate_CountExactlyMax_GeneratesAll()
+    {
+        var ok = BarcodeSequence.TryGenerate("B0001", BarcodeSequence.MaxCount, 50, out var barcodes, out _);
+
+        Assert.True(ok);
+        Assert.Equal(BarcodeSequence.MaxCount, barcodes.Count);
+        Assert.Equal("B1000", barcodes[^1]);
+    }
+
     [Fact]
     public void BR_19_D_25_TryGenerate_ExceedingMaxLength_ReturnsError()
     {
