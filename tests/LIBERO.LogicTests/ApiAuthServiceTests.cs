@@ -39,6 +39,7 @@ public static class ApiAuthServiceTests
         HandlerDoesNotLogOutAtLogin();
         MalformedResponses();
         ProfileFetch();
+        Register();
         NotConnectedMethods();
         LoginFormIntegration();
         FlagSelection();
@@ -383,6 +384,120 @@ public static class ApiAuthServiceTests
         Eq(1, wrong.Requests.Count, "đăng nhập sai: chỉ một request, không gọi GET /me");
     }
 
+    // ---------- Đăng ký (BE-102, CONTRACT_MAPPING #2) ----------
+
+    private static UserDto Registered(string code = "22000001")
+        => new()
+        {
+            UserId = 31,
+            UserCode = code,
+            FullName = "Nguyễn Thị Mới",
+            Email = "moi@uit.edu.vn",
+            Phone = "0912345678",
+            IdentityNumber = "079200000001",
+            Role = ContractRole.Reader,
+            Status = UserStatus.Active,
+            CreatedAt = new DateTimeOffset(2026, 12, 7, 0, 0, 0, TimeSpan.Zero)
+        };
+
+    private static void Register()
+    {
+        Group("BE-102 · RegisterAsync: POST /api/auth/register");
+
+        var ok = RespondJson(HttpStatusCode.Created, Registered());
+        var (service, tokens, log) = NewService(ok);
+        var result = Await(service.RegisterAsync(new RegistrationRequest("  Nguyễn Thị Mới ", " moi@uit.edu.vn ", "091 234 5678", " 079200000001 ", " Mat khau 1! ")));
+
+        Check(result.Success && result.User is null, "201: thành công, không có người dùng (đăng ký không đăng nhập)");
+        Eq(1, ok.Requests.Count, "đúng một request");
+        Eq(HttpMethod.Post, ok.Requests[0].Method, "POST");
+        Eq("/api/auth/register", ok.Requests[0].RequestUri!.AbsolutePath, "route /api/auth/register");
+        Check(ok.Requests[0].Headers.Authorization is null, "không gửi Bearer (endpoint công khai)");
+        Check(tokens.Token is null, "không ghi token sau khi đăng ký");
+        Eq(0, log.Count, "không đổi phiên đăng nhập");
+
+        using var doc = JsonDocument.Parse(ok.Bodies[0]);
+        var body = doc.RootElement;
+        Eq("Nguyễn Thị Mới", body.GetProperty("fullName").GetString(), "FullName được cắt khoảng trắng");
+        Eq("moi@uit.edu.vn", body.GetProperty("email").GetString(), "Email được cắt khoảng trắng");
+        Eq("0912345678", body.GetProperty("phone").GetString(), "Phone bỏ khoảng trắng bên trong");
+        Eq("079200000001", body.GetProperty("identityNumber").GetString(), "IdNumber → IdentityNumber");
+        Eq(" Mat khau 1! ", body.GetProperty("password").GetString(), "mật khẩu gửi nguyên văn, không cắt khoảng trắng");
+        Check(!body.TryGetProperty("role", out _) && !body.TryGetProperty("userCode", out _) && !body.TryGetProperty("status", out _),
+            "request không mang vai trò, mã người dùng hay trạng thái (server quyết định)");
+
+        var noPhone = RespondJson(HttpStatusCode.Created, Registered());
+        var (s2, _, _) = NewService(noPhone);
+        Await(s2.RegisterAsync(new RegistrationRequest("A", "a@b.vn", "  ", "12345678", "mk12345678")));
+        using var doc2 = JsonDocument.Parse(noPhone.Bodies[0]);
+        Check(doc2.RootElement.GetProperty("phone").ValueKind == JsonValueKind.Null, "số điện thoại trống → null");
+
+        Group("BE-102 · RegisterAsync: lỗi → thông báo cho form");
+
+        var (dupEmail, _, logEmail) = NewService(RespondJson(HttpStatusCode.Conflict,
+            Error(409, "Email này đã được dùng bởi một tài khoản khác.", ApiErrorCodes.DuplicateEmail)));
+        var rEmail = Await(dupEmail.RegisterAsync(new RegistrationRequest("A", "a@b.vn", "", "12345678", "mk12345678")));
+        Check(!rEmail.Success && rEmail.ErrorMessage == "Email này đã được dùng bởi một tài khoản khác.", "409 DUPLICATE_EMAIL: hiện thông báo của server", rEmail.ErrorMessage);
+
+        var (dupId, _, _) = NewService(RespondJson(HttpStatusCode.Conflict,
+            Error(409, "Số CCCD/thẻ sinh viên này đã được đăng ký cho một tài khoản khác.", ApiErrorCodes.DuplicateIdentityNumber)));
+        var rId = Await(dupId.RegisterAsync(new RegistrationRequest("A", "a@b.vn", "", "12345678", "mk12345678")));
+        Check(!rId.Success && rId.ErrorMessage!.Contains("CCCD"), "409 DUPLICATE_IDENTITY_NUMBER: hiện thông báo của server", rId.ErrorMessage);
+
+        var fields = new Dictionary<string, string[]> { ["Password"] = ["Mật khẩu tối thiểu 8 ký tự."], ["Email"] = ["Email không đúng định dạng."] };
+        var (bad, _, logBad) = NewService(RespondJson(HttpStatusCode.BadRequest, Error(400, "Dữ liệu không hợp lệ.", ApiErrorCodes.ValidationFailed, fields)));
+        var rBad = Await(bad.RegisterAsync(new RegistrationRequest("A", "a@b.vn", "", "12345678", "ngan")));
+        Check(!rBad.Success && rBad.ErrorMessage == "Mật khẩu tối thiểu 8 ký tự.", "400: hiện lỗi của trường đầu tiên", rBad.ErrorMessage);
+        Eq(0, logBad.Count, "400 có FieldErrors: không toast");
+
+        var (limited, _, _) = NewService(RespondJson((HttpStatusCode)429, Error(429, "Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.")));
+        var rLimit = Await(limited.RegisterAsync(new RegistrationRequest("A", "a@b.vn", "", "12345678", "mk12345678")));
+        Check(!rLimit.Success && rLimit.ErrorMessage!.Contains("quá nhanh"), "429: báo thao tác quá nhanh", rLimit.ErrorMessage);
+
+        var (s500, _, _) = NewService(new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError)
+        {
+            Content = new StringContent("<html>stack trace bí mật</html>")
+        })));
+        var r500 = Await(s500.RegisterAsync(new RegistrationRequest("A", "a@b.vn", "", "12345678", "mk12345678")));
+        Check(!r500.Success && r500.ErrorMessage == ApiFailure.ServerMessage, "500: thông báo chung, không lộ nội dung máy chủ");
+
+        var (net, _, _) = NewService(Throw(new HttpRequestException("mất mạng")));
+        var rNet = Await(net.RegisterAsync(new RegistrationRequest("A", "a@b.vn", "", "12345678", "mk12345678")));
+        Check(!rNet.Success && rNet.ErrorMessage == ApiFailure.NetworkMessage, "mất mạng: thông báo kết nối");
+
+        Group("BE-102 · RegisterFormViewModel dùng adapter mà không đổi ViewModel");
+
+        var (formService, _, _) = NewService(RespondJson(HttpStatusCode.Created, Registered()));
+        var form = new RegisterFormViewModel(formService);
+        string? registeredEmail = null;
+        form.Registered += email => registeredEmail = email;
+        FillRegisterForm(form);
+        form.RegisterCommand.Execute(null);
+        V.WaitFor(() => registeredEmail is not null);
+        Eq("moi@uit.edu.vn", registeredEmail, "thành công: form báo Registered kèm email");
+
+        var (failService, _, _) = NewService(RespondJson(HttpStatusCode.Conflict,
+            Error(409, "Email này đã được dùng bởi một tài khoản khác.", ApiErrorCodes.DuplicateEmail)));
+        var failForm = new RegisterFormViewModel(failService);
+        string? failedRegistered = null;
+        failForm.Registered += email => failedRegistered = email;
+        FillRegisterForm(failForm);
+        failForm.RegisterCommand.Execute(null);
+        V.WaitFor(() => failForm.GeneralError.Length > 0);
+        Check(failedRegistered is null, "409: form không báo thành công");
+        Eq("Email này đã được dùng bởi một tài khoản khác.", failForm.GeneralError, "409: GeneralError hiện thông báo của server");
+    }
+
+    private static void FillRegisterForm(RegisterFormViewModel form)
+    {
+        form.FullName = "Nguyễn Thị Mới";
+        form.Email = "moi@uit.edu.vn";
+        form.Phone = "0912345678";
+        form.IdNumber = "079200000001";
+        form.Password = "Mat khau 1!";
+        form.ConfirmPassword = "Mat khau 1!";
+    }
+
     // ---------- Phương thức chưa nối ----------
 
     private static void NotConnectedMethods()
@@ -394,14 +509,13 @@ public static class ApiAuthServiceTests
 
         var results = new[]
         {
-            Await(service.RegisterAsync(new RegistrationRequest("A", "a@b.vn", "0900000000", "12345678", "mk12345678"))),
             Await(service.RequestPasswordResetAsync("a@b.vn")),
             Await(service.VerifyOtpAsync("a@b.vn", "123456")),
             Await(service.ResetPasswordAsync("a@b.vn", "mk12345678"))
         };
 
         Check(results.All(r => !r.Success && r.ErrorMessage == ApiAuthService.NotConnectedMessage),
-            "đăng ký/OTP/đặt lại mật khẩu: thất bại kèm hướng dẫn tắt cờ, không giả thành công");
+            "quên mật khẩu/OTP/đặt lại mật khẩu: thất bại kèm hướng dẫn tắt cờ, không giả thành công");
         Eq(0, stub.Requests.Count, "không gọi API cho các phương thức chưa có endpoint");
     }
 
