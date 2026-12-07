@@ -31,4 +31,10 @@ public sealed class BooksController(ICatalogService catalog, ICurrentUser curren
         var created = await catalog.CreateBookAsync(request, ct);
         return CreatedAtAction(nameof(GetById), new { id = created.BookId }, created);
     }
+
+    /// <summary>Cập nhật thông tin đầu sách và/hoặc nhập thêm bản sao (CONTRACT_MAPPING #17, FR-BOOK-03/08, BR-19, BR-21, D-06, D-25, D-36).</summary>
+    [HttpPut("{id:int}")]
+    [Authorize(Policy = Policies.LibrarianOnly)]
+    public async Task<ActionResult<BookDetailDto>> Update(int id, [FromBody] UpdateBookRequest request, CancellationToken ct)
+        => Ok(await catalog.UpdateBookAsync(id, request, ct));
 }

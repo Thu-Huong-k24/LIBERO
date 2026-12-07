@@ -811,6 +811,353 @@ public class CatalogEndpointsTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
     }
 
+    [Fact]
+    public async Task BE_203_UpdateBook_WithoutToken_Returns401_AndReaderOrAdmin_Returns403()
+    {
+        var activeBookId = IdConversion.ToContract(await GetFirstActiveBookIdAsync());
+        var req = NewUpdateRequest();
+
+        var unauth = await _factory.CreateClient().PutAsJsonAsync($"/api/books/{activeBookId}", req, Web);
+        Assert.Equal(HttpStatusCode.Unauthorized, unauth.StatusCode);
+
+        var readerResp = await _factory.CreateClient()
+            .AsRole(UserRole.Reader, _readerId)
+            .PutAsJsonAsync($"/api/books/{activeBookId}", req, Web);
+        Assert.Equal(HttpStatusCode.Forbidden, readerResp.StatusCode);
+
+        var adminResp = await _factory.CreateClient()
+            .AsRole(UserRole.Admin, _adminId)
+            .PutAsJsonAsync($"/api/books/{activeBookId}", req, Web);
+        Assert.Equal(HttpStatusCode.Forbidden, adminResp.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("999999")]
+    [InlineData("0")]
+    [InlineData("-1")]
+    public async Task BE_203_BR_43_UpdateBook_NotFoundOrInvalidId_Returns404ApiError(string id)
+    {
+        var response = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PutAsJsonAsync($"/api/books/{id}", NewUpdateRequest(), Web);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<ApiError>(Web);
+        Assert.NotNull(error);
+        Assert.Equal(404, error.Status);
+        Assert.False(string.IsNullOrWhiteSpace(error.Message));
+    }
+
+    [Fact]
+    public async Task BE_203_FR_BOOK_03_D_06_BR_36_UpdateBook_MetadataAndAuthorCategory_UpdatesSearchTextAndAuditLog()
+    {
+        var createResp = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PostAsJsonAsync("/api/books", NewCreateRequest("978-604-9-88881-1", "LB-000851", copyCount: 1), Web);
+        Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
+        var created = (await createResp.Content.ReadFromJsonAsync<BookDetailDto>(Web))!;
+
+        var updateReq = new UpdateBookRequest
+        {
+            Title = "Thiết kế Hệ thống Phân tán Mới",
+            AuthorName = "Tác giả Đã Đổi Tên",
+            CategoryName = "  cong nghe thong tin ",
+            Publisher = "NXB Mới",
+            PublishYear = 2025,
+            Price = 185_000m,
+            CallNumber = "QA76.99",
+            ShelfLocation = "Tầng 4 · Kệ D1",
+            Description = "Mô tả đã cập nhật",
+            IsActive = true,
+            AdditionalCopies = 0
+        };
+
+        var updateResp = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PutAsJsonAsync($"/api/books/{created.BookId}", updateReq, Web);
+
+        Assert.Equal(HttpStatusCode.OK, updateResp.StatusCode);
+        var updated = await updateResp.Content.ReadFromJsonAsync<BookDetailDto>(Web);
+        Assert.NotNull(updated);
+        Assert.Equal(created.BookId, updated.BookId);
+        Assert.Equal(created.Isbn, updated.Isbn);
+        Assert.Equal(created.CategoryId, updated.CategoryId);
+        Assert.NotEqual(created.AuthorId, updated.AuthorId);
+        Assert.Equal("Tác giả Đã Đổi Tên", updated.AuthorName);
+        Assert.Equal("Công nghệ thông tin", updated.CategoryName);
+        Assert.Equal("NXB Mới", updated.Publisher);
+        Assert.Equal(2025, updated.PublishYear);
+        Assert.Equal(185_000m, updated.Price);
+        Assert.Equal("QA76.99", updated.CallNumber);
+        Assert.Equal("Tầng 4 · Kệ D1", updated.ShelfLocation);
+        Assert.Equal("Mô tả đã cập nhật", updated.Description);
+        Assert.Equal(1, updated.TotalCopies);
+        Assert.Equal(1, updated.AvailableCopies);
+
+        // SearchText đã được cập nhật cho tên/tác giả/mã phân loại mới và không còn khớp tiêu đề cũ.
+        var searchNew = await _factory.CreateClient()
+            .AsRole(UserRole.Reader, _readerId)
+            .GetFromJsonAsync<PagedResult<BookSummaryDto>>("/api/books/search?query=he%20thong%20phan%20tan%20moi", Web);
+        Assert.Contains(searchNew!.Items, b => b.BookId == created.BookId);
+
+        var searchNewAuthor = await _factory.CreateClient()
+            .AsRole(UserRole.Reader, _readerId)
+            .GetFromJsonAsync<PagedResult<BookSummaryDto>>("/api/books/search?query=da%20doi%20ten", Web);
+        Assert.Contains(searchNewAuthor!.Items, b => b.BookId == created.BookId);
+
+        var searchOld = await _factory.CreateClient()
+            .AsRole(UserRole.Reader, _readerId)
+            .GetFromJsonAsync<PagedResult<BookSummaryDto>>("/api/books/search?query=9786049888811", Web);
+        Assert.Contains(searchOld!.Items, b => b.BookId == created.BookId);
+
+        await using var db = PostgresFixture.NewContext(_connectionString);
+        var dbBookId = IdConversion.ToDb(created.BookId);
+        var authors = await db.BookAuthors.Where(ba => ba.BookId == dbBookId).ToListAsync();
+        Assert.Single(authors);
+        Assert.Equal(1, authors[0].AuthorOrder);
+
+        var auditRows = await db.AuditLogs
+            .Where(a => a.EntityType == "Book" && a.EntityId == created.BookId.ToString())
+            .OrderBy(a => a.AuditLogId)
+            .ToListAsync();
+        Assert.Contains(auditRows, a => a.Action == AuditActions.BookUpdated);
+        Assert.DoesNotContain(auditRows, a => a.Action == AuditActions.StockAdded);
+    }
+
+    [Fact]
+    public async Task BE_203_BR_21_UpdateBook_DisableAndReactivate_HidesFromReaderOnlyWhenInactive()
+    {
+        var createResp = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PostAsJsonAsync("/api/books", NewCreateRequest("978-604-9-88882-1", "LB-000861", copyCount: 1), Web);
+        var created = (await createResp.Content.ReadFromJsonAsync<BookDetailDto>(Web))!;
+
+        var disableReq = new UpdateBookRequest
+        {
+            Title = created.Title,
+            AuthorName = created.AuthorName,
+            CategoryName = created.CategoryName,
+            Price = created.Price,
+            IsActive = false
+        };
+
+        var disableResp = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PutAsJsonAsync($"/api/books/{created.BookId}", disableReq, Web);
+        Assert.Equal(HttpStatusCode.OK, disableResp.StatusCode);
+        Assert.False((await disableResp.Content.ReadFromJsonAsync<BookDetailDto>(Web))!.IsActive);
+
+        var readerGet = await _factory.CreateClient()
+            .AsRole(UserRole.Reader, _readerId)
+            .GetAsync($"/api/books/{created.BookId}");
+        Assert.Equal(HttpStatusCode.NotFound, readerGet.StatusCode);
+
+        var libGet = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .GetAsync($"/api/books/{created.BookId}");
+        Assert.Equal(HttpStatusCode.OK, libGet.StatusCode);
+
+        var reactivateReq = new UpdateBookRequest
+        {
+            Title = created.Title,
+            AuthorName = created.AuthorName,
+            CategoryName = created.CategoryName,
+            Price = created.Price,
+            IsActive = true
+        };
+        var reactivateResp = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PutAsJsonAsync($"/api/books/{created.BookId}", reactivateReq, Web);
+        Assert.Equal(HttpStatusCode.OK, reactivateResp.StatusCode);
+
+        var readerAfter = await _factory.CreateClient()
+            .AsRole(UserRole.Reader, _readerId)
+            .GetAsync($"/api/books/{created.BookId}");
+        Assert.Equal(HttpStatusCode.OK, readerAfter.StatusCode);
+    }
+
+    [Fact]
+    public async Task BE_203_FR_BOOK_03_BR_19_D_25_BR_36_UpdateBook_AddCopies_GeneratesBarcodesAndLogsStockAdded()
+    {
+        var createResp = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PostAsJsonAsync("/api/books", NewCreateRequest("978-604-9-88883-1", "LB-000871", copyCount: 2), Web);
+        var created = (await createResp.Content.ReadFromJsonAsync<BookDetailDto>(Web))!;
+
+        var addCopiesReq = new UpdateBookRequest
+        {
+            Title = created.Title,
+            AuthorName = created.AuthorName,
+            CategoryName = created.CategoryName,
+            Price = created.Price,
+            ShelfLocation = "Tầng 3 · Kệ B2",
+            IsActive = true,
+            AdditionalCopies = 3,
+            StartBarcode = "LB-000901",
+            InitialCondition = CopyCondition.MinorDamage
+        };
+
+        var updateResp = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PutAsJsonAsync($"/api/books/{created.BookId}", addCopiesReq, Web);
+
+        Assert.Equal(HttpStatusCode.OK, updateResp.StatusCode);
+        var updated = await updateResp.Content.ReadFromJsonAsync<BookDetailDto>(Web);
+        Assert.Equal(5, updated?.TotalCopies);
+        Assert.Equal(5, updated?.AvailableCopies);
+
+        await using var db = PostgresFixture.NewContext(_connectionString);
+        var dbBookId = IdConversion.ToDb(created.BookId);
+        var addedCopies = await db.BookCopies
+            .Where(c => c.BookId == dbBookId && new[] { "LB-000901", "LB-000902", "LB-000903" }.Contains(c.Barcode))
+            .OrderBy(c => c.Barcode)
+            .ToListAsync();
+        Assert.Equal(3, addedCopies.Count);
+        Assert.All(addedCopies, c =>
+        {
+            Assert.Equal(CopyCondition.MinorDamage, c.ConditionStatus);
+            Assert.Equal(CopyStatus.Available, c.Status);
+            Assert.Equal("Tầng 3", c.FloorLabel);
+            Assert.Equal("Kệ B2", c.ShelfLabel);
+        });
+
+        var auditRows = await db.AuditLogs
+            .Where(a => a.EntityType == "Book" && a.EntityId == created.BookId.ToString())
+            .ToListAsync();
+        Assert.Contains(auditRows, a => a.Action == AuditActions.StockAdded);
+    }
+
+    [Fact]
+    public async Task BE_203_BR_19_UpdateBook_OverlappingBarcode_Returns409AndRollsBackEverything()
+    {
+        await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PostAsJsonAsync("/api/books", NewCreateRequest("978-604-9-88884-1", "LB-000911", copyCount: 1), Web);
+
+        var targetResp = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PostAsJsonAsync("/api/books", NewCreateRequest("978-604-9-88884-2", "LB-000915", copyCount: 1), Web);
+        var target = (await targetResp.Content.ReadFromJsonAsync<BookDetailDto>(Web))!;
+
+        var req = new UpdateBookRequest
+        {
+            Title = "Tiêu đề phải bị rollback",
+            AuthorName = target.AuthorName,
+            CategoryName = target.CategoryName,
+            Price = 999_000m,
+            IsActive = false,
+            AdditionalCopies = 2,
+            StartBarcode = "LB-000910"
+        };
+
+        var conflict = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PutAsJsonAsync($"/api/books/{target.BookId}", req, Web);
+
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+        var error = await conflict.Content.ReadFromJsonAsync<ApiError>(Web);
+        Assert.Equal(ApiErrorCodes.DuplicateBarcode, error?.Code);
+
+        await using var db = PostgresFixture.NewContext(_connectionString);
+        var dbBook = await db.Books.SingleAsync(b => b.BookId == IdConversion.ToDb(target.BookId));
+        Assert.Equal(target.Title, dbBook.Title);
+        Assert.True(dbBook.IsActive);
+        Assert.Equal(1, dbBook.TotalCopies);
+        Assert.False(await db.BookCopies.AnyAsync(c => c.Barcode == "LB-000910"));
+    }
+
+    [Fact]
+    public async Task BE_203_BR_45_D_36_UpdateBook_InvalidInput_Returns400WithFieldErrors()
+    {
+        var activeBookId = IdConversion.ToContract(await GetFirstActiveBookIdAsync());
+        var modelInvalid = new UpdateBookRequest
+        {
+            Title = "Hợp lệ",
+            AuthorName = "",
+            CategoryName = "Văn học",
+            Price = -10m,
+            IsActive = true,
+            AdditionalCopies = -1
+        };
+
+        var modelResponse = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PutAsJsonAsync($"/api/books/{activeBookId}", modelInvalid, Web);
+
+        Assert.Equal(HttpStatusCode.BadRequest, modelResponse.StatusCode);
+        var modelError = await modelResponse.Content.ReadFromJsonAsync<ApiError>(Web);
+        Assert.Equal(ApiErrorCodes.ValidationFailed, modelError?.Code);
+        Assert.NotNull(modelError?.FieldErrors);
+        foreach (var field in new[] { "AuthorName", "Price", "AdditionalCopies" })
+            Assert.True(modelError.FieldErrors.ContainsKey(field), $"Thiếu FieldErrors.{field}");
+
+        var serviceInvalid = new UpdateBookRequest
+        {
+            Title = "   ",
+            AuthorName = "   ",
+            CategoryName = " ",
+            PublishYear = 999,
+            Price = 10_000m,
+            IsActive = true,
+            AdditionalCopies = 2,
+            StartBarcode = "LB-NODIGITS",
+            InitialCondition = CopyCondition.Damaged
+        };
+
+        var serviceResponse = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PutAsJsonAsync($"/api/books/{activeBookId}", serviceInvalid, Web);
+
+        Assert.Equal(HttpStatusCode.BadRequest, serviceResponse.StatusCode);
+        var serviceError = await serviceResponse.Content.ReadFromJsonAsync<ApiError>(Web);
+        Assert.Equal(ApiErrorCodes.ValidationFailed, serviceError?.Code);
+        Assert.NotNull(serviceError?.FieldErrors);
+        foreach (var field in new[] { "Title", "AuthorName", "CategoryName", "PublishYear", "StartBarcode", "InitialCondition" })
+            Assert.True(serviceError.FieldErrors.ContainsKey(field), $"Thiếu FieldErrors.{field}");
+
+        var overMax = NewUpdateRequest(additionalCopies: BarcodeSequence.MaxCount + 1, startBarcode: "U000000001");
+        var overMaxResponse = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PutAsJsonAsync($"/api/books/{activeBookId}", overMax, Web);
+
+        Assert.Equal(HttpStatusCode.BadRequest, overMaxResponse.StatusCode);
+        var overMaxError = await overMaxResponse.Content.ReadFromJsonAsync<ApiError>(Web);
+        Assert.True(overMaxError?.FieldErrors?.ContainsKey("AdditionalCopies"), "Thiếu FieldErrors.AdditionalCopies");
+    }
+
+    [Fact]
+    public async Task BE_203_BR_19_BR_38_UpdateBook_ConcurrentAddCopies_SerializesAndPreventsLostUpdate()
+    {
+        var createResp = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PostAsJsonAsync("/api/books", NewCreateRequest("978-604-9-88885-1", "LB-000920", copyCount: 1), Web);
+        var created = (await createResp.Content.ReadFromJsonAsync<BookDetailDto>(Web))!;
+
+        var reqOverlap1 = NewUpdateRequest(additionalCopies: 2, startBarcode: "LB-000921");
+        var reqOverlap2 = NewUpdateRequest(additionalCopies: 2, startBarcode: "LB-000922");
+
+        var overlapResponses = await Concurrent.SendTogetherAsync(
+            () => _factory.CreateClient().AsRole(UserRole.Librarian, _librarianId).PutAsJsonAsync($"/api/books/{created.BookId}", reqOverlap1, Web),
+            () => _factory.CreateClient().AsRole(UserRole.Librarian, _librarianId).PutAsJsonAsync($"/api/books/{created.BookId}", reqOverlap2, Web));
+
+        Assert.Single(overlapResponses, r => r.StatusCode == HttpStatusCode.OK);
+        Assert.Single(overlapResponses, r => r.StatusCode == HttpStatusCode.Conflict);
+
+        var reqDisjoint1 = NewUpdateRequest(additionalCopies: 2, startBarcode: "LB-000931");
+        var reqDisjoint2 = NewUpdateRequest(additionalCopies: 2, startBarcode: "LB-000941");
+
+        var disjointResponses = await Concurrent.SendTogetherAsync(
+            () => _factory.CreateClient().AsRole(UserRole.Librarian, _librarianId).PutAsJsonAsync($"/api/books/{created.BookId}", reqDisjoint1, Web),
+            () => _factory.CreateClient().AsRole(UserRole.Librarian, _librarianId).PutAsJsonAsync($"/api/books/{created.BookId}", reqDisjoint2, Web));
+
+        Assert.All(disjointResponses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+
+        await using var db = PostgresFixture.NewContext(_connectionString);
+        var dbBook = await db.Books.SingleAsync(b => b.BookId == IdConversion.ToDb(created.BookId));
+        Assert.Equal(7, dbBook.TotalCopies);
+        Assert.Equal(7, dbBook.AvailableCopies);
+    }
+
     private static CreateBookRequest NewCreateRequest(
         string isbn,
         string startBarcode,
@@ -824,6 +1171,21 @@ public class CatalogEndpointsTests(PostgresFixture postgres) : IAsyncLifetime
         CategoryName = categoryName,
         Price = 120_000m,
         CopyCount = copyCount,
+        StartBarcode = startBarcode,
+        InitialCondition = CopyCondition.Good
+    };
+
+    private static UpdateBookRequest NewUpdateRequest(
+        bool isActive = true,
+        int additionalCopies = 0,
+        string? startBarcode = null) => new()
+    {
+        Title = "Sách cập nhật kiểm thử",
+        AuthorName = "Tác giả Cập nhật",
+        CategoryName = "Công nghệ thông tin",
+        Price = 150_000m,
+        IsActive = isActive,
+        AdditionalCopies = additionalCopies,
         StartBarcode = startBarcode,
         InitialCondition = CopyCondition.Good
     };

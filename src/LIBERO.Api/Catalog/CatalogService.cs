@@ -23,10 +23,11 @@ public interface ICatalogService
     Task<PagedResult<BookSummaryDto>> SearchBooksAsync(BookSearchQuery query, UserRole callerRole, CancellationToken ct = default);
     Task<BookDetailDto> GetBookByIdAsync(int bookId, UserRole callerRole, CancellationToken ct = default);
     Task<BookDetailDto> CreateBookAsync(CreateBookRequest request, CancellationToken ct = default);
+    Task<BookDetailDto> UpdateBookAsync(int bookId, UpdateBookRequest request, CancellationToken ct = default);
 }
 
 /// <summary>
-/// Truy vấn và quản lý danh mục sách, thể loại (BE-201, BE-202, BE-203 phần 1).
+/// Truy vấn và quản lý danh mục sách, thể loại (BE-201, BE-202, BE-203).
 /// </summary>
 public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, TimeProvider time) : ICatalogService
 {
@@ -255,57 +256,34 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
             throw ApiException.Conflict(ApiErrorCodes.DuplicateIsbn, "ISBN đã tồn tại trong hệ thống.");
 
         // BR-19: kiểm tra toàn bộ dãy mã vạch trước khi tạo bất kỳ bản sao nào.
-        var existingBarcode = await db.BookCopies.AsNoTracking()
-            .Where(c => input.Barcodes.Contains(c.Barcode))
-            .OrderBy(c => c.Barcode)
-            .Select(c => c.Barcode)
-            .FirstOrDefaultAsync(ct);
+        await EnsureNoDuplicateBarcodesAsync(input.Barcodes, ct);
 
-        if (existingBarcode is not null)
-            throw ApiException.Conflict(ApiErrorCodes.DuplicateBarcode, $"Mã vạch '{existingBarcode}' đã tồn tại trong hệ thống.");
-
-        var (categoryId, categoryName) = await FindOrCreateCategoryAsync(input.CategoryName, tx, ct);
-        var (authorId, authorName) = await FindOrCreateAuthorAsync(input.AuthorName, ct);
+        var (categoryId, categoryName) = await FindOrCreateCategoryAsync(input.Base.CategoryName, tx, ct);
+        var (authorId, authorName) = await FindOrCreateAuthorAsync(input.Base.AuthorName, ct);
 
         var now = time.GetUtcNow();
-        var acquiredDate = VietnamCalendar.ToLocalDate(now);
-        var (floorLabel, shelfLabel) = ParseShelfLocation(input.ShelfLocation);
-
         var book = new Book
         {
-            Title = input.Title,
+            Title = input.Base.Title,
             Isbn = input.Isbn,
             CategoryId = categoryId,
-            Publisher = input.Publisher,
-            PublicationYear = input.PublishYear,
-            Price = input.Price,
-            CallNumber = input.CallNumber,
-            ShelfLocation = input.ShelfLocation,
-            Summary = input.Description,
+            Publisher = input.Base.Publisher,
+            PublicationYear = input.Base.PublishYear,
+            Price = input.Base.Price,
+            CallNumber = input.Base.CallNumber,
+            ShelfLocation = input.Base.ShelfLocation,
+            Summary = input.Base.Description,
             TotalCopies = input.CopyCount,
             AvailableCopies = input.CopyCount,
             RatingAverage = 0m,
             RatingCount = 0,
             IsActive = true,
-            SearchText = TextNormalizer.BuildBookSearchText(input.Title, input.Isbn, authorName, input.CallNumber),
+            SearchText = TextNormalizer.BuildBookSearchText(input.Base.Title, input.Isbn, authorName, input.Base.CallNumber),
             CreatedAt = now,
             UpdatedAt = now
         };
         book.BookAuthors.Add(new BookAuthor { AuthorId = authorId, AuthorOrder = 1 });
-
-        foreach (var barcode in input.Barcodes)
-        {
-            book.Copies.Add(new BookCopy
-            {
-                Barcode = barcode,
-                ConditionStatus = input.InitialCondition,
-                Status = CopyStatus.Available,
-                FloorLabel = floorLabel,
-                ShelfLabel = shelfLabel,
-                AcquiredAt = acquiredDate,
-                CreatedAt = now
-            });
-        }
+        AddBookCopies(book, input.Barcodes, input.InitialCondition, input.Base.ShelfLocation, now);
 
         db.Books.Add(book);
         try
@@ -349,35 +327,179 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
 
-        return new BookDetailDto
-        {
-            BookId = contractBookId,
-            Title = book.Title,
-            Isbn = book.Isbn,
-            AuthorId = contractAuthorId,
-            AuthorName = authorName,
-            CategoryId = contractCategoryId,
-            CategoryName = categoryName,
-            PublishYear = book.PublicationYear,
-            CallNumber = book.CallNumber,
-            CoverImageUrl = book.CoverImageUrl,
-            TotalCopies = book.TotalCopies,
-            AvailableCopies = book.AvailableCopies,
-            AvailabilityStatus = BookAvailabilityRules.GetStatus(book.AvailableCopies),
-            RatingAverage = book.RatingAverage,
-            Publisher = book.Publisher,
-            Price = book.Price,
-            ShelfLocation = book.ShelfLocation,
-            Description = book.Summary,
-            IsActive = book.IsActive,
-            IsWishlisted = null,
-            CanReview = null
-        };
+        return ToBookDetailDto(book, contractAuthorId, authorName, contractCategoryId, categoryName);
     }
 
-    private sealed record ValidatedCreateBook(
+    public async Task<BookDetailDto> UpdateBookAsync(int bookId, UpdateBookRequest request, CancellationToken ct = default)
+    {
+        var input = ValidateUpdateRequest(request);
+        if (bookId <= 0)
+            throw ApiException.NotFound("Không tìm thấy đầu sách.");
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+        var dbBookId = IdConversion.ToDb(bookId);
+        // BR-38: khóa hàng books để tuần tự hóa các cập nhật và nhập thêm bản sao đồng thời.
+        var book = (await db.LockBooksAsync([dbBookId], ct)).SingleOrDefault()
+            ?? throw ApiException.NotFound("Không tìm thấy đầu sách.");
+
+        if (input.Barcodes.Count > 0)
+            await EnsureNoDuplicateBarcodesAsync(input.Barcodes, ct);
+
+        var (categoryId, categoryName) = await FindOrCreateCategoryAsync(input.Base.CategoryName, tx, ct);
+        var (authorId, authorName) = await FindOrCreateAuthorAsync(input.Base.AuthorName, ct);
+
+        var bookAuthors = await db.BookAuthors
+            .Where(ba => ba.BookId == book.BookId)
+            .OrderBy(ba => ba.AuthorOrder)
+            .ThenBy(ba => ba.AuthorId)
+            .ToListAsync(ct);
+
+        var currentPrimary = bookAuthors.FirstOrDefault(ba => ba.AuthorOrder == 1) ?? bookAuthors.FirstOrDefault();
+        var previousAuthorId = currentPrimary?.AuthorId;
+
+        var beforeSnapshot = new
+        {
+            title = book.Title,
+            categoryId = IdConversion.ToContract(book.CategoryId),
+            authorId = previousAuthorId is { } prevA ? IdConversion.ToContract(prevA) : 0,
+            publisher = book.Publisher,
+            publishYear = book.PublicationYear,
+            price = book.Price,
+            callNumber = book.CallNumber,
+            shelfLocation = book.ShelfLocation,
+            description = book.Summary,
+            isActive = book.IsActive
+        };
+        var previousTotalCopies = book.TotalCopies;
+        var previousAvailableCopies = book.AvailableCopies;
+
+        var metadataChanged =
+            book.Title != input.Base.Title
+            || book.CategoryId != categoryId
+            || previousAuthorId != authorId
+            || book.Publisher != input.Base.Publisher
+            || book.PublicationYear != input.Base.PublishYear
+            || book.Price != input.Base.Price
+            || book.CallNumber != input.Base.CallNumber
+            || book.ShelfLocation != input.Base.ShelfLocation
+            || book.Summary != input.Base.Description
+            || book.IsActive != input.IsActive;
+
+        var now = time.GetUtcNow();
+        book.Title = input.Base.Title;
+        book.CategoryId = categoryId;
+        book.Publisher = input.Base.Publisher;
+        book.PublicationYear = input.Base.PublishYear;
+        book.Price = input.Base.Price;
+        book.CallNumber = input.Base.CallNumber;
+        book.ShelfLocation = input.Base.ShelfLocation;
+        book.Summary = input.Base.Description;
+        book.IsActive = input.IsActive;
+        book.SearchText = TextNormalizer.BuildBookSearchText(input.Base.Title, book.Isbn, authorName, input.Base.CallNumber);
+        book.UpdatedAt = now;
+
+        if (currentPrimary is not null && currentPrimary.AuthorId != authorId)
+        {
+            db.BookAuthors.Remove(currentPrimary);
+            // Lưu xóa trước khi chèn/đẩy AuthorOrder = 1 để tránh đụng ràng buộc uq_book_authors_order.
+            await db.SaveChangesAsync(ct);
+
+            var existingTarget = bookAuthors.FirstOrDefault(ba => ba.AuthorId == authorId);
+            if (existingTarget is not null)
+                existingTarget.AuthorOrder = 1;
+            else
+                db.BookAuthors.Add(new BookAuthor { BookId = book.BookId, AuthorId = authorId, AuthorOrder = 1 });
+        }
+        else if (currentPrimary is null)
+        {
+            db.BookAuthors.Add(new BookAuthor { BookId = book.BookId, AuthorId = authorId, AuthorOrder = 1 });
+        }
+        else if (currentPrimary.AuthorOrder != 1)
+        {
+            currentPrimary.AuthorOrder = 1;
+        }
+
+        if (input.Barcodes.Count > 0)
+        {
+            AddBookCopies(book, input.Barcodes, input.InitialCondition, input.Base.ShelfLocation, now);
+            book.TotalCopies += input.Barcodes.Count;
+            book.AvailableCopies += input.Barcodes.Count;
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex, "uq_book_copies_barcode"))
+        {
+            throw ApiException.Conflict(ApiErrorCodes.DuplicateBarcode, "Một hoặc nhiều mã vạch trong dãy đã tồn tại trong hệ thống.");
+        }
+
+        var contractBookId = IdConversion.ToContract(book.BookId);
+        var contractCategoryId = IdConversion.ToContract(categoryId);
+        var contractAuthorId = IdConversion.ToContract(authorId);
+        var entityId = contractBookId.ToString(CultureInfo.InvariantCulture);
+
+        // BR-36: ghi Audit sửa thông tin sách và/hoặc nhập thêm bản sao trong cùng transaction.
+        if (metadataChanged || input.Barcodes.Count == 0)
+        {
+            audit.Add(new AuditEntry(
+                AuditActions.BookUpdated,
+                EntityType: "Book",
+                EntityId: entityId,
+                Details: new
+                {
+                    before = beforeSnapshot,
+                    after = new
+                    {
+                        title = book.Title,
+                        categoryId = contractCategoryId,
+                        authorId = contractAuthorId,
+                        publisher = book.Publisher,
+                        publishYear = book.PublicationYear,
+                        price = book.Price,
+                        callNumber = book.CallNumber,
+                        shelfLocation = book.ShelfLocation,
+                        description = book.Summary,
+                        isActive = book.IsActive
+                    },
+                    note = beforeSnapshot.isActive && !book.IsActive
+                        ? "Vô hiệu hóa đầu sách."
+                        : "Cập nhật thông tin đầu sách."
+                }));
+        }
+
+        if (input.Barcodes.Count > 0)
+        {
+            audit.Add(new AuditEntry(
+                AuditActions.StockAdded,
+                EntityType: "Book",
+                EntityId: entityId,
+                Details: new
+                {
+                    before = new { totalCopies = previousTotalCopies, availableCopies = previousAvailableCopies },
+                    after = new
+                    {
+                        totalCopies = book.TotalCopies,
+                        availableCopies = book.AvailableCopies,
+                        addedCount = input.Barcodes.Count,
+                        startBarcode = input.Barcodes[0],
+                        endBarcode = input.Barcodes[^1],
+                        initialCondition = input.InitialCondition.ToString()
+                    },
+                    note = $"Nhập thêm {input.Barcodes.Count} bản sao ({input.Barcodes[0]} - {input.Barcodes[^1]})."
+                }));
+        }
+
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+
+        return ToBookDetailDto(book, contractAuthorId, authorName, contractCategoryId, categoryName);
+    }
+
+    private sealed record ValidatedBookWriteBase(
         string Title,
-        string Isbn,
         string AuthorName,
         string CategoryName,
         string? Publisher,
@@ -385,32 +507,26 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
         decimal Price,
         string? CallNumber,
         string? ShelfLocation,
-        string? Description,
+        string? Description);
+
+    private sealed record ValidatedCreateBook(
+        ValidatedBookWriteBase Base,
+        string Isbn,
         int CopyCount,
+        IReadOnlyList<string> Barcodes,
+        CopyCondition InitialCondition);
+
+    private sealed record ValidatedUpdateBook(
+        ValidatedBookWriteBase Base,
+        bool IsActive,
+        int AdditionalCopies,
         IReadOnlyList<string> Barcodes,
         CopyCondition InitialCondition);
 
     private static ValidatedCreateBook ValidateCreateRequest(CreateBookRequest request)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
-
-        var title = request.Title?.Trim() ?? string.Empty;
-        if (title.Length == 0)
-            errors[nameof(CreateBookRequest.Title)] = ["Nhập tên sách."];
-        else if (title.Length > ValidationLimits.BookTitleMaxLength)
-            errors[nameof(CreateBookRequest.Title)] = [$"Tối đa {ValidationLimits.BookTitleMaxLength} ký tự."];
-
-        var authorName = request.AuthorName?.Trim() ?? string.Empty;
-        if (authorName.Length == 0)
-            errors[nameof(CreateBookRequest.AuthorName)] = ["Nhập tác giả."];
-        else if (authorName.Length > ValidationLimits.AuthorNameMaxLength)
-            errors[nameof(CreateBookRequest.AuthorName)] = [$"Tối đa {ValidationLimits.AuthorNameMaxLength} ký tự."];
-
-        var categoryName = request.CategoryName?.Trim() ?? string.Empty;
-        if (categoryName.Length == 0)
-            errors[nameof(CreateBookRequest.CategoryName)] = ["Nhập thể loại."];
-        else if (categoryName.Length > ValidationLimits.CategoryNameMaxLength)
-            errors[nameof(CreateBookRequest.CategoryName)] = [$"Tối đa {ValidationLimits.CategoryNameMaxLength} ký tự."];
+        var baseFields = ValidateWriteBase(request, errors);
 
         var isbn = request.Isbn?.Trim() ?? string.Empty;
         if (isbn.Length == 0)
@@ -420,41 +536,11 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
         else if (TextNormalizer.NormalizeIsbn(isbn).Length == 0)
             errors[nameof(CreateBookRequest.Isbn)] = ["ISBN không hợp lệ."];
 
-        var publisher = NormalizeOptional(request.Publisher);
-        if (publisher is { Length: > ValidationLimits.PublisherMaxLength })
-            errors[nameof(CreateBookRequest.Publisher)] = [$"Tối đa {ValidationLimits.PublisherMaxLength} ký tự."];
-
-        short? publishYear = null;
-        if (request.PublishYear is { } rawYear)
-        {
-            if (rawYear is < 1000 or > 2200)
-                errors[nameof(CreateBookRequest.PublishYear)] = ["Năm xuất bản phải từ 1000 đến 2200."];
-            else
-                publishYear = (short)rawYear;
-        }
-
-        if (request.Price < 0m || request.Price > 9_999_999_999.99m)
-            errors[nameof(CreateBookRequest.Price)] = ["Giá sách phải từ 0 đến 9.999.999.999,99 ₫."];
-
-        var callNumber = NormalizeOptional(request.CallNumber);
-        if (callNumber is { Length: > ValidationLimits.CallNumberMaxLength })
-            errors[nameof(CreateBookRequest.CallNumber)] = [$"Tối đa {ValidationLimits.CallNumberMaxLength} ký tự."];
-
-        var shelfLocation = NormalizeOptional(request.ShelfLocation);
-        if (shelfLocation is { Length: > ValidationLimits.ShelfLocationMaxLength })
-            errors[nameof(CreateBookRequest.ShelfLocation)] = [$"Tối đa {ValidationLimits.ShelfLocationMaxLength} ký tự."];
-
-        var description = NormalizeOptional(request.Description);
-
         var copyCountValid = request.CopyCount is >= 1 and <= BarcodeSequence.MaxCount;
         if (!copyCountValid)
             errors[nameof(CreateBookRequest.CopyCount)] = [BarcodeSequence.CountOutOfRangeMessage];
 
-        if (!Enum.IsDefined(request.InitialCondition)
-            || request.InitialCondition is not (CopyCondition.Good or CopyCondition.MinorDamage))
-        {
-            errors[nameof(CreateBookRequest.InitialCondition)] = ["Tình trạng ban đầu chỉ nhận Good hoặc MinorDamage."];
-        }
+        ValidateInitialCondition(request.InitialCondition, errors);
 
         IReadOnlyList<string> barcodes = Array.Empty<string>();
         if (copyCountValid)
@@ -470,11 +556,167 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
         if (errors.Count > 0)
             throw ApiException.Validation(errors);
 
-        return new ValidatedCreateBook(
-            title, isbn, authorName, categoryName, publisher, publishYear,
-            request.Price, callNumber, shelfLocation, description,
-            request.CopyCount, barcodes, request.InitialCondition);
+        return new ValidatedCreateBook(baseFields, isbn, request.CopyCount, barcodes, request.InitialCondition);
     }
+
+    private static ValidatedUpdateBook ValidateUpdateRequest(UpdateBookRequest request)
+    {
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        var baseFields = ValidateWriteBase(request, errors);
+
+        var additionalValid = request.AdditionalCopies is >= 0 and <= BarcodeSequence.MaxCount;
+        if (!additionalValid)
+            errors[nameof(UpdateBookRequest.AdditionalCopies)] = [$"Số bản nhập thêm phải từ 0 đến {BarcodeSequence.MaxCount}."];
+
+        ValidateInitialCondition(request.InitialCondition, errors);
+
+        IReadOnlyList<string> barcodes = Array.Empty<string>();
+        if (additionalValid && request.AdditionalCopies > 0)
+        {
+            if (!BarcodeSequence.TryGenerate(request.StartBarcode, request.AdditionalCopies, ValidationLimits.BarcodeMaxLength, out barcodes, out var barcodeError))
+                errors[nameof(UpdateBookRequest.StartBarcode)] = [barcodeError!];
+        }
+        else if (request.AdditionalCopies > BarcodeSequence.MaxCount && string.IsNullOrWhiteSpace(request.StartBarcode))
+        {
+            errors[nameof(UpdateBookRequest.StartBarcode)] = ["Nhập mã vạch bắt đầu."];
+        }
+
+        if (errors.Count > 0)
+            throw ApiException.Validation(errors);
+
+        return new ValidatedUpdateBook(baseFields, request.IsActive, request.AdditionalCopies, barcodes, request.InitialCondition);
+    }
+
+    private static ValidatedBookWriteBase ValidateWriteBase(BookWriteRequestBase request, Dictionary<string, string[]> errors)
+    {
+        var title = request.Title?.Trim() ?? string.Empty;
+        if (title.Length == 0)
+            errors[nameof(BookWriteRequestBase.Title)] = ["Nhập tên sách."];
+        else if (title.Length > ValidationLimits.BookTitleMaxLength)
+            errors[nameof(BookWriteRequestBase.Title)] = [$"Tối đa {ValidationLimits.BookTitleMaxLength} ký tự."];
+
+        var authorName = request.AuthorName?.Trim() ?? string.Empty;
+        if (authorName.Length == 0)
+            errors[nameof(BookWriteRequestBase.AuthorName)] = ["Nhập tác giả."];
+        else if (authorName.Length > ValidationLimits.AuthorNameMaxLength)
+            errors[nameof(BookWriteRequestBase.AuthorName)] = [$"Tối đa {ValidationLimits.AuthorNameMaxLength} ký tự."];
+
+        var categoryName = request.CategoryName?.Trim() ?? string.Empty;
+        if (categoryName.Length == 0)
+            errors[nameof(BookWriteRequestBase.CategoryName)] = ["Nhập thể loại."];
+        else if (categoryName.Length > ValidationLimits.CategoryNameMaxLength)
+            errors[nameof(BookWriteRequestBase.CategoryName)] = [$"Tối đa {ValidationLimits.CategoryNameMaxLength} ký tự."];
+
+        var publisher = NormalizeOptional(request.Publisher);
+        if (publisher is { Length: > ValidationLimits.PublisherMaxLength })
+            errors[nameof(BookWriteRequestBase.Publisher)] = [$"Tối đa {ValidationLimits.PublisherMaxLength} ký tự."];
+
+        short? publishYear = null;
+        if (request.PublishYear is { } rawYear)
+        {
+            if (rawYear is < 1000 or > 2200)
+                errors[nameof(BookWriteRequestBase.PublishYear)] = ["Năm xuất bản phải từ 1000 đến 2200."];
+            else
+                publishYear = (short)rawYear;
+        }
+
+        if (request.Price < 0m || request.Price > 9_999_999_999.99m)
+            errors[nameof(BookWriteRequestBase.Price)] = ["Giá sách phải từ 0 đến 9.999.999.999,99 ₫."];
+
+        var callNumber = NormalizeOptional(request.CallNumber);
+        if (callNumber is { Length: > ValidationLimits.CallNumberMaxLength })
+            errors[nameof(BookWriteRequestBase.CallNumber)] = [$"Tối đa {ValidationLimits.CallNumberMaxLength} ký tự."];
+
+        var shelfLocation = NormalizeOptional(request.ShelfLocation);
+        if (shelfLocation is { Length: > ValidationLimits.ShelfLocationMaxLength })
+            errors[nameof(BookWriteRequestBase.ShelfLocation)] = [$"Tối đa {ValidationLimits.ShelfLocationMaxLength} ký tự."];
+
+        var description = NormalizeOptional(request.Description);
+
+        return new ValidatedBookWriteBase(
+            title, authorName, categoryName, publisher, publishYear,
+            request.Price, callNumber, shelfLocation, description);
+    }
+
+    private static void ValidateInitialCondition(CopyCondition initialCondition, Dictionary<string, string[]> errors)
+    {
+        if (!Enum.IsDefined(initialCondition)
+            || initialCondition is not (CopyCondition.Good or CopyCondition.MinorDamage))
+        {
+            errors[nameof(CreateBookRequest.InitialCondition)] = ["Tình trạng ban đầu chỉ nhận Good hoặc MinorDamage."];
+        }
+    }
+
+    private async Task EnsureNoDuplicateBarcodesAsync(IReadOnlyList<string> barcodes, CancellationToken ct)
+    {
+        var existingBarcode = await db.BookCopies.AsNoTracking()
+            .Where(c => barcodes.Contains(c.Barcode))
+            .OrderBy(c => c.Barcode)
+            .Select(c => c.Barcode)
+            .FirstOrDefaultAsync(ct);
+
+        if (existingBarcode is not null)
+            throw ApiException.Conflict(ApiErrorCodes.DuplicateBarcode, $"Mã vạch '{existingBarcode}' đã tồn tại trong hệ thống.");
+    }
+
+    private void AddBookCopies(Book book, IReadOnlyList<string> barcodes, CopyCondition initialCondition, string? shelfLocation, DateTimeOffset now)
+    {
+        var acquiredDate = VietnamCalendar.ToLocalDate(now);
+        var (floorLabel, shelfLabel) = ParseShelfLocation(shelfLocation);
+
+        foreach (var barcode in barcodes)
+        {
+            var copy = new BookCopy
+            {
+                Barcode = barcode,
+                ConditionStatus = initialCondition,
+                Status = CopyStatus.Available,
+                FloorLabel = floorLabel,
+                ShelfLabel = shelfLabel,
+                AcquiredAt = acquiredDate,
+                CreatedAt = now
+            };
+            if (book.BookId > 0)
+            {
+                copy.BookId = book.BookId;
+                db.BookCopies.Add(copy);
+            }
+            else
+            {
+                book.Copies.Add(copy);
+            }
+        }
+    }
+
+    private static BookDetailDto ToBookDetailDto(
+        Book book,
+        int contractAuthorId,
+        string authorName,
+        int contractCategoryId,
+        string categoryName) => new()
+    {
+        BookId = IdConversion.ToContract(book.BookId),
+        Title = book.Title,
+        Isbn = book.Isbn,
+        AuthorId = contractAuthorId,
+        AuthorName = authorName,
+        CategoryId = contractCategoryId,
+        CategoryName = categoryName,
+        PublishYear = book.PublicationYear,
+        CallNumber = book.CallNumber,
+        CoverImageUrl = book.CoverImageUrl,
+        TotalCopies = book.TotalCopies,
+        AvailableCopies = book.AvailableCopies,
+        AvailabilityStatus = BookAvailabilityRules.GetStatus(book.AvailableCopies),
+        RatingAverage = book.RatingAverage,
+        Publisher = book.Publisher,
+        Price = book.Price,
+        ShelfLocation = book.ShelfLocation,
+        Description = book.Summary,
+        IsActive = book.IsActive,
+        IsWishlisted = null,
+        CanReview = null
+    };
 
     private async Task<(long CategoryId, string CategoryName)> FindOrCreateCategoryAsync(
         string categoryName, IDbContextTransaction tx, CancellationToken ct)
@@ -501,7 +743,7 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
         catch (DbUpdateException ex) when (IsUniqueViolation(ex, "uq_categories_name_lower"))
         {
             await tx.RollbackToSavepointAsync(savepoint, ct);
-            db.ChangeTracker.Clear();
+            db.Entry(created).State = EntityState.Detached;
 
             var winner = await LoadMatchingCategoryAsync(normalized, ct);
             if (winner is not null)
