@@ -129,6 +129,10 @@
                     <controls:FormField Grid.Row="5" Grid.Column="0" Label="{Binding CopiesLabel}" ErrorText="{Binding CopiesError}" Margin="0,0,8,14">
                         <TextBox Style="{StaticResource AppTextBox}" Text="{Binding CopiesText, UpdateSourceTrigger=PropertyChanged}" />
                     </controls:FormField>
+                    <controls:FormField Grid.Row="5" Grid.Column="1" Label="Mã vạch bắt đầu" ErrorText="{Binding BarcodeError}" Margin="8,0,0,14">
+                        <TextBox Style="{StaticResource AppTextBox}" helpers:InputAssist.Hint="vd. LB-000101 (khi nhập bản &gt; 0)"
+                                 Text="{Binding StartBarcode, UpdateSourceTrigger=PropertyChanged}" />
+                    </controls:FormField>
 
                     <controls:FormField Grid.Row="6" Grid.ColumnSpan="2" Label="Mô tả" Margin="0">
                         <TextBox Style="{StaticResource AppTextBox}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="110" VerticalContentAlignment="Top"

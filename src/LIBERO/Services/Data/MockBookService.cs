@@ -140,6 +140,9 @@ public sealed class MockBookService : IBookService
             : $"Đã cập nhật “{book.Title}”.");
     }
 
+    public Task<ServiceResult<Book>> AddCopiesAsync(string bookId, int copies, string? startBarcode, CancellationToken cancellationToken = default)
+        => AddCopiesAsync(bookId, copies, cancellationToken);
+
     public async Task<ServiceResult<Book>> AddCopiesAsync(string bookId, int copies, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
