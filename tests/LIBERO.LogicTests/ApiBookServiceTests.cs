@@ -914,6 +914,17 @@ public static class ApiBookServiceTests
             if (pathAndQuery.Contains("boom"))
                 return Task.FromResult(JsonResponse(HttpStatusCode.InternalServerError, new ApiError { Status = 500, Message = "err" }));
 
+            if (pathAndQuery.Contains("isbn=---"))
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.BadRequest, new ApiError
+                {
+                    Status = 400,
+                    Code = ApiErrorCodes.ValidationFailed,
+                    Message = "Dữ liệu không hợp lệ.",
+                    FieldErrors = new Dictionary<string, string[]> { ["Isbn"] = ["ISBN không hợp lệ."] }
+                }));
+            }
+
             return Task.FromResult(JsonResponse(HttpStatusCode.NotFound, new ApiError { Status = 404, Message = "Không tìm thấy." }));
         });
 
@@ -928,6 +939,10 @@ public static class ApiBookServiceTests
 
         var missingIsbn = Await(svc.GetBookByCodeAsync("978-0-00-000000-0"));
         Check(missingIsbn.Success && missingIsbn.Value is null, "GetBookByCodeAsync nhận 404 → Ok(null)");
+
+        var notAnIsbn = Await(svc.GetBookByCodeAsync("---"));
+        Check(notAnIsbn.Success && notAnIsbn.Value is null,
+            "GetBookByCodeAsync chuỗi không phải ISBN (server 400) → Ok(null) để vào luồng 'chưa có, tạo mới'");
 
         var errIsbn = Await(svc.GetBookByCodeAsync("boom"));
         Check(!errIsbn.Success && errIsbn.Message == ApiFailure.ServerMessage, "GetBookByCodeAsync nhận 500 → Fail");
@@ -1045,8 +1060,13 @@ public static class ApiBookServiceTests
         var updated = Await(svc.UpdateBookAsync("101", draftEdit));
         Check(updated.Success && updated.Value?.Title == "Sách Đã Sửa", "UpdateBookAsync Copies=0 không đòi StartBarcode");
         var updatePayload = JsonSerializer.Deserialize<UpdateBookRequest>(stub.RequestBodies[^1]!, Web)!;
-        Check(updatePayload.IsActive && updatePayload.AdditionalCopies == 0 && updatePayload.StartBarcode is null,
-            "UpdateBookAsync gửi IsActive=true, AdditionalCopies=0, StartBarcode=null");
+        Check(!updatePayload.IsActive && updatePayload.AdditionalCopies == 0 && updatePayload.StartBarcode is null,
+            "UpdateBookAsync giữ nguyên IsActive hiện tại (sách đang ẩn không tự hiện lại), AdditionalCopies=0, StartBarcode=null");
+
+        var requestsBefore404 = stub.Requests.Count;
+        var update404 = Await(svc.UpdateBookAsync("404", draftEdit));
+        Check(!update404.Success && stub.Requests.Skip(requestsBefore404).All(r => r.Method == HttpMethod.Get),
+            "UpdateBookAsync không đọc được sách (404) → Fail và không gửi PUT");
 
         var addCopiesMissingBarcode = Await(svc.AddCopiesAsync("101", 2));
         Check(!addCopiesMissingBarcode.Success, "AddCopiesAsync 3 tham số thiếu StartBarcode → Fail rõ ràng");
