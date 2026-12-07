@@ -24,12 +24,13 @@ public interface ICatalogService
     Task<PagedResult<BookSummaryDto>> SearchBooksAsync(BookSearchQuery query, UserRole callerRole, CancellationToken ct = default);
     Task<BookDetailDto> GetBookByIdAsync(int bookId, UserRole callerRole, CancellationToken ct = default);
     Task<BookLookupResultDto> LookupBookAsync(BookLookupQuery query, CancellationToken ct = default);
+    Task<InventoryStatsDto> GetInventoryStatsAsync(CancellationToken ct = default);
     Task<BookDetailDto> CreateBookAsync(CreateBookRequest request, CancellationToken ct = default);
     Task<BookDetailDto> UpdateBookAsync(int bookId, UpdateBookRequest request, CancellationToken ct = default);
 }
 
 /// <summary>
-/// Truy vấn và quản lý danh mục sách, thể loại (BE-201, BE-202, BE-203, BE-204).
+/// Truy vấn và quản lý danh mục sách, thể loại (BE-201, BE-202, BE-203, BE-204, BE-205).
 /// </summary>
 public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, TimeProvider time) : ICatalogService
 {
@@ -235,6 +236,41 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
             Book = detail,
             Copy = ToBookCopyDto(selectedCopy)
         };
+    }
+
+    public async Task<InventoryStatsDto> GetInventoryStatsAsync(CancellationToken ct = default)
+    {
+        // Đếm toàn kho trên book_copies (D-07, D-26, BR-18): không lọc theo IsActive hay bộ lọc tìm kiếm.
+        var stats = await db.BookCopies
+            .AsNoTracking()
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                TotalCopies = g.Count(),
+                AvailableCopies = g.Count(c => c.Status == CopyStatus.Available),
+                BorrowedOrReservedCopies = g.Count(c => c.Status == CopyStatus.Borrowed || c.Status == CopyStatus.Reserved),
+                DamagedCopies = g.Count(c => c.ConditionStatus == CopyCondition.Damaged),
+                LostCopies = g.Count(c => c.ConditionStatus == CopyCondition.Lost)
+            })
+            .SingleOrDefaultAsync(ct);
+
+        return stats is null
+            ? new InventoryStatsDto
+            {
+                TotalCopies = 0,
+                AvailableCopies = 0,
+                BorrowedOrReservedCopies = 0,
+                DamagedCopies = 0,
+                LostCopies = 0
+            }
+            : new InventoryStatsDto
+            {
+                TotalCopies = stats.TotalCopies,
+                AvailableCopies = stats.AvailableCopies,
+                BorrowedOrReservedCopies = stats.BorrowedOrReservedCopies,
+                DamagedCopies = stats.DamagedCopies,
+                LostCopies = stats.LostCopies
+            };
     }
 
     private async Task<BookDetailDto> LoadBookDetailAsync(long dbBookId, bool includeInactive, CancellationToken ct)
