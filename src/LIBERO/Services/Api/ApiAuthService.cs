@@ -10,7 +10,7 @@ namespace LIBERO.Services.Api;
 /// <summary>
 /// FE-101: đăng nhập qua <c>POST /api/auth/login</c> rồi <c>GET /api/me</c> lấy họ tên và email thật (CONTRACT_MAPPING #1, #6).
 /// Các thao tác còn lại của <see cref="IAuthService"/>
-/// (đăng ký, khôi phục mật khẩu) chưa có endpoint nên trả thất bại rõ ràng thay vì giả thành công: tắt cờ <c>Api:UseAuth</c> để dùng mock.
+/// (khôi phục mật khẩu) chưa có endpoint nên trả thất bại rõ ràng thay vì giả thành công: tắt cờ <c>Api:UseAuth</c> để dùng mock.
 /// <para>
 /// Thành công thì ghi token vào <see cref="ITokenStore"/> <b>trước</b> khi trả kết quả (giao diện bắt đầu phiên sau đó, xem
 /// <see cref="SessionTokenBinding"/>). Mã người dùng lấy từ claim <c>sub</c> của JWT (chỉ đọc, client không kiểm chữ ký: server mới là
@@ -69,8 +69,25 @@ public sealed class ApiAuthService(ApiClient api, ITokenStore tokens) : IAuthSer
         return AuthResult.Ok(new AuthenticatedUser(ApiIds.ToUi(me.UserId), me.FullName, me.Email, role));
     }
 
-    public Task<AuthResult> RegisterAsync(RegistrationRequest request, CancellationToken cancellationToken = default)
-        => Task.FromResult(AuthResult.Fail(NotConnectedMessage));
+    /// <summary>
+    /// UC-02, <c>POST /api/auth/register</c> (CONTRACT_MAPPING #2). Đăng ký không đăng nhập và không giữ token: thành công trả <see cref="AuthResult.Ok()"/>
+    /// như mock, người dùng đăng nhập sau đó. Vai trò và mã người dùng do server quyết định, request không mang hai trường này.
+    /// Lỗi 409 (<c>DUPLICATE_EMAIL</c>, <c>DUPLICATE_IDENTITY_NUMBER</c>) và 400 hiện thông báo tiếng Việt của server.
+    /// </summary>
+    public async Task<AuthResult> RegisterAsync(RegistrationRequest request, CancellationToken cancellationToken = default)
+    {
+        var body = new RegisterRequest
+        {
+            FullName = (request.FullName ?? string.Empty).Trim(),
+            Email = (request.Email ?? string.Empty).Trim(),
+            Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Replace(" ", string.Empty),
+            IdentityNumber = (request.IdNumber ?? string.Empty).Trim(),
+            Password = request.Password ?? string.Empty // gửi nguyên văn, không cắt khoảng trắng
+        };
+
+        var result = await api.PostAsync<UserDto>("api/auth/register", body, cancellationToken);
+        return result.IsSuccess ? AuthResult.Ok() : AuthResult.Fail(FailureMessage(result.Failure!));
+    }
 
     public Task<AuthResult> RequestPasswordResetAsync(string email, CancellationToken cancellationToken = default)
         => Task.FromResult(AuthResult.Fail(NotConnectedMessage));

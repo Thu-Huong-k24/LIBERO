@@ -12,15 +12,15 @@
 | # | Method | Route | Quyền | Nguồn | Request | Response | Lỗi (HTTP + `Code`) | Phase BE | Trạng thái BE | Quyết định |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | POST | `/api/auth/login` | Public | SDD | LoginRequest | LoginResponse | 401 INVALID_CREDENTIALS; 403 ACCOUNT_LOCKED | 1 | Đã triển khai | D-A3, D-12 |
-| 2 | POST | `/api/auth/register` | Public | SDD | RegisterRequest | UserDto (201) | 400 VALIDATION_FAILED; 409 DUPLICATE_EMAIL / DUPLICATE_IDENTITY_NUMBER | 1 | Chưa triển khai |  |
+| 2 | POST | `/api/auth/register` | Public | SDD | RegisterRequest | UserDto (201) | 400 VALIDATION_FAILED; 409 DUPLICATE_EMAIL / DUPLICATE_IDENTITY_NUMBER | 1 | Đã triển khai |  |
 | 3 | POST | `/api/auth/forgot-password` | Public | SDD | ForgotPasswordRequest | 200 trống | 400; 404 (email không tồn tại, UC-03 3a) | 1 | Chưa triển khai |  |
 | 4 | POST | `/api/auth/verify-otp` | Public | SDD | VerifyOtpRequest | 200 trống | 400 INVALID_OTP (+FieldErrors.Otp) | 1 | Chưa triển khai | D-11 |
 | 5 | POST | `/api/auth/reset-password` | Public | SDD | ResetPasswordRequest | 200 trống | 400 INVALID_OTP / VALIDATION_FAILED | 1 | Chưa triển khai | D-11 |
 | 6 | GET | `/api/me` | All | SDD | — | UserDto | 401 | 1 | Đã triển khai |  |
 | 7 | PUT | `/api/me` | All | SDD | UpdateProfileRequest | UserDto | 400; 409 DUPLICATE_EMAIL | 1 | Đã triển khai | D-09 |
 | 8 | PUT | `/api/me/password` | All | SDD | ChangePasswordRequest | 200 trống | 400; 409 WRONG_CURRENT_PASSWORD | 1 | Đã triển khai | D-09 |
-| 9 | GET | `/api/admin/users` | Admin | SDD | UserSearchQuery | PagedResult<AdminUserDto> | 401; 403 | 1 | Chưa triển khai |  |
-| 10 | POST | `/api/admin/users` | Admin | SDD | CreateUserRequest | AdminUserDto (201) | 400; 409 DUPLICATE_EMAIL | 1 | Chưa triển khai |  |
+| 9 | GET | `/api/admin/users` | Admin | SDD | UserSearchQuery | PagedResult<AdminUserDto> | 401; 403 | 1 | Đã triển khai |  |
+| 10 | POST | `/api/admin/users` | Admin | SDD | CreateUserRequest | AdminUserDto (201) | 400; 409 DUPLICATE_EMAIL | 1 | Đã triển khai |  |
 | 11 | PUT | `/api/admin/users/{id}` | Admin | SDD | UpdateUserRequest | AdminUserDto | 400; 404; 409 DUPLICATE_EMAIL | 1 | Chưa triển khai |  |
 | 12 | PUT | `/api/admin/users/{id}/lock` | Admin | SDD | SetUserLockRequest | AdminUserDto | 400; 404; 409 CANNOT_LOCK_SELF | 1 | Chưa triển khai |  |
 | 13 | GET | `/api/books/search` | Reader, Librarian | SDD | BookSearchQuery | PagedResult<BookSummaryDto> | 401 | 1 | Đã triển khai |  |

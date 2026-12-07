@@ -30,6 +30,13 @@ dotnet user-secrets set "Jwt:Key" "<chuỗi ngẫu nhiên >= 32 ký tự>"
 
 - `GET/PUT /api/me` và `PUT /api/me/password` (mọi vai trò): danh tính lấy từ JWT, không nhận `UserId`. `PUT /me` chỉ đổi họ tên, số điện thoại và (tùy chọn) email; email trùng → 409 `DUPLICATE_EMAIL`. Đổi mật khẩu: sai mật khẩu hiện tại → 409 `WRONG_CURRENT_PASSWORD`, mật khẩu mới ≥ 8 ký tự và khác mật khẩu cũ. Ghi Audit "Cập nhật hồ sơ", "Đổi mật khẩu", "Đổi mật khẩu thất bại" (không chứa mật khẩu). Xem D-35 về giới hạn còn mở (chưa có giới hạn tần suất cho việc dò mật khẩu hiện tại).
 
+## Đăng ký và quản lý người dùng của Admin (BE-102, BE-105 phần 1)
+
+- `POST /api/auth/register` (công khai, giới hạn tần suất `public-auth`): tạo Độc giả `Active`; vai trò và `UserCode` do server quyết định (request không nhận hai trường này, trường thừa bị bỏ qua). Email lưu chữ thường; trùng Email → 409 `DUPLICATE_EMAIL`, trùng IdentityNumber → 409 `DUPLICATE_IDENTITY_NUMBER`; mật khẩu 8–128 ký tự (BR-27). Audit "Tạo tài khoản" có người thực hiện là chính tài khoản mới, không chứa mật khẩu.
+- `GET /api/admin/users` (Admin): phân trang phía server (`pageSize` 1–100, mặc định 8, sắp theo `UserId` tăng), lọc `role`, `status`, tìm `query` theo mã/họ tên/email không phân biệt hoa thường và dấu (dùng hàm DB `fn_normalize_search_text`, ký tự `%`/`_`/`\` được coi là chữ thường). Tên tham số action **không** được là `query` (xem ghi chú trong `AdminUsersController`).
+- `POST /api/admin/users` (Admin): tạo tài khoản, `UserCode` sinh theo tiền tố (Reader `22`+6 số, Librarian `NV`+4 số, Admin `AD`+4 số; số lớn nhất hiện có + 1, D-15). Hai request cùng tiền tố được xếp hàng bằng khóa tư vấn `pg_advisory_xact_lock` trong transaction nên không bao giờ nhận cùng mã. `SendActivationEmail` xếp một thư vào hàng đợi trong cùng transaction (D-29), thư **không** chứa mật khẩu tạm. `CreateUserRequest` không có số điện thoại nên tài khoản do Admin tạo chưa có điện thoại.
+- Phần 2 (`PUT /admin/users/{id}` và `/lock`) chưa làm.
+
 ## Gói đã kiểm tra trên net10.0 (D-A2)
 
 EF Core 10.0.15, Npgsql.EntityFrameworkCore.PostgreSQL 10.0.4, JwtBearer 10.0.15, BCrypt.Net-Next 4.2.0.
