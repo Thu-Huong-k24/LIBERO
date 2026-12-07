@@ -16,6 +16,7 @@ using LIBERO.ViewModels.Reader;
 using LIBERO.ViewModels.Shell;
 using static LIBERO.LogicTests.T;
 using BookAvailabilityStatus = LIBERO.Contracts.Books.BookAvailabilityStatus;
+using BookDetailDto = LIBERO.Contracts.Books.BookDetailDto;
 using BookSummaryDto = LIBERO.Contracts.Books.BookSummaryDto;
 using CategoryDto = LIBERO.Contracts.Books.CategoryDto;
 using ContractPagedBooks = LIBERO.Contracts.Common.PagedResult<LIBERO.Contracts.Books.BookSummaryDto>;
@@ -25,10 +26,10 @@ using V = LIBERO.LogicTests.Phase7VmTests;
 namespace LIBERO.LogicTests;
 
 /// <summary>
-/// FE-201 (phần 1): kiểm thử adapter <see cref="ApiBookService"/> (tìm kiếm sách &amp; thể loại) trong LogicHarness:
+/// FE-201: kiểm thử adapter <see cref="ApiBookService"/> (tìm kiếm sách, thể loại và chi tiết sách) trong LogicHarness:
 /// ánh xạ DTO → model UI, đổi id int ↔ string, truy vấn/lọc/phân trang, kẹp trang ngoài phạm vi, xuất CSV phân trang lớn,
-/// TTL &amp; khử trùng danh mục, fallback mock cho hàm chưa có endpoint, từng loại lỗi (401, 403, 400, 409, 500, mất mạng),
-/// cờ <c>Api:UseCatalog</c> và nối với ViewModel.
+/// TTL &amp; khử trùng danh mục, chi tiết sách (404 → null, id sai → Fail), fallback mock cho hàm chưa có endpoint,
+/// từng loại lỗi (401, 403, 400, 409, 500, mất mạng), cờ <c>Api:UseCatalog</c> và nối với ViewModel.
 /// </summary>
 public static class ApiBookServiceTests
 {
@@ -39,6 +40,7 @@ public static class ApiBookServiceTests
     {
         CategoriesMappingAndCache();
         SearchQueryAndDtoMapping();
+        BookDetailMappingAndErrors();
         LargePageExportPagination();
         OutOfRangePageClamping();
         BookModelBackwardCompatibilityAndGuards();
@@ -134,6 +136,48 @@ public static class ApiBookServiceTests
         AvailableCopies = availableCopies,
         AvailabilityStatus = status,
         RatingAverage = rating
+    };
+
+    private static BookDetailDto SampleBookDetailDto(
+        int id = 42,
+        string title = "Giải thuật và Lập trình",
+        string isbn = "978-604-0-00101-1",
+        string author = "Đỗ Xuân Lôi",
+        string category = "Công nghệ thông tin",
+        int? year = 2022,
+        string? callNumber = "005.1 DO",
+        string? coverUrl = "https://cdn.example.com/covers/42.png",
+        int totalCopies = 6,
+        int availableCopies = 4,
+        BookAvailabilityStatus status = BookAvailabilityStatus.Available,
+        decimal rating = 4.5m,
+        string? publisher = "NXB Khoa học Kỹ thuật",
+        decimal price = 145_000m,
+        string? shelfLocation = "Tầng 3 · A2",
+        string? description = "Giáo trình giải thuật.",
+        bool isActive = true) => new()
+    {
+        BookId = id,
+        Title = title,
+        Isbn = isbn,
+        AuthorId = 11,
+        AuthorName = author,
+        CategoryId = 3,
+        CategoryName = category,
+        PublishYear = year,
+        CallNumber = callNumber,
+        CoverImageUrl = coverUrl,
+        TotalCopies = totalCopies,
+        AvailableCopies = availableCopies,
+        AvailabilityStatus = status,
+        RatingAverage = rating,
+        Publisher = publisher,
+        Price = price,
+        ShelfLocation = shelfLocation,
+        Description = description,
+        IsActive = isActive,
+        IsWishlisted = null,
+        CanReview = null
     };
 
     private static Dictionary<string, string> ParseQuery(Uri uri)
@@ -321,6 +365,113 @@ public static class ApiBookServiceTests
         Await(svcDefault.GetBooksAsync(new BookQuery(Page: 0, PageSize: 0)));
         Eq("http://localhost:5080/api/books/search?page=1&pageSize=1", stubDefault.Requests[0].RequestUri!.ToString(),
             "truy vấn rỗng không gửi query/categoryId/status và kẹp page/pageSize >= 1");
+    }
+
+    // ---------- Chi tiết sách (FE-201 phần 2) ----------
+
+    private static void BookDetailMappingAndErrors()
+    {
+        Group("FE-201 · ApiBookService.GetBookAsync & ánh xạ BookDetailDto → Book");
+
+        // 1) Happy path ánh xạ đầy đủ trường BookDetailDto
+        var (svc, _, _, _, stub) = NewService(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/api/books/42")
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleBookDetailDto()));
+            if (req.RequestUri.AbsolutePath == "/api/books/99")
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleBookDetailDto(
+                    id: 99,
+                    year: null,
+                    callNumber: null,
+                    coverUrl: " ",
+                    totalCopies: 3,
+                    availableCopies: 2,
+                    status: BookAvailabilityStatus.Available, // kiểm client tin cậy AvailabilityStatus
+                    publisher: null,
+                    price: 0m,
+                    shelfLocation: null,
+                    description: null)));
+            }
+
+            return Task.FromResult(JsonResponse(HttpStatusCode.NotFound, new ApiError { Status = 404, Message = "Không tìm thấy đầu sách." }));
+        });
+
+        var res42 = Await(svc.GetBookAsync("42"));
+        Check(res42.Success && res42.Value is not null, "tải chi tiết sách 42 thành công");
+        Eq(HttpMethod.Get, stub.Requests[0].Method, "dùng GET");
+        Eq("http://localhost:5080/api/books/42", stub.Requests[0].RequestUri?.ToString(), "đúng route api/books/{id}");
+        Eq("jwt-reader", stub.Requests[0].Headers.Authorization?.Parameter, "gắn Bearer token");
+
+        var b42 = res42.Value!;
+        Eq("42", b42.Id, "BookId 42 → '42'");
+        Eq("Giải thuật và Lập trình", b42.Title, "Title");
+        Eq("978-604-0-00101-1", b42.Isbn, "Isbn");
+        Eq("Đỗ Xuân Lôi", b42.Author, "AuthorName → Author");
+        Eq("Công nghệ thông tin", b42.Category, "CategoryName → Category");
+        Eq(2022, b42.Year, "PublishYear → Year");
+        Eq("005.1 DO", b42.CallNumber, "CallNumber");
+        Eq("https://cdn.example.com/covers/42.png", b42.CoverImagePath, "CoverImageUrl → CoverImagePath");
+        Eq(6, b42.TotalCopies, "TotalCopies");
+        Eq(4, b42.AvailableCopies, "AvailableCopies");
+        Eq(StockStatus.Available, b42.StockStatus, "StockStatus");
+        Eq(4.5, b42.Rating, "Rating");
+        Eq("NXB Khoa học Kỹ thuật", b42.Publisher, "Publisher");
+        Eq(145_000m, b42.Price, "Price");
+        Eq("Tầng 3 · A2", b42.Shelf, "ShelfLocation → Shelf");
+        Eq("Giáo trình giải thuật.", b42.Description, "Description");
+        Eq(0, b42.Copies.Count, "không tự sinh BookCopy giả");
+
+        // 2) Trường nullable trên BookDetailDto
+        var res99 = Await(svc.GetBookAsync("99"));
+        Check(res99.Success && res99.Value is not null, "tải chi tiết sách 99 có trường nullable");
+        var b99 = res99.Value!;
+        Eq(0, b99.Year, "PublishYear null → 0");
+        Eq(string.Empty, b99.CallNumber, "CallNumber null → rỗng");
+        Check(b99.CoverImagePath is null, "CoverImageUrl trắng → null");
+        Eq(string.Empty, b99.Publisher, "Publisher null → rỗng");
+        Eq(string.Empty, b99.Shelf, "ShelfLocation null → rỗng");
+        Eq(string.Empty, b99.Description, "Description null → rỗng");
+        Eq(StockStatus.Available, b99.StockStatus, "tin cậy AvailabilityStatus từ server");
+
+        // 3) 404 NotFound → thành công với Value = null (D-33)
+        var resNotFound = Await(svc.GetBookAsync("9999"));
+        Check(resNotFound.Success && resNotFound.Value is null, "404 → Success=true và Value=null (D-33)");
+
+        // 4) Id không hợp lệ → Fail, không gửi HTTP request
+        stub.Requests.Clear();
+        foreach (var bad in new[] { "", " ", "abc", "-1", "0", "B001" })
+        {
+            var invalid = Await(svc.GetBookAsync(bad));
+            Check(!invalid.Success && !string.IsNullOrWhiteSpace(invalid.Message), $"id '{bad}' → Fail rõ ràng");
+        }
+        Eq(0, stub.Requests.Count, "id không hợp lệ không gửi request lên API");
+
+        // 5) Lỗi 401, 403 ACCOUNT_LOCKED, 403, 500, mất mạng cho GetBookAsync
+        var (s401, sess401, tok401, _, _) = NewService(_ => Task.FromResult(JsonResponse(
+            HttpStatusCode.Unauthorized, new ApiError { Status = 401, Message = "Phiên hết hạn." })));
+        var r401 = Await(s401.GetBookAsync("42"));
+        Check(!r401.Success && !sess401.IsSignedIn && tok401.Token is null, "GetBookAsync 401 → Fail và đăng xuất");
+
+        var (sLocked, sessLocked, tokLocked, _, _) = NewService(_ => Task.FromResult(JsonResponse(
+            HttpStatusCode.Forbidden, new ApiError { Status = 403, Message = "Khóa.", Code = ApiErrorCodes.AccountLocked })));
+        var rLocked = Await(sLocked.GetBookAsync("42"));
+        Check(!rLocked.Success && rLocked.ErrorCode == ApiErrorCodes.AccountLocked && !sessLocked.IsSignedIn && tokLocked.Token is null,
+            "GetBookAsync 403 ACCOUNT_LOCKED → Fail kèm Code và đăng xuất");
+
+        var (s403, sess403, _, _, _) = NewService(_ => Task.FromResult(JsonResponse(
+            HttpStatusCode.Forbidden, new ApiError { Status = 403, Message = "Không có quyền." })));
+        var r403 = Await(s403.GetBookAsync("42"));
+        Check(!r403.Success && sess403.IsSignedIn, "GetBookAsync 403 → Fail và giữ phiên");
+
+        var (s500, _, _, _, _) = NewService(_ => Task.FromResult(JsonResponse(
+            HttpStatusCode.InternalServerError, new ApiError { Status = 500, Message = "DB crash" })));
+        var r500 = Await(s500.GetBookAsync("42"));
+        Check(!r500.Success && r500.Message == ApiFailure.ServerMessage, "GetBookAsync 500 → Fail thông báo chung");
+
+        var (sNet, _, _, _, _) = NewService(_ => throw new HttpRequestException("offline"));
+        var rNet = Await(sNet.GetBookAsync("42"));
+        Check(!rNet.Success && rNet.Message == ApiFailure.NetworkMessage, "GetBookAsync mất mạng → Fail NetworkMessage");
     }
 
     // ---------- Xuất CSV / PageSize > 100 ----------
@@ -533,30 +684,36 @@ public static class ApiBookServiceTests
 
     private static void CancellationAndFallbackDelegation()
     {
-        Group("FE-201 · Hủy chủ động & ủy quyền fallback cho hàm chưa có endpoint (BE-202..205)");
+        Group("FE-201 · Hủy chủ động & ủy quyền fallback cho hàm chưa có endpoint (BE-203..205)");
         MockDataSeed.Reset();
 
         var (svc, _, _, toasts, stub) = NewService(_ => throw new TaskCanceledException());
         using var cts = new CancellationTokenSource();
         cts.Cancel();
-        var cancelled = false;
+        var cancelledSearch = false;
         try
         {
             Await(svc.GetBooksAsync(new BookQuery(), cts.Token));
         }
         catch (OperationCanceledException)
         {
-            cancelled = true;
+            cancelledSearch = true;
         }
 
-        Check(cancelled, "hủy chủ động ném OperationCanceledException");
+        var cancelledDetail = false;
+        try
+        {
+            Await(svc.GetBookAsync("42", cts.Token));
+        }
+        catch (OperationCanceledException)
+        {
+            cancelledDetail = true;
+        }
+
+        Check(cancelledSearch && cancelledDetail, "hủy chủ động GetBooksAsync và GetBookAsync đều ném OperationCanceledException");
         Eq(0, toasts.Shown.Count, "hủy chủ động không bắn toast lỗi");
 
         stub.Requests.Clear();
-        var mockBook = Await(svc.GetBookAsync("B001"));
-        Check(mockBook.Success && mockBook.Value?.Id == "B001", "GetBookAsync ủy quyền fallback tìm được sách mock");
-        var missingApiBook = Await(svc.GetBookAsync("42"));
-        Check(missingApiBook.Success && missingApiBook.Value is null, "GetBookAsync với id chưa có trong mock trả Ok(null) thay vì báo lỗi");
         Check(Await(svc.GetStockSummaryAsync()).Success, "GetStockSummaryAsync ủy quyền fallback thành công");
         Check(Await(svc.GetLowStockBooksAsync(3)).Success, "GetLowStockBooksAsync ủy quyền fallback thành công");
         Check(Await(svc.GetFeaturedBooksAsync(5)).Success, "GetFeaturedBooksAsync ủy quyền fallback thành công");
@@ -595,10 +752,32 @@ public static class ApiBookServiceTests
             .Select(i => SampleBookDto(id: i, title: $"Sách CNTT {i}"))
             .ToArray();
 
+        var failDetail = false;
         var (svc, _, _, _, stub) = NewService(req =>
         {
             if (req.RequestUri!.AbsolutePath == "/api/categories")
                 return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleCategories()));
+
+            if (req.RequestUri.AbsolutePath == "/api/books/77")
+            {
+                if (failDetail)
+                    return Task.FromResult(JsonResponse(HttpStatusCode.InternalServerError, new ApiError { Status = 500, Message = "boom" }));
+
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleBookDetailDto(
+                    id: 77,
+                    title: "Kinh tế học vi mô",
+                    category: "Kinh tế",
+                    totalCopies: 4,
+                    availableCopies: 1,
+                    status: BookAvailabilityStatus.Limited,
+                    publisher: "NXB Đại học Kinh tế",
+                    price: 92_000m,
+                    shelfLocation: "Tầng 2 · K3",
+                    description: "Giáo trình vi mô.")));
+            }
+
+            if (req.RequestUri.AbsolutePath == "/api/books/999")
+                return Task.FromResult(JsonResponse(HttpStatusCode.NotFound, new ApiError { Status = 404, Message = "Không tìm thấy đầu sách." }));
 
             if (failSearch)
                 return Task.FromResult(JsonResponse(HttpStatusCode.InternalServerError, new ApiError { Status = 500, Message = "boom" }));
@@ -663,9 +842,29 @@ public static class ApiBookServiceTests
         V.WaitFor(() => !librarianDash.IsLoading);
         Check(!librarianDash.HasError, "LibrarianDashboardViewModel không lỗi khi bật ApiBookService");
 
-        var detailMissing = new BookDetailViewModel(svc, new MockReservationService(), new MockFavoriteService(), new V.FakeSession(), new V.FakeDialogs(), new V.FakeToasts(), new V.FakeNav(), "77");
-        V.WaitFor(() => !detailMissing.IsLoading);
-        Check(!detailMissing.HasError && detailMissing.IsNotFound,
-            "BookDetailViewModel mở id API chưa có BE-202 hiện 'Không tìm thấy' thay vì văng lỗi");
+        var detailLoaded = new BookDetailViewModel(svc, new MockReservationService(), new MockFavoriteService(), new V.FakeSession(), new V.FakeDialogs(), new V.FakeToasts(), new V.FakeNav(), "77");
+        V.WaitFor(() => !detailLoaded.IsLoading);
+        Check(!detailLoaded.HasError && !detailLoaded.IsNotFound && detailLoaded.Book is not null,
+            "BookDetailViewModel tải chi tiết sách 77 từ GET /api/books/{id}");
+        Eq("NXB Đại học Kinh tế", detailLoaded.Book?.Publisher, "BookDetailViewModel nhận Publisher từ API");
+        Eq("Tầng 2 · K3", detailLoaded.Book?.Shelf, "BookDetailViewModel nhận Shelf từ API");
+        Eq("Giáo trình vi mô.", detailLoaded.Book?.Description, "BookDetailViewModel nhận Description từ API");
+
+        var detailNotFound = new BookDetailViewModel(svc, new MockReservationService(), new MockFavoriteService(), new V.FakeSession(), new V.FakeDialogs(), new V.FakeToasts(), new V.FakeNav(), "999");
+        V.WaitFor(() => !detailNotFound.IsLoading);
+        Check(!detailNotFound.HasError && detailNotFound.IsNotFound,
+            "BookDetailViewModel nhận 404 → IsNotFound (không hiện lỗi mạng)");
+
+        failDetail = true;
+        var detailError = new BookDetailViewModel(svc, new MockReservationService(), new MockFavoriteService(), new V.FakeSession(), new V.FakeDialogs(), new V.FakeToasts(), new V.FakeNav(), "77");
+        V.WaitFor(() => !detailError.IsLoading);
+        Check(detailError.HasError && !detailError.IsNotFound && detailError.ErrorMessage == ApiFailure.ServerMessage,
+            "BookDetailViewModel nhận 500 → HasError kèm thông báo chung");
+        failDetail = false;
+
+        var editBook = new AddEditBookViewModel(svc, new V.FakeFiles(), new V.FakeToasts(), new V.FakeNav(), "77");
+        V.WaitFor(() => !editBook.IsLoading);
+        Check(!editBook.HasError && editBook.BookTitle == "Kinh tế học vi mô" && editBook.Floor == "Tầng 2" && editBook.Shelf == "K3",
+            "AddEditBookViewModel nạp chi tiết sách từ GET /api/books/{id}");
     }
 }

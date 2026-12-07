@@ -57,6 +57,6 @@ Mỗi nhóm dịch vụ bật riêng bằng cờ `Api:Use*`; nhóm nào tắt v�
 |---|---|---|
 | Đăng nhập bằng tài khoản thật | `UseAuth` | Chạy API với PostgreSQL và có tài khoản (`database/dev-seed`, mật khẩu demo `12345678`, hoặc Admin bootstrap, xem `src/LIBERO.Api/README.md`). Đăng nhập gọi `POST /auth/login` rồi `GET /me` nên tên và email hiển thị là của tài khoản thật; `/me` lỗi thì đăng nhập thất bại. Đăng ký, OTP, đặt lại mật khẩu báo "chưa kết nối API" (chưa có endpoint) |
 | Hồ sơ và đổi mật khẩu của chính mình | `UseAuth` + `UseUsers` | Màn Tài khoản (độc giả) và hộp thoại hồ sơ (thủ thư/admin) chạy qua `GET/PUT /me`, `PUT /me/password`. **Bật `UseUsers` thì các màn quản lý người dùng của Admin báo "chưa kết nối API"** cho tới khi có FE-105 (BE-105). Dòng "Mã người dùng" hiện id số của API, chưa phải mã thẻ |
-| Đăng nhập rồi tra cứu sách (mốc M1) | `UseAuth` + `UseCatalog` | Các màn mượn, đặt giữ, người dùng, cấu hình vẫn là mock |
+| Đăng nhập rồi tra cứu & xem chi tiết sách (mốc M1) | `UseAuth` + `UseCatalog` | Tìm kiếm, lọc thể loại và chi tiết sách (`GET /books/{id}`) đều gọi API thật. Các màn quản lý kho/bản sao, mượn, đặt giữ, người dùng, cấu hình vẫn là mock (nếu chưa bật cờ) |
 
 Biến môi trường tương đương: `Api__UseAuth=true`, `Api__UseCatalog=true`, `Api__BaseUrl=http://localhost:5080`.
