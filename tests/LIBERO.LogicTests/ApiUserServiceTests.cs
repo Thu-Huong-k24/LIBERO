@@ -39,6 +39,10 @@ public static class ApiUserServiceTests
         ChangePassword();
         SelfOnlyGuard();
         Failures();
+        AdminList();
+        AdminSummary();
+        AdminCreate();
+        AdminFailures();
         AdminMethodsNotConnected();
         AccountViewModelIntegration();
         FlagSelection();
@@ -313,9 +317,212 @@ public static class ApiUserServiceTests
 
     // ---------- Phần quản trị chưa nối ----------
 
+    private static AdminUserDto AdminDto(
+        int id, string code, string fullName, ContractRole role = ContractRole.Reader, ContractStatus status = ContractStatus.Active,
+        string? lockReason = null, DateTimeOffset? lockedAt = null)
+        => new()
+        {
+            UserId = id,
+            UserCode = code,
+            FullName = fullName,
+            Email = $"u{id}@uit.edu.vn",
+            Phone = "0912345678",
+            Role = role,
+            Status = status,
+            CreatedAt = new DateTimeOffset(2026, 12, 1, 3, 0, 0, TimeSpan.Zero),
+            LockReason = lockReason,
+            LockedAt = lockedAt
+        };
+
+    private static LIBERO.Contracts.Common.PagedResult<AdminUserDto> AdminPage(int total, int page, int pageSize, params AdminUserDto[] items)
+        => new() { Items = items, Page = page, PageSize = pageSize, TotalCount = total };
+
+    private static string Query(HttpRequestMessage request) => request.RequestUri!.Query;
+
+    private static void AdminList()
+    {
+        Group("BE-105 · GetUsersAsync: GET /api/admin/users → PagedResult<LibraryUser>");
+
+        var locked = new DateTimeOffset(2026, 12, 5, 8, 0, 0, TimeSpan.Zero);
+        var stub = Respond(HttpStatusCode.OK, AdminPage(25, 2, 10,
+            AdminDto(11, "22000001", "Nguyễn Văn An"),
+            AdminDto(12, "NV0007", "Lê Thủ Thư", ContractRole.Librarian),
+            AdminDto(13, "22000002", "Bị Khóa", status: ContractStatus.Locked, lockReason: "Đăng nhập sai 5 lần liên tiếp", lockedAt: locked)));
+        var (service, _, _) = New(stub);
+
+        var result = Await(service.GetUsersAsync(new UserQuery("  nguyễn ", UiRole.Reader, AccountStatus.Active, 2, 10)));
+
+        Check(result.Success && result.Value is not null, "200: thành công");
+        var page = result.Value!;
+        Eq(25, page.TotalCount, "TotalCount lấy từ server (phân trang phía server)");
+        Eq(2, page.Page, "Page");
+        Eq(10, page.PageSize, "PageSize");
+        Eq(3, page.Items.Count, "số dòng");
+
+        var first = page.Items[0];
+        Eq("11", first.Id, "id int 11 → string \"11\"");
+        Eq("Nguyễn Văn An", first.FullName, "họ tên");
+        Eq("u11@uit.edu.vn", first.Email, "email");
+        Eq("0912345678", first.Phone, "số điện thoại");
+        Eq(UiRole.Reader, first.Role, "Reader");
+        Check(first.IsActive && first.LockReason == string.Empty && first.LockedAt is null, "Active: không có lý do khóa");
+        Eq(UiRole.Librarian, page.Items[1].Role, "Librarian → Librarian");
+        var lockedUser = page.Items[2];
+        Check(!lockedUser.IsActive && lockedUser.Status == AccountStatus.Locked, "Locked → IsActive = false");
+        Eq("Đăng nhập sai 5 lần liên tiếp", lockedUser.LockReason, "lý do khóa (BR-30)");
+        Eq(locked.LocalDateTime, lockedUser.LockedAt, "LockedAt đổi UTC → giờ máy");
+
+        Eq(HttpMethod.Get, stub.Requests[0].Method, "GET");
+        Eq("/api/admin/users", stub.Requests[0].RequestUri!.AbsolutePath, "route");
+        var q = Query(stub.Requests[0]);
+        Check(q.Contains("query=n") && q.Contains("role=Reader") && q.Contains("status=Active") && q.Contains("page=2") && q.Contains("pageSize=10"),
+            "query string gửi đủ bộ lọc và phân trang", q);
+        Check(q.Contains(Uri.EscapeDataString("nguyễn")), "từ khóa được cắt khoảng trắng và mã hóa URL", q);
+
+        foreach (var (ui, name) in new[] { (UiRole.Librarian, "Librarian"), (UiRole.Admin, "Admin") })
+        {
+            var s = Respond(HttpStatusCode.OK, AdminPage(0, 1, 20));
+            var (svc, _, _) = New(s);
+            Await(svc.GetUsersAsync(new UserQuery(Role: ui, Status: AccountStatus.Locked)));
+            Check(Query(s.Requests[0]).Contains($"role={name}") && Query(s.Requests[0]).Contains("status=Locked"), $"role {name}, status Locked → query", Query(s.Requests[0]));
+        }
+
+        var plain = Respond(HttpStatusCode.OK, AdminPage(0, 1, 20));
+        var (plainSvc, _, _) = New(plain);
+        Await(plainSvc.GetUsersAsync(new UserQuery()));
+        var pq = Query(plain.Requests[0]);
+        Check(!pq.Contains("query=") && !pq.Contains("role=") && !pq.Contains("status="), "không lọc: không gửi query/role/status", pq);
+
+        var big = Respond(HttpStatusCode.OK, AdminPage(0, 1, 100));
+        var (bigSvc, _, _) = New(big);
+        Await(bigSvc.GetUsersAsync(new UserQuery(Page: 0, PageSize: 500)));
+        var bq = Query(big.Requests[0]);
+        Check(bq.Contains("page=1") && bq.Contains("pageSize=100"), "Page < 1 → 1, PageSize > 100 → 100 (không để server trả 400)", bq);
+
+        var (nullItems, _, _) = New(new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{\"items\":null,\"page\":1,\"pageSize\":20,\"totalCount\":0}", Encoding.UTF8, "application/json")
+        })));
+        var bad = Await(nullItems.GetUsersAsync(new UserQuery()));
+        Check(!bad.Success && bad.Message == ApiUserService.InvalidListMessage, "Items null: thất bại, không giả danh sách rỗng");
+
+        var (missing, _, _) = New(new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{\"page\":1}", Encoding.UTF8, "application/json")
+        })));
+        Check(!Await(missing.GetUsersAsync(new UserQuery())).Success, "thân thiếu Items: thất bại");
+    }
+
+    private static void AdminSummary()
+    {
+        Group("BE-105 · GetSummaryAsync: tổng số và số bị khóa từ TotalCount");
+
+        var stub = new StubHandler(request => Task.FromResult(Json(HttpStatusCode.OK,
+            Query(request).Contains("status=Locked") ? AdminPage(3, 1, 1, AdminDto(1, "22000001", "A", status: ContractStatus.Locked, lockReason: "x", lockedAt: DateTimeOffset.UtcNow))
+                                                      : AdminPage(42, 1, 1, AdminDto(1, "22000001", "A")))));
+        var (service, _, _) = New(stub);
+
+        var result = Await(service.GetSummaryAsync());
+
+        Check(result.Success && result.Value is { TotalUsers: 42, LockedUsers: 3 }, "UserSummary(42, 3)", result.Value?.ToString());
+        Eq(2, stub.Requests.Count, "hai lần gọi danh sách");
+        Check(stub.Requests.All(r => Query(r).Contains("pageSize=1")), "mỗi lần chỉ lấy một dòng (chỉ cần TotalCount)");
+
+        var (failing, _, _) = New(Respond(HttpStatusCode.Forbidden, Error(403, "Bạn không có quyền thực hiện thao tác này.")));
+        var fail = Await(failing.GetSummaryAsync());
+        Check(!fail.Success && fail.Message == "Bạn không có quyền thực hiện thao tác này.", "403: thất bại kèm thông báo của server");
+    }
+
+    private static void AdminCreate()
+    {
+        Group("BE-105 · CreateAsync: POST /api/admin/users");
+
+        var created = AdminDto(21, "NV0008", "Thủ Thư Mới", ContractRole.Librarian);
+        var stub = Respond(HttpStatusCode.Created, created);
+        var (service, _, _) = New(stub);
+
+        var result = Await(service.CreateAsync(new UserDraft("  Thủ Thư Mới ", " tt@uit.edu.vn ", UiRole.Librarian, "0912345678", " MatKhauTam#1 ", true)));
+
+        Check(result.Success && result.Value is not null, "201: thành công");
+        Eq("21", result.Value!.Id, "id int → string");
+        Eq(UiRole.Librarian, result.Value.Role, "vai trò Librarian");
+        Eq("Đã tạo tài khoản NV0008 cho Thủ Thư Mới.", result.Message, "thông báo nêu mã người dùng do server sinh");
+
+        Eq(HttpMethod.Post, stub.Requests[0].Method, "POST");
+        Eq("/api/admin/users", stub.Requests[0].RequestUri!.AbsolutePath, "route");
+        using var doc = JsonDocument.Parse(stub.Bodies[0]);
+        var body = doc.RootElement;
+        Eq("Thủ Thư Mới", body.GetProperty("fullName").GetString(), "FullName cắt khoảng trắng");
+        Eq("tt@uit.edu.vn", body.GetProperty("email").GetString(), "Email cắt khoảng trắng");
+        Eq("Librarian", body.GetProperty("role").GetString(), "Role là chuỗi PascalCase");
+        Eq(" MatKhauTam#1 ", body.GetProperty("temporaryPassword").GetString(), "mật khẩu tạm gửi nguyên văn");
+        Check(body.GetProperty("sendActivationEmail").GetBoolean(), "SendActivationEmail được gửi");
+        Check(!body.TryGetProperty("userCode", out _) && !body.TryGetProperty("phone", out _), "không gửi mã người dùng (server sinh) và số điện thoại (hợp đồng không có)");
+
+        foreach (var (ui, name) in new[] { (UiRole.Reader, "Reader"), (UiRole.Admin, "Admin") })
+        {
+            var s = Respond(HttpStatusCode.Created, AdminDto(22, "X", "Y"));
+            var (svc, _, _) = New(s);
+            Await(svc.CreateAsync(new UserDraft("Y", "y@uit.edu.vn", ui, "", "MatKhauTam#1", false)));
+            using var d = JsonDocument.Parse(s.Bodies[0]);
+            Eq(name, d.RootElement.GetProperty("role").GetString(), $"vai trò UI {ui} → {name}");
+            Check(!d.RootElement.GetProperty("sendActivationEmail").GetBoolean(), "SendActivationEmail = false được giữ");
+        }
+
+        var noPassword = Respond(HttpStatusCode.BadRequest, Error(400, "Dữ liệu không hợp lệ.", ApiErrorCodes.ValidationFailed,
+            new Dictionary<string, string[]> { ["TemporaryPassword"] = ["Mật khẩu tối thiểu 8 ký tự."] }));
+        var (np, _, _) = New(noPassword);
+        var rNp = Await(np.CreateAsync(new UserDraft("A", "a@b.vn", UiRole.Reader, "", null, false)));
+        using var npDoc = JsonDocument.Parse(noPassword.Bodies[0]);
+        Eq(string.Empty, npDoc.RootElement.GetProperty("temporaryPassword").GetString(), "thiếu mật khẩu tạm: gửi chuỗi rỗng để server báo lỗi theo trường");
+        Check(!rNp.Success && rNp.FieldErrors?["TemporaryPassword"][0] == "Mật khẩu tối thiểu 8 ký tự.", "400: FieldErrors.TemporaryPassword được giữ lại");
+    }
+
+    private static void AdminFailures()
+    {
+        Group("BE-105 · Lỗi → kết quả cho màn Quản lý người dùng");
+
+        var draft = new UserDraft("Tên", "a@b.vn", UiRole.Reader, "", "MatKhauTam#1", false);
+
+        var (dup, _, logDup) = New(Respond(HttpStatusCode.Conflict, Error(409, "Email này đã được dùng bởi một tài khoản khác.", ApiErrorCodes.DuplicateEmail)));
+        var rDup = Await(dup.CreateAsync(draft));
+        Check(!rDup.Success && rDup.ErrorCode == ApiErrorCodes.DuplicateEmail, "409 DUPLICATE_EMAIL: thất bại kèm mã");
+        Check(logDup.Count == 1 && logDup[0].Contains("Email đã được dùng"), "409: toast theo Code", string.Join("|", logDup));
+
+        var (f403, _, l403) = New(Respond(HttpStatusCode.Forbidden, Error(403, "Bạn không có quyền thực hiện thao tác này.")));
+        var r403 = Await(f403.GetUsersAsync(new UserQuery()));
+        Check(!r403.Success && r403.Message == "Bạn không có quyền thực hiện thao tác này.", "403 (không phải Admin): thất bại kèm thông báo của server");
+        Check(!l403.Contains("signed-out"), "403 sai vai trò: không đăng xuất");
+
+        var (lock403, _, lockLog) = New(Respond(HttpStatusCode.Forbidden, Error(403, "Tài khoản của bạn đã bị khóa.", ApiErrorCodes.AccountLocked)));
+        Await(lock403.GetUsersAsync(new UserQuery()));
+        Check(lockLog.Contains("signed-out"), "403 ACCOUNT_LOCKED: báo rồi đăng xuất");
+
+        var (f401, _, l401) = New(Respond(HttpStatusCode.Unauthorized, Error(401, "Phiên đăng nhập không hợp lệ hoặc đã hết hạn.")));
+        var r401 = Await(f401.CreateAsync(draft));
+        Check(!r401.Success, "401: thất bại");
+        Check(l401.Contains("signed-out"), "401: về đăng nhập (xử lý chung)");
+
+        var (f400, _, l400) = New(Respond(HttpStatusCode.BadRequest, Error(400, "Dữ liệu không hợp lệ.", ApiErrorCodes.ValidationFailed,
+            new Dictionary<string, string[]> { ["PageSize"] = ["Số dòng mỗi trang không được vượt quá 100."] })));
+        var r400 = Await(f400.GetUsersAsync(new UserQuery()));
+        Check(!r400.Success && r400.FieldErrors is { Count: 1 }, "400: FieldErrors được giữ lại");
+        Eq(0, l400.Count, "400 có FieldErrors: không toast");
+
+        var (f500, _, _) = New(new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError)
+        {
+            Content = new StringContent("<html>stack trace bí mật</html>")
+        })));
+        var r500 = Await(f500.GetUsersAsync(new UserQuery()));
+        Check(!r500.Success && r500.Message == ApiFailure.ServerMessage, "500: thông báo chung, không lộ nội dung máy chủ");
+
+        var (net, _, _) = New(new StubHandler(_ => throw new HttpRequestException("mất mạng")));
+        Eq(ApiFailure.NetworkMessage, Await(net.CreateAsync(draft)).Message, "mất mạng: thông báo kết nối");
+    }
+
     private static void AdminMethodsNotConnected()
     {
-        Group("FE-101 · Thao tác quản trị người dùng chưa có endpoint (BE-105) trả thất bại rõ ràng");
+        Group("BE-105 phần 2 · Sửa/khóa/mở khóa chưa có endpoint trả thất bại rõ ràng");
 
         var stub = Respond(HttpStatusCode.OK, Dto());
         var (service, _, _) = New(stub);
@@ -323,16 +530,13 @@ public static class ApiUserServiceTests
 
         var failures = new ServiceResult[]
         {
-            Await(service.GetUsersAsync(new UserQuery())),
-            Await(service.GetSummaryAsync()),
-            Await(service.CreateAsync(draft)),
             Await(service.UpdateAsync("7", draft)),
             Await(service.LockAsync("7", "lý do")),
             Await(service.UnlockAsync("7"))
         };
 
         Check(failures.All(r => !r.Success && r.Message == ApiUserService.AdminNotConnectedMessage),
-            "danh sách/tạo/sửa/khóa/mở khóa: thất bại kèm hướng dẫn tắt cờ, không giả thành công");
+            "sửa/khóa/mở khóa: thất bại kèm hướng dẫn tắt cờ, không giả thành công");
         Eq(0, stub.Requests.Count, "không gọi API cho các phương thức chưa có endpoint");
     }
 
