@@ -13,6 +13,11 @@ public static partial class BarcodeSequence
     [GeneratedRegex(@"(\d+)(?!.*\d)")]
     private static partial Regex TrailingDigitsPattern();
 
+    /// <summary>Số bản sao tối đa cho một lần nhập (D-36, Provisional): chặn cấp phát bộ nhớ theo số do client gửi.</summary>
+    public const int MaxCount = 1000;
+
+    public static string CountOutOfRangeMessage => $"Số bản nhập phải từ 1 đến {MaxCount}.";
+
     public static bool TryGenerate(
         string? startBarcode,
         int count,
@@ -23,9 +28,9 @@ public static partial class BarcodeSequence
         barcodes = Array.Empty<string>();
         error = null;
 
-        if (count < 1)
+        if (count is < 1 or > MaxCount)
         {
-            error = "Số bản nhập phải từ 1 trở lên.";
+            error = CountOutOfRangeMessage;
             return false;
         }
 

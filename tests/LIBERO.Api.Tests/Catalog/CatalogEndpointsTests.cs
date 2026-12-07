@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using LIBERO.Api.Auditing;
 using LIBERO.Api.Data.Entities;
+using LIBERO.Api.Domain;
 using LIBERO.Api.Persistence;
 using LIBERO.Api.Tests.Infrastructure;
 using LIBERO.Contracts.Books;
@@ -744,6 +745,42 @@ public class CatalogEndpointsTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Equal(ApiErrorCodes.ValidationFailed, error.Code);
         foreach (var field in new[] { "Title", "Isbn", "AuthorName", "CategoryName", "PublishYear", "StartBarcode", "InitialCondition" })
             Assert.True(error.FieldErrors.ContainsKey(field), $"Thiếu FieldErrors.{field}");
+    }
+
+    [Theory]
+    [InlineData(BarcodeSequence.MaxCount + 1)]
+    [InlineData(int.MaxValue)]
+    public async Task BE_203_BR_19_D_36_CreateBook_CopyCountAboveMax_Returns400WithFieldErrors_AndCreatesNothing(int copyCount)
+    {
+        var request = NewCreateRequest("978-604-9-77777-1", "B0000000001", copyCount);
+
+        var response = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PostAsJsonAsync("/api/books", request, Web);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<ApiError>(Web);
+        Assert.Equal(ApiErrorCodes.ValidationFailed, error?.Code);
+        Assert.NotNull(error?.FieldErrors);
+        Assert.True(error.FieldErrors.ContainsKey("CopyCount"), "Thiếu FieldErrors.CopyCount");
+
+        await using var db = PostgresFixture.NewContext(_connectionString);
+        Assert.False(await db.Books.AnyAsync(b => b.Title == request.Title));
+        Assert.False(await db.BookCopies.AnyAsync(c => c.Barcode.StartsWith("B00000000")));
+    }
+
+    [Fact]
+    public async Task BE_203_BR_19_D_36_CreateBook_CopyCountExactlyMax_Succeeds()
+    {
+        var request = NewCreateRequest("978-604-9-77777-2", "MAX0000001", BarcodeSequence.MaxCount);
+
+        var response = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PostAsJsonAsync("/api/books", request, Web);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var book = await response.Content.ReadFromJsonAsync<BookDetailDto>(Web);
+        Assert.Equal(BarcodeSequence.MaxCount, book?.TotalCopies);
     }
 
     [Fact]
