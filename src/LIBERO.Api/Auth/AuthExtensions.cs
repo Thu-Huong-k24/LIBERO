@@ -28,6 +28,9 @@ public static class AuthExtensions
         services.AddScoped<ICurrentUser, CurrentUser>();
         services.AddScoped<ILoginService, LoginService>();
         services.AddScoped<IProfileService, ProfileService>();
+        services.AddScoped<IUserCodeGenerator, UserCodeGenerator>();
+        services.AddScoped<IRegisterService, RegisterService>();
+        services.AddScoped<IAdminUserService, AdminUserService>();
         services.AddScoped<AdminBootstrapper>();
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
