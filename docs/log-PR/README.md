@@ -96,4 +96,5 @@ Dùng mã D-xx tiếp theo trong `docs/phu-luc-b-*.md`; thêm cả dòng vào Ph
 
 | PR | Loại | Tiêu đề | Ngày | Trạng thái | Log |
 | --- | --- | --- | --- | --- | --- |
+| #17 | feat | [BE-311 phần 1, BE-302 phần DB #32] Test đồng thời đặt giữ trên PostgreSQL và endpoint GET /api/readers/{code}/eligibility | 07/12/2026 | Draft | [PR-17.md](PR-17.md) |
 | #1 | docs | Hợp nhất SRS tổng hợp v1.0 (SRS, SDD, UC, BR, Vision & Scope, List of requirements) | 04/12/2026 | Draft | [pr-log/PR-001-srs-tong-hop.md](pr-log/PR-001-srs-tong-hop.md) |

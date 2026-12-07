@@ -155,12 +155,14 @@ Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
 Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
 ```
 
-## Mượn sách (BE-302 phần logic)
+## Mượn sách (BE-302, BE-311 phần 1)
 
-- `Loans/LoanService`: `CheckEligibilityAsync` ("Kiểm tra thẻ", D-04, 409 kèm mã) và `CreateAsync` (lập phiếu cho cả giỏ trong **một** transaction, UC-10). Trên `ILoanRepository` (chưa có bản DB; test dùng `InMemoryReservationRepository` cài cả hai interface trên cùng dữ liệu).
+- `Loans/LoanService`: `CheckEligibilityAsync` ("Kiểm tra thẻ", D-04, 409 kèm mã) và `CreateAsync` (lập phiếu cho cả giỏ trong **một** transaction, UC-10).
+- **Endpoint `#32` (`GET /api/readers/{code}/eligibility`, `Loans/ReadersController`):** chỉ `Librarian` (`Policies.LibrarianOnly`, BR-32). Đọc qua `EfLoanRepository` (đăng ký ở `LoansExtensions.AddLiberoLoans` và `Program.cs`), lọc `UserRole.Reader` (tài khoản `Librarian`/`Admin` trả 404), so khớp `UserCode` không phân biệt hoa/thường (dùng index `uq_users_user_code_lower`, migration `AddUserCodeLowerIndex`, đồng thời chặn hai mã chỉ khác hoa/thường) và cộng tổng nợ từ `fines` có `Status = Unpaid`. Mã trống hoặc > 20 ký tự trả 400 kèm `FieldErrors.Code`.
 - **Thứ tự khóa:** độc giả → bản sao (BookCopyId tăng dần) → đơn đặt giữ → đầu sách (BookId tăng dần). Khóa độc giả (`FOR NO KEY UPDATE`) là bổ sung của BE-302: khóa bản sao không chặn được hai phiếu mượn các bản *khác nhau* của cùng một độc giả cùng vượt hạn mức BR-01.
 - Mượn từ đơn đặt giữ (BR-13, D-03): bản `Reserved` chỉ mượn được khi đơn đang mở là `Confirmed`, đúng độc giả, chưa quá `ExpiresAt` (đúng `ExpiresAt` vẫn được); khi đó đơn → `Completed`, bản sao `Reserved → Borrowed`, **không** trừ tồn lần hai (BR-09). Mọi trường hợp khác là 409 `COPY_NOT_AVAILABLE`.
 - Phiếu `Borrowed` đã quá `DueDate` theo ngày lịch Việt Nam được tính là quá hạn dù job chưa đánh dấu (BR-17), nên không mượn tiếp được.
 - Giỏ rỗng, trùng bản sao hoặc mã thẻ trống là lỗi dữ liệu vào (`ArgumentException`): endpoint phải trả 400 kèm `FieldErrors` trước khi gọi service.
-- Chưa có: endpoint, bản repository EF, Audit Log (BR-36), test đồng thời trên PostgreSQL (BE-311).
+- **Test đồng thời đặt giữ trên PostgreSQL thật (`BE-311` phần 1):** `tests/LIBERO.Api.Tests/Concurrency/ReservationConcurrencyTests.cs` kiểm 6 độc giả tranh 1 bản cuối / 2 bản cuối, thông báo BR-39, hủy/từ chối/xác nhận đồng thời và hết hạn song song thao tác HTTP; luôn kiểm tra bất biến `0 ≤ AvailableCopies ≤ TotalCopies`.
+- Chưa có: `POST /api/loans` (`#33`), phần ghi của `EfLoanRepository`, Audit Log (BR-36) cho mượn/trả, phần DB/endpoint `BE-303` (`#34–#35`), và test đồng thời mượn/trả (`BE-311` phần 2).
 
