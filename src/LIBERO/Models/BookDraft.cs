@@ -13,4 +13,5 @@ public sealed record BookDraft(
     string Shelf,
     string Description,
     int Copies,
-    string? CoverImagePath);
+    string? CoverImagePath,
+    string? StartBarcode = null);

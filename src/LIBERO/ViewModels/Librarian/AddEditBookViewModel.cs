@@ -45,6 +45,7 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
     private string _shelf = string.Empty;
     private string _description = string.Empty;
     private string _copiesText = "1";
+    private string _startBarcode = string.Empty;
     private string? _coverPath;
     private string _lookupNote = string.Empty;
     private BadgeKind _lookupKind = BadgeKind.Info;
@@ -56,6 +57,7 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
     private string _yearError = string.Empty;
     private string _priceError = string.Empty;
     private string _copiesError = string.Empty;
+    private string _barcodeError = string.Empty;
     private bool _isSaving;
 
     public AddEditBookViewModel(
@@ -151,6 +153,8 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
 
     public string CopiesText { get => _copiesText; set { if (SetProperty(ref _copiesText, value)) CopiesError = string.Empty; } }
 
+    public string StartBarcode { get => _startBarcode; set { if (SetProperty(ref _startBarcode, value)) BarcodeError = string.Empty; } }
+
     public string? CoverPath
     {
         get => _coverPath;
@@ -178,6 +182,7 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
     public string YearError { get => _yearError; private set => SetProperty(ref _yearError, value); }
     public string PriceError { get => _priceError; private set => SetProperty(ref _priceError, value); }
     public string CopiesError { get => _copiesError; private set => SetProperty(ref _copiesError, value); }
+    public string BarcodeError { get => _barcodeError; private set => SetProperty(ref _barcodeError, value); }
 
     protected override async Task LoadCoreAsync(CancellationToken cancellationToken)
     {
@@ -202,8 +207,12 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
 
             FillFrom(book);
             _copiesText = "0";
+            _startBarcode = string.Empty;
+            _barcodeError = string.Empty;
             OnPropertyChanged(nameof(CopiesText));
             OnPropertyChanged(nameof(CopiesLabel));
+            OnPropertyChanged(nameof(StartBarcode));
+            OnPropertyChanged(nameof(BarcodeError));
         }
     }
 
@@ -258,6 +267,7 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
         Shelf = string.Empty;
         Description = string.Empty;
         CopiesText = "1";
+        StartBarcode = string.Empty;
         CoverPath = null;
         RaiseModeChanged();
     }
@@ -290,7 +300,7 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
             ServiceResult<Book> result;
             if (_foundBookId != null)
             {
-                result = await _books.AddCopiesAsync(_foundBookId, draft.Copies);
+                result = await _books.AddCopiesAsync(_foundBookId, draft.Copies, draft.StartBarcode);
             }
             else if (_editingBookId != null)
             {
@@ -306,13 +316,9 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
                 _toasts.Show(result.Message ?? "Đã lưu.", ToastKind.Success, "Quản lý sách");
                 _navigation.GoBack();
             }
-            else if (result.Message?.Contains("ISBN", StringComparison.OrdinalIgnoreCase) == true)
-            {
-                IsbnError = result.Message;
-            }
             else
             {
-                _toasts.Show(result.Message ?? "Không thể lưu sách.", ToastKind.Danger, "Không thể lưu");
+                ApplyFailureToFields(result);
             }
         }
         finally
@@ -348,18 +354,70 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
         }
 
         var copies = 0;
-        var minCopies = IsEditMode || _foundBookId != null ? (_foundBookId != null ? 1 : 0) : 1;
+        var minCopies = IsEditMode && _foundBookId == null ? 0 : 1;
         CopiesError = !int.TryParse(_copiesText.Trim(), out copies) || copies < minCopies
             ? $"Số bản phải là số nguyên từ {minCopies} trở lên."
+            : string.Empty;
+
+        BarcodeError = CopiesError.Length == 0 && copies > 0 && string.IsNullOrWhiteSpace(_startBarcode)
+            ? "Nhập mã vạch bắt đầu (vd. LB-000101)."
             : string.Empty;
 
         var shelf = string.IsNullOrWhiteSpace(_shelf) ? "—" : _shelf.Trim();
         draft = new BookDraft(
             _bookTitle, _author, _isbn, category, _publisher, year, price, _callNumber,
-            $"{_floor} · {shelf}", _description, copies, _coverPath);
+            $"{_floor} · {shelf}", _description, copies, _coverPath,
+            string.IsNullOrWhiteSpace(_startBarcode) ? null : _startBarcode.Trim());
 
         return TitleError.Length == 0 && AuthorError.Length == 0 && IsbnError.Length == 0 && CategoryError.Length == 0
-            && YearError.Length == 0 && PriceError.Length == 0 && CopiesError.Length == 0;
+            && YearError.Length == 0 && PriceError.Length == 0 && CopiesError.Length == 0 && BarcodeError.Length == 0;
+    }
+
+    private void ApplyFailureToFields(ServiceResult<Book> result)
+    {
+        if (result.FieldErrors is { Count: > 0 } fields)
+        {
+            string? unmapped = null;
+            foreach (var (key, messages) in fields)
+            {
+                var first = messages.FirstOrDefault(m => !string.IsNullOrWhiteSpace(m));
+                if (first is null) continue;
+
+                switch (key)
+                {
+                    case "Title": TitleError = first; break;
+                    case "AuthorName": AuthorError = first; break;
+                    case "Isbn": IsbnError = first; break;
+                    case "CategoryName": CategoryError = first; break;
+                    case "PublishYear": YearError = first; break;
+                    case "Price": PriceError = first; break;
+                    case "CopyCount" or "AdditionalCopies": CopiesError = first; break;
+                    case "StartBarcode": BarcodeError = first; break;
+                    default: unmapped ??= first; break;
+                }
+            }
+
+            if (unmapped is not null)
+                _toasts.Show(unmapped, ToastKind.Warning, "Dữ liệu không hợp lệ");
+            return;
+        }
+
+        if (string.Equals(result.ErrorCode, "DUPLICATE_ISBN", StringComparison.Ordinal)
+            || result.Message?.Contains("ISBN", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            IsbnError = result.Message ?? "ISBN đã tồn tại.";
+            return;
+        }
+
+        if (string.Equals(result.ErrorCode, "DUPLICATE_BARCODE", StringComparison.Ordinal)
+            || result.Message?.Contains("mã vạch", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            BarcodeError = result.Message ?? "Mã vạch đã tồn tại.";
+            return;
+        }
+
+        if (result.ErrorCode is null)
+            _toasts.Show(result.Message ?? "Không thể lưu sách.", ToastKind.Danger, "Không thể lưu");
     }
 
     private void FillFrom(Book book)
