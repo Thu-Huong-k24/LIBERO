@@ -1125,6 +1125,82 @@ public class CatalogEndpointsTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.True(overMaxError?.FieldErrors?.ContainsKey("AdditionalCopies"), "Thiếu FieldErrors.AdditionalCopies");
     }
 
+    [Theory]
+    [InlineData(CopyCondition.Damaged)]
+    [InlineData(CopyCondition.Lost)]
+    public async Task BE_203_BR_45_UpdateBook_NoCopiesAdded_IgnoresInitialCondition(CopyCondition unusedCondition)
+    {
+        var created = await CreateBookForUpdateAsync("978-604-9-88883-1", "LB-000871");
+        var request = new UpdateBookRequest
+        {
+            Title = "Chỉ đổi tiêu đề",
+            AuthorName = created.AuthorName,
+            CategoryName = created.CategoryName,
+            Price = created.Price,
+            IsActive = true,
+            AdditionalCopies = 0,
+            InitialCondition = unusedCondition // không dùng khi không thêm bản sao
+        };
+
+        var response = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PutAsJsonAsync($"/api/books/{created.BookId}", request, Web);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Chỉ đổi tiêu đề", (await response.Content.ReadFromJsonAsync<BookDetailDto>(Web))!.Title);
+    }
+
+    [Fact]
+    public async Task BE_203_BR_36_UpdateBook_NothingChangedAndNoCopies_WritesNoAudit()
+    {
+        var created = await CreateBookForUpdateAsync("978-604-9-88883-2", "LB-000872");
+        var request = new UpdateBookRequest
+        {
+            Title = created.Title,
+            AuthorName = created.AuthorName,
+            CategoryName = created.CategoryName,
+            Publisher = created.Publisher,
+            PublishYear = created.PublishYear,
+            Price = created.Price,
+            CallNumber = created.CallNumber,
+            ShelfLocation = created.ShelfLocation,
+            Description = created.Description,
+            IsActive = created.IsActive
+        };
+
+        var response = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PutAsJsonAsync($"/api/books/{created.BookId}", request, Web);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await using var db = PostgresFixture.NewContext(_connectionString);
+        var entityId = created.BookId.ToString();
+        Assert.Equal(0, await db.AuditLogs.CountAsync(a => a.EntityType == "Book" && a.EntityId == entityId && a.Action == AuditActions.BookUpdated));
+    }
+
+    [Fact]
+    public async Task BE_203_BR_45_UpdateBook_OversizedCountWithoutStartBarcode_ReportsOnlyAdditionalCopies()
+    {
+        var created = await CreateBookForUpdateAsync("978-604-9-88883-3", "LB-000873");
+
+        var response = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PutAsJsonAsync($"/api/books/{created.BookId}", NewUpdateRequest(additionalCopies: BarcodeSequence.MaxCount + 1), Web);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<ApiError>(Web);
+        Assert.Equal(["AdditionalCopies"], error!.FieldErrors!.Keys.ToArray());
+    }
+
+    private async Task<BookDetailDto> CreateBookForUpdateAsync(string isbn, string startBarcode)
+    {
+        var response = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PostAsJsonAsync("/api/books", NewCreateRequest(isbn, startBarcode, copyCount: 1), Web);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<BookDetailDto>(Web))!;
+    }
+
     [Fact]
     public async Task BE_203_BR_19_BR_38_UpdateBook_ConcurrentAddCopies_SerializesAndPreventsLostUpdate()
     {
