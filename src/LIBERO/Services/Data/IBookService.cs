@@ -30,6 +30,9 @@ public interface IBookService
     /// <summary>Nhập thêm bản sao cho sách đã có: sinh mã vạch liên tục cho từng bản (BR-19), khả dụng và tổng cùng tăng (BR-08/09).</summary>
     Task<ServiceResult<Book>> AddCopiesAsync(string bookId, int copies, CancellationToken cancellationToken = default);
 
+    /// <summary>Nhập thêm bản sao với mã vạch bắt đầu chỉ định (kết nối API thật; mock bỏ qua mã bắt đầu nếu null).</summary>
+    Task<ServiceResult<Book>> AddCopiesAsync(string bookId, int copies, string? startBarcode, CancellationToken cancellationToken = default);
+
     /// <summary>Các bản sao vật lý của một đầu sách (kèm trạng thái và mã vạch).</summary>
     Task<ServiceResult<IReadOnlyList<BookCopy>>> GetCopiesAsync(string bookId, CancellationToken cancellationToken = default);
 

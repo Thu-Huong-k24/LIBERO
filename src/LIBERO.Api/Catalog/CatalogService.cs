@@ -10,6 +10,7 @@ using LIBERO.Api.Middleware;
 using LIBERO.Api.Persistence;
 using LIBERO.Contracts.Books;
 using LIBERO.Contracts.Common;
+using LIBERO.Contracts.Reservations;
 using LIBERO.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -22,12 +23,13 @@ public interface ICatalogService
     Task<IReadOnlyList<CategoryDto>> GetCategoriesAsync(CancellationToken ct = default);
     Task<PagedResult<BookSummaryDto>> SearchBooksAsync(BookSearchQuery query, UserRole callerRole, CancellationToken ct = default);
     Task<BookDetailDto> GetBookByIdAsync(int bookId, UserRole callerRole, CancellationToken ct = default);
+    Task<BookLookupResultDto> LookupBookAsync(BookLookupQuery query, CancellationToken ct = default);
     Task<BookDetailDto> CreateBookAsync(CreateBookRequest request, CancellationToken ct = default);
     Task<BookDetailDto> UpdateBookAsync(int bookId, UpdateBookRequest request, CancellationToken ct = default);
 }
 
 /// <summary>
-/// Truy vấn và quản lý danh mục sách, thể loại (BE-201, BE-202, BE-203).
+/// Truy vấn và quản lý danh mục sách, thể loại (BE-201, BE-202, BE-203, BE-204).
 /// </summary>
 public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, TimeProvider time) : ICatalogService
 {
@@ -173,10 +175,72 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
         if (bookId <= 0)
             throw ApiException.NotFound("Không tìm thấy đầu sách.");
 
-        var booksQuery = db.Books.AsNoTracking().Where(b => b.BookId == IdConversion.ToDb(bookId));
-
         // BR-21: sách đã vô hiệu hóa (IsActive = false) bị ẩn với Reader.
-        if (callerRole == UserRole.Reader)
+        return await LoadBookDetailAsync(IdConversion.ToDb(bookId), includeInactive: callerRole != UserRole.Reader, ct);
+    }
+
+    public async Task<BookLookupResultDto> LookupBookAsync(BookLookupQuery query, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ValidateLookupQuery(query);
+
+        if (!string.IsNullOrWhiteSpace(query.Barcode))
+        {
+            var trimmedBarcode = query.Barcode.Trim();
+            var barcodePattern = TextNormalizer.EscapeLikePattern(trimmedBarcode);
+            var copy = await db.BookCopies.AsNoTracking()
+                .Where(c => c.Barcode == trimmedBarcode || EF.Functions.ILike(c.Barcode, barcodePattern, "\\"))
+                .OrderBy(c => c.Barcode == trimmedBarcode ? 0 : 1)
+                .ThenBy(c => c.BookCopyId)
+                .FirstOrDefaultAsync(ct)
+                ?? throw ApiException.NotFound("Không tìm thấy bản sao với mã vạch này.");
+
+            var detailByBarcode = await LoadBookDetailAsync(copy.BookId, includeInactive: true, ct);
+            return new BookLookupResultDto
+            {
+                Book = detailByBarcode,
+                Copy = ToBookCopyDto(copy)
+            };
+        }
+
+        var trimmedIsbn = query.Isbn!.Trim();
+        var normalizedIsbn = TextNormalizer.NormalizeIsbn(trimmedIsbn);
+        var isbnPattern = $"%{TextNormalizer.EscapeLikePattern(normalizedIsbn)}%";
+
+        var candidates = await db.Books.AsNoTracking()
+            .Where(b => b.Isbn == trimmedIsbn || EF.Functions.Like(b.SearchText, isbnPattern, "\\"))
+            .OrderBy(b => b.BookId)
+            .Select(b => new { b.BookId, b.Isbn })
+            .ToListAsync(ct);
+
+        var matchedBook = candidates.FirstOrDefault(b => TextNormalizer.NormalizeIsbn(b.Isbn) == normalizedIsbn)
+            ?? throw ApiException.NotFound("Không tìm thấy đầu sách với ISBN này.");
+
+        var detail = await LoadBookDetailAsync(matchedBook.BookId, includeInactive: true, ct);
+        if (!query.ForCheckout)
+        {
+            return new BookLookupResultDto
+            {
+                Book = detail,
+                Copy = null
+            };
+        }
+
+        if (!detail.IsActive)
+            throw ApiException.Conflict(ApiErrorCodes.BookUnavailable, "Đầu sách đã ngừng lưu thông, hiện không thể cho mượn.");
+
+        var selectedCopy = await SelectCopyForCheckoutAsync(matchedBook.BookId, query.UserCode, ct);
+        return new BookLookupResultDto
+        {
+            Book = detail,
+            Copy = ToBookCopyDto(selectedCopy)
+        };
+    }
+
+    private async Task<BookDetailDto> LoadBookDetailAsync(long dbBookId, bool includeInactive, CancellationToken ct)
+    {
+        var booksQuery = db.Books.AsNoTracking().Where(b => b.BookId == dbBookId);
+        if (!includeInactive)
             booksQuery = booksQuery.Where(b => b.IsActive);
 
         var row = await booksQuery
@@ -236,6 +300,82 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
             IsWishlisted = null, // Chờ BE-207 (Wishlist)
             CanReview = null     // Chờ BE-208 (Reviews)
         };
+    }
+
+    private async Task<BookCopy> SelectCopyForCheckoutAsync(long dbBookId, string? userCode, CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(userCode))
+        {
+            var normalizedCode = userCode.Trim().ToLowerInvariant();
+            var readerId = await db.Users.AsNoTracking()
+                .Where(u => u.Role == UserRole.Reader && u.UserCode.ToLower() == normalizedCode)
+                .OrderBy(u => u.UserId)
+                .Select(u => (long?)u.UserId)
+                .FirstOrDefaultAsync(ct);
+
+            if (readerId is { } targetUserId)
+            {
+                var now = time.GetUtcNow();
+                var reservedCopy = await db.Reservations.AsNoTracking()
+                    .Where(r => r.BookId == dbBookId
+                        && r.UserId == targetUserId
+                        && r.Status == ReservationStatus.Confirmed
+                        && r.ExpirationDate >= now
+                        && r.BookCopy != null
+                        && r.BookCopy.Status == CopyStatus.Reserved
+                        && (r.BookCopy.ConditionStatus == CopyCondition.Good || r.BookCopy.ConditionStatus == CopyCondition.MinorDamage))
+                    .OrderBy(r => r.BookCopyId)
+                    .Select(r => r.BookCopy!)
+                    .FirstOrDefaultAsync(ct);
+
+                if (reservedCopy is not null)
+                    return reservedCopy;
+            }
+        }
+
+        // D-05: không có bản đặt giữ Confirmed cho đúng độc giả thì chọn bản Available có BookCopyId nhỏ nhất.
+        return await db.BookCopies.AsNoTracking()
+            .Where(c => c.BookId == dbBookId
+                && c.Status == CopyStatus.Available
+                && (c.ConditionStatus == CopyCondition.Good || c.ConditionStatus == CopyCondition.MinorDamage))
+            .OrderBy(c => c.BookCopyId)
+            .FirstOrDefaultAsync(ct)
+            ?? throw ApiException.Conflict(ApiErrorCodes.BookUnavailable, "Sách đã hết bản khả dụng hoặc đang được người khác đặt giữ.");
+    }
+
+    private static BookCopyDto ToBookCopyDto(BookCopy copy) => new()
+    {
+        BookCopyId = IdConversion.ToContract(copy.BookCopyId),
+        BookId = IdConversion.ToContract(copy.BookId),
+        Barcode = copy.Barcode,
+        ConditionStatus = copy.ConditionStatus,
+        Status = copy.Status
+    };
+
+    private static void ValidateLookupQuery(BookLookupQuery query)
+    {
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        var hasIsbn = !string.IsNullOrWhiteSpace(query.Isbn);
+        var hasBarcode = !string.IsNullOrWhiteSpace(query.Barcode);
+
+        if (hasIsbn == hasBarcode)
+        {
+            const string msg = "Chỉ cung cấp một trong hai: Isbn hoặc Barcode.";
+            errors[nameof(BookLookupQuery.Isbn)] = [msg];
+            errors[nameof(BookLookupQuery.Barcode)] = [msg];
+        }
+
+        if (query.ForCheckout && !hasIsbn)
+            errors[nameof(BookLookupQuery.ForCheckout)] = ["ForCheckout chỉ dùng cùng Isbn."];
+
+        if (!query.ForCheckout && !string.IsNullOrWhiteSpace(query.UserCode))
+            errors[nameof(BookLookupQuery.UserCode)] = ["UserCode chỉ dùng cùng ForCheckout."];
+
+        if (hasIsbn && TextNormalizer.NormalizeIsbn(query.Isbn).Length == 0)
+            errors[nameof(BookLookupQuery.Isbn)] = ["ISBN không hợp lệ."];
+
+        if (errors.Count > 0)
+            throw ApiException.Validation(errors);
     }
 
     public async Task<BookDetailDto> CreateBookAsync(CreateBookRequest request, CancellationToken ct = default)

@@ -2,19 +2,26 @@ using System.Globalization;
 using LIBERO.Models;
 using LIBERO.Services.Data;
 using BookAvailabilityStatus = LIBERO.Contracts.Books.BookAvailabilityStatus;
+using BookCopyDto = LIBERO.Contracts.Books.BookCopyDto;
 using BookDetailDto = LIBERO.Contracts.Books.BookDetailDto;
+using BookLookupResultDto = LIBERO.Contracts.Books.BookLookupResultDto;
 using BookSummaryDto = LIBERO.Contracts.Books.BookSummaryDto;
 using CategoryDto = LIBERO.Contracts.Books.CategoryDto;
+using ContractCopyCondition = LIBERO.Contracts.Books.CopyCondition;
+using ContractCopyStatus = LIBERO.Contracts.Books.CopyStatus;
 using ContractPagedBooks = LIBERO.Contracts.Common.PagedResult<LIBERO.Contracts.Books.BookSummaryDto>;
+using CreateBookRequest = LIBERO.Contracts.Books.CreateBookRequest;
 using UiPagedBooks = LIBERO.Models.PagedResult<LIBERO.Models.Book>;
+using UpdateBookRequest = LIBERO.Contracts.Books.UpdateBookRequest;
 
 namespace LIBERO.Services.Api;
 
 /// <summary>
 /// Adapter <see cref="IBookService"/> gọi <c>LIBERO.Api</c>.
-/// FE-201: triển khai tìm kiếm/lọc phân trang (<c>GET /api/books/search</c>), thể loại (<c>GET /api/categories</c>)
-/// và chi tiết sách (<c>GET /api/books/{id}</c>); các phương thức quản lý kho/bản sao chưa có endpoint backend (BE-203..205)
-/// tạm ủy quyền cho <paramref name="fallback"/> (<see cref="MockBookService"/>) để các màn hình khác không hỏng khi bật cờ <c>Api:UseCatalog</c>.
+/// FE-201/FE-203: nối tìm kiếm/lọc phân trang (<c>GET /api/books/search</c>), thể loại (<c>GET /api/categories</c>),
+/// chi tiết (<c>GET /api/books/{id}</c>), tra cứu ISBN/Barcode (<c>GET /api/books/lookup</c>), thêm sách (<c>POST /api/books</c>)
+/// và sửa sách / nhập thêm bản sao (<c>PUT /api/books/{id}</c>). Thống kê kho (<c>BE-205</c>) và thao tác từng bản sao
+/// tạm ủy quyền cho <paramref name="fallback"/> (<see cref="MockBookService"/>).
 /// </summary>
 public sealed class ApiBookService(
     ApiClient api,
@@ -102,26 +109,177 @@ public sealed class ApiBookService(
     public Task<ServiceResult<BookStockSummary>> GetStockSummaryAsync(CancellationToken cancellationToken = default)
         => _fallback.GetStockSummaryAsync(cancellationToken);
 
-    public Task<ServiceResult<Book?>> GetBookByCodeAsync(string code, CancellationToken cancellationToken = default)
-        => _fallback.GetBookByCodeAsync(code, cancellationToken);
+    public async Task<ServiceResult<Book?>> GetBookByCodeAsync(string code, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+            return ServiceResult<Book?>.Ok(null);
+
+        var result = await _api.GetAsync<BookLookupResultDto>(
+            $"api/books/lookup?isbn={Uri.EscapeDataString(code.Trim())}", cancellationToken);
+        if (result.IsSuccess)
+            return ServiceResult<Book?>.Ok(MapBook(result.Value!.Book));
+
+        if (result.Failure!.Kind == ApiFailureKind.NotFound)
+            return ServiceResult<Book?>.Ok(null);
+
+        return result.Failure.ToServiceResult<Book?>();
+    }
 
     public Task<ServiceResult<IReadOnlyList<Book>>> GetLowStockBooksAsync(int maxAvailable, CancellationToken cancellationToken = default)
         => _fallback.GetLowStockBooksAsync(maxAvailable, cancellationToken);
 
-    public Task<ServiceResult<Book>> AddBookAsync(BookDraft draft, CancellationToken cancellationToken = default)
-        => _fallback.AddBookAsync(draft, cancellationToken);
+    public async Task<ServiceResult<Book>> AddBookAsync(BookDraft draft, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
 
-    public Task<ServiceResult<Book>> UpdateBookAsync(string bookId, BookDraft draft, CancellationToken cancellationToken = default)
-        => _fallback.UpdateBookAsync(bookId, draft, cancellationToken);
+        if (string.IsNullOrWhiteSpace(draft.StartBarcode))
+            return ServiceResult<Book>.Fail("Nhập mã vạch bắt đầu để sinh mã bản sao.");
+
+        var request = new CreateBookRequest
+        {
+            Title = draft.Title?.Trim() ?? string.Empty,
+            AuthorName = draft.Author?.Trim() ?? string.Empty,
+            Isbn = draft.Isbn?.Trim() ?? string.Empty,
+            CategoryName = draft.Category?.Trim() ?? string.Empty,
+            Publisher = OptionalText(draft.Publisher),
+            PublishYear = draft.Year > 0 ? draft.Year : null,
+            Price = draft.Price,
+            CallNumber = OptionalText(draft.CallNumber),
+            ShelfLocation = OptionalText(draft.Shelf),
+            Description = OptionalText(draft.Description),
+            CopyCount = draft.Copies,
+            StartBarcode = draft.StartBarcode.Trim(),
+            InitialCondition = ContractCopyCondition.Good
+        };
+
+        var result = await _api.PostAsync<BookDetailDto>("api/books", request, cancellationToken);
+        if (!result.IsSuccess)
+            return result.Failure!.ToServiceResult<Book>();
+
+        _categoryCache = null;
+        var book = MapBook(result.Value!);
+        return ServiceResult<Book>.Ok(book, $"Đã thêm sách mới “{book.Title}” ({draft.Copies} bản sao).");
+    }
+
+    public async Task<ServiceResult<Book>> UpdateBookAsync(string bookId, BookDraft draft, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+
+        if (!ApiIds.TryToApi(bookId, out var apiBookId))
+            return ServiceResult<Book>.Fail("Mã sách không hợp lệ.");
+
+        if (draft.Copies > 0 && string.IsNullOrWhiteSpace(draft.StartBarcode))
+            return ServiceResult<Book>.Fail("Nhập mã vạch bắt đầu cho các bản sao nhập thêm.");
+
+        var request = new UpdateBookRequest
+        {
+            Title = draft.Title?.Trim() ?? string.Empty,
+            AuthorName = draft.Author?.Trim() ?? string.Empty,
+            CategoryName = draft.Category?.Trim() ?? string.Empty,
+            Publisher = OptionalText(draft.Publisher),
+            PublishYear = draft.Year > 0 ? draft.Year : null,
+            Price = draft.Price,
+            CallNumber = OptionalText(draft.CallNumber),
+            ShelfLocation = OptionalText(draft.Shelf),
+            Description = OptionalText(draft.Description),
+            IsActive = true,
+            AdditionalCopies = draft.Copies,
+            StartBarcode = draft.Copies > 0 ? draft.StartBarcode!.Trim() : null,
+            InitialCondition = ContractCopyCondition.Good
+        };
+
+        var result = await _api.PutAsync<BookDetailDto>(
+            $"api/books/{apiBookId.ToString(CultureInfo.InvariantCulture)}", request, cancellationToken);
+        if (!result.IsSuccess)
+            return result.Failure!.ToServiceResult<Book>();
+
+        _categoryCache = null;
+        var book = MapBook(result.Value!);
+        var message = draft.Copies > 0
+            ? $"Đã cập nhật “{book.Title}” và nhập thêm {draft.Copies} bản sao."
+            : $"Đã cập nhật “{book.Title}”.";
+        return ServiceResult<Book>.Ok(book, message);
+    }
 
     public Task<ServiceResult<Book>> AddCopiesAsync(string bookId, int copies, CancellationToken cancellationToken = default)
-        => _fallback.AddCopiesAsync(bookId, copies, cancellationToken);
+        => AddCopiesAsync(bookId, copies, startBarcode: null, cancellationToken);
+
+    public async Task<ServiceResult<Book>> AddCopiesAsync(
+        string bookId,
+        int copies,
+        string? startBarcode,
+        CancellationToken cancellationToken = default)
+    {
+        if (!ApiIds.TryToApi(bookId, out var apiBookId))
+            return ServiceResult<Book>.Fail("Mã sách không hợp lệ.");
+
+        if (copies < 1)
+            return ServiceResult<Book>.Fail("Số bản nhập phải từ 1 trở lên.");
+
+        if (string.IsNullOrWhiteSpace(startBarcode))
+            return ServiceResult<Book>.Fail("Nhập mã vạch bắt đầu cho các bản sao nhập thêm.");
+
+        var route = $"api/books/{apiBookId.ToString(CultureInfo.InvariantCulture)}";
+        var current = await _api.GetAsync<BookDetailDto>(route, cancellationToken);
+        if (!current.IsSuccess)
+        {
+            return current.Failure!.Kind == ApiFailureKind.NotFound
+                ? ServiceResult<Book>.Fail("Không tìm thấy sách.")
+                : current.Failure.ToServiceResult<Book>();
+        }
+
+        var detail = current.Value!;
+        var request = new UpdateBookRequest
+        {
+            Title = detail.Title,
+            AuthorName = detail.AuthorName,
+            CategoryName = detail.CategoryName,
+            Publisher = detail.Publisher,
+            PublishYear = detail.PublishYear,
+            Price = detail.Price,
+            CallNumber = detail.CallNumber,
+            ShelfLocation = detail.ShelfLocation,
+            Description = detail.Description,
+            IsActive = detail.IsActive,
+            AdditionalCopies = copies,
+            StartBarcode = startBarcode.Trim(),
+            InitialCondition = ContractCopyCondition.Good
+        };
+
+        var updated = await _api.PutAsync<BookDetailDto>(route, request, cancellationToken);
+        if (!updated.IsSuccess)
+            return updated.Failure!.ToServiceResult<Book>();
+
+        var book = MapBook(updated.Value!);
+        return ServiceResult<Book>.Ok(book, $"Đã thêm {copies} bản sao cho “{book.Title}”.");
+    }
 
     public Task<ServiceResult<IReadOnlyList<BookCopy>>> GetCopiesAsync(string bookId, CancellationToken cancellationToken = default)
         => _fallback.GetCopiesAsync(bookId, cancellationToken);
 
-    public Task<ServiceResult<ScannedCopy?>> FindCopyAsync(string barcode, CancellationToken cancellationToken = default)
-        => _fallback.FindCopyAsync(barcode, cancellationToken);
+    public async Task<ServiceResult<ScannedCopy?>> FindCopyAsync(string barcode, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(barcode))
+            return ServiceResult<ScannedCopy?>.Ok(null);
+
+        var result = await _api.GetAsync<BookLookupResultDto>(
+            $"api/books/lookup?barcode={Uri.EscapeDataString(barcode.Trim())}", cancellationToken);
+        if (result.IsSuccess)
+        {
+            var payload = result.Value!;
+            if (payload.Copy is null)
+                return ServiceResult<ScannedCopy?>.Ok(null);
+
+            var book = MapBook(payload.Book);
+            var copy = MapCopy(payload.Copy, payload.Book.ShelfLocation);
+            return ServiceResult<ScannedCopy?>.Ok(new ScannedCopy(copy, book));
+        }
+
+        if (result.Failure!.Kind == ApiFailureKind.NotFound)
+            return ServiceResult<ScannedCopy?>.Ok(null);
+
+        return result.Failure.ToServiceResult<ScannedCopy?>();
+    }
 
     public Task<ServiceResult<BookCopy>> SetCopyConditionAsync(string barcode, CopyCondition condition, string note, CancellationToken cancellationToken = default)
         => _fallback.SetCopyConditionAsync(barcode, condition, note, cancellationToken);
@@ -271,6 +429,35 @@ public sealed class ApiBookService(
         book.Description = dto.Description ?? string.Empty;
         return book;
     }
+
+    private static BookCopy MapCopy(BookCopyDto dto, string? shelfLocation) => new()
+    {
+        Barcode = dto.Barcode,
+        BookId = ApiIds.ToUi(dto.BookId),
+        Status = MapCopyStatus(dto.Status),
+        Condition = MapCopyCondition(dto.ConditionStatus),
+        Location = shelfLocation ?? string.Empty
+    };
+
+    private static CopyStatus MapCopyStatus(ContractCopyStatus status) => status switch
+    {
+        ContractCopyStatus.Available => CopyStatus.Available,
+        ContractCopyStatus.Borrowed => CopyStatus.Borrowed,
+        ContractCopyStatus.Reserved => CopyStatus.Reserved,
+        ContractCopyStatus.Withdrawn => CopyStatus.Unavailable,
+        _ => CopyStatus.Unavailable
+    };
+
+    private static CopyCondition MapCopyCondition(ContractCopyCondition condition) => condition switch
+    {
+        ContractCopyCondition.Good or ContractCopyCondition.MinorDamage => CopyCondition.Good,
+        ContractCopyCondition.Damaged => CopyCondition.Damaged,
+        ContractCopyCondition.Lost => CopyCondition.Lost,
+        _ => CopyCondition.Damaged
+    };
+
+    private static string? OptionalText(string? value)
+        => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static BookAvailabilityStatus MapStatus(StockStatus status) => status switch
     {
