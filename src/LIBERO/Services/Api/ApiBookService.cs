@@ -119,7 +119,8 @@ public sealed class ApiBookService(
         if (result.IsSuccess)
             return ServiceResult<Book?>.Ok(MapBook(result.Value!.Book));
 
-        if (result.Failure!.Kind == ApiFailureKind.NotFound)
+        // Chuỗi không chuẩn hóa được thành ISBN bị server từ chối (400): với người dùng đó là "chưa có sách này", không phải lỗi.
+        if (result.Failure!.Kind is ApiFailureKind.NotFound or ApiFailureKind.Validation)
             return ServiceResult<Book?>.Ok(null);
 
         return result.Failure.ToServiceResult<Book?>();
@@ -171,6 +172,17 @@ public sealed class ApiBookService(
         if (draft.Copies > 0 && string.IsNullOrWhiteSpace(draft.StartBarcode))
             return ServiceResult<Book>.Fail("Nhập mã vạch bắt đầu cho các bản sao nhập thêm.");
 
+        // PUT ghi đè IsActive nên phải mang trạng thái hiện tại sang: biểu mẫu sửa không có công tắc ẩn/hiện, gán cứng true
+        // sẽ âm thầm đưa sách đang bị ẩn (BR-21) trở lại tra cứu của độc giả.
+        var route = $"api/books/{apiBookId.ToString(CultureInfo.InvariantCulture)}";
+        var current = await _api.GetAsync<BookDetailDto>(route, cancellationToken);
+        if (!current.IsSuccess)
+        {
+            return current.Failure!.Kind == ApiFailureKind.NotFound
+                ? ServiceResult<Book>.Fail("Không tìm thấy sách.")
+                : current.Failure.ToServiceResult<Book>();
+        }
+
         var request = new UpdateBookRequest
         {
             Title = draft.Title?.Trim() ?? string.Empty,
@@ -182,14 +194,13 @@ public sealed class ApiBookService(
             CallNumber = OptionalText(draft.CallNumber),
             ShelfLocation = OptionalText(draft.Shelf),
             Description = OptionalText(draft.Description),
-            IsActive = true,
+            IsActive = current.Value!.IsActive,
             AdditionalCopies = draft.Copies,
             StartBarcode = draft.Copies > 0 ? draft.StartBarcode!.Trim() : null,
             InitialCondition = ContractCopyCondition.Good
         };
 
-        var result = await _api.PutAsync<BookDetailDto>(
-            $"api/books/{apiBookId.ToString(CultureInfo.InvariantCulture)}", request, cancellationToken);
+        var result = await _api.PutAsync<BookDetailDto>(route, request, cancellationToken);
         if (!result.IsSuccess)
             return result.Failure!.ToServiceResult<Book>();
 
