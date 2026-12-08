@@ -5,6 +5,8 @@ using LIBERO.Api.Middleware;
 using LIBERO.Api.Notifications;
 using LIBERO.Api.Persistence;
 using LIBERO.Contracts.Common;
+using LIBERO.Contracts.Loans;
+using LIBERO.Contracts.Reservations;
 using LIBERO.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
 
@@ -23,12 +25,33 @@ public interface IAdminUserService
     /// Active, mật khẩu tạm ≥ 8 ký tự. Email trùng → 409 <c>DUPLICATE_EMAIL</c>. Ghi Audit (BR-36).
     /// </summary>
     Task<AdminUserDto> CreateAsync(CreateUserRequest request, CancellationToken ct = default);
+
+    /// <summary>
+    /// CONTRACT_MAPPING #11, UC-04 [A2], BR-34, D-13, D-14. Sửa họ tên, email, vai trò. Không tự đổi vai trò của chính mình;
+    /// không đổi vai trò Độc giả còn sách mượn, đơn giữ hoặc nợ phạt (400 kèm <c>FieldErrors.Role</c>, hợp đồng chưa có mã 409 riêng).
+    /// Đổi vai trò ghi Audit "Đổi vai trò"; token cũ bị từ chối ở request kế tiếp (<see cref="AccountStatusGuard"/>). 404 nếu không có tài khoản;
+    /// email trùng → 409 <c>DUPLICATE_EMAIL</c>. Không có thay đổi thật thì không ghi gì (idempotent).
+    /// </summary>
+    Task<AdminUserDto> UpdateAsync(int userId, UpdateUserRequest request, CancellationToken ct = default);
+
+    /// <summary>
+    /// CONTRACT_MAPPING #12, UC-04 bước 5–6, BR-29, BR-30. Khóa (bắt buộc lý do) hoặc mở khóa (đặt lại bộ đếm đăng nhập sai, BR-28).
+    /// Tự khóa → 409 <c>CANNOT_LOCK_SELF</c>. Khóa tài khoản đã khóa hoặc mở khóa tài khoản đang hoạt động là không-làm-gì (200,
+    /// giữ nguyên lý do khóa ban đầu, không ghi Audit). Có hiệu lực ngay ở request kế tiếp của tài khoản đó (D-27).
+    /// </summary>
+    Task<AdminUserDto> SetLockAsync(int userId, SetUserLockRequest request, CancellationToken ct = default);
 }
 
 public static class AdminUserRules
 {
     public const int MaxPageSize = 100;
     public const int QueryMaxLength = 100;
+
+    public const string CannotLockSelfMessage = "Không thể tự khóa tài khoản Admin đang đăng nhập.";
+    public const string CannotChangeOwnRoleMessage = "Không thể tự đổi vai trò của tài khoản đang đăng nhập.";
+    public const string RoleLockedByActivityMessage = "Độc giả còn sách đang mượn, đơn đặt giữ hoặc nợ phạt nên chưa thể đổi vai trò.";
+    public const string UserNotFoundMessage = "Không tìm thấy tài khoản.";
+    public const string LockReasonRequiredMessage = "Vui lòng nhập lý do khóa tài khoản.";
 }
 
 public sealed class AdminUserService(
@@ -36,7 +59,8 @@ public sealed class AdminUserService(
     IUserCodeGenerator codes,
     TimeProvider time,
     IAuditLogWriter audit,
-    IEmailSender email) : IAdminUserService
+    IEmailSender email,
+    ICurrentUser currentUser) : IAdminUserService
 {
     public async Task<PagedResult<AdminUserDto>> ListAsync(UserSearchQuery query, CancellationToken ct = default)
     {
@@ -153,6 +177,140 @@ public sealed class AdminUserService(
         return ToAdminDto(user);
     }
 
+    public async Task<AdminUserDto> UpdateAsync(int userId, UpdateUserRequest request, CancellationToken ct = default)
+    {
+        var (fullName, emailAddress) = ValidateUpdate(request);
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+        // Khóa dòng trước khi đọc: hai thao tác Admin đồng thời trên cùng tài khoản được xếp hàng, và một phiếu mượn đang chạy
+        // của độc giả này (khóa cùng dòng) hoặc đã xong được thấy đầy đủ khi kiểm D-14 bên dưới.
+        var user = userId > 0 ? await db.LockUserAsync(IdConversion.ToDb(userId), ct) : null;
+        if (user is null)
+            throw ApiException.NotFound(AdminUserRules.UserNotFoundMessage);
+
+        var roleChanged = request.Role != user.Role;
+        if (roleChanged)
+        {
+            // D-13: tự hạ quyền (hoặc đổi vai trò) sẽ làm Admin mất quyền quản trị của chính mình.
+            if (userId == currentUser.UserId)
+                throw RoleError(AdminUserRules.CannotChangeOwnRoleMessage);
+
+            // D-14: Độc giả còn giao dịch dở thì giữ nguyên vai trò để không mất dữ liệu gắn với độc giả.
+            if (user.Role == UserRole.Reader && await HasOpenReaderActivityAsync(user.UserId, ct))
+                throw RoleError(AdminUserRules.RoleLockedByActivityMessage);
+        }
+
+        var emailChanged = !string.Equals(user.Email, emailAddress, StringComparison.Ordinal);
+        var nameChanged = !string.Equals(user.FullName, fullName, StringComparison.Ordinal);
+        if (!roleChanged && !emailChanged && !nameChanged)
+            return ToAdminDto(user);
+
+        if (emailChanged && await db.Users.AnyAsync(u => u.Email == emailAddress && u.UserId != user.UserId, ct))
+            throw AccountRules.DuplicateEmail();
+
+        var before = new { fullName = user.FullName, email = user.Email, role = user.Role.ToString() };
+        user.FullName = fullName!;
+        user.Email = emailAddress!;
+        user.Role = request.Role;
+        user.UpdatedAt = time.GetUtcNow();
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (AccountRules.IsUniqueViolation(ex, AccountRules.EmailConstraint))
+        {
+            throw AccountRules.DuplicateEmail();
+        }
+
+        audit.Add(new AuditEntry(
+            roleChanged ? AuditActions.RoleChanged : AuditActions.AccountUpdated,
+            EntityType: "User",
+            EntityId: user.UserCode,
+            Details: new
+            {
+                before,
+                after = new { fullName = user.FullName, email = user.Email, role = user.Role.ToString() },
+                note = roleChanged ? "Vai trò mới có hiệu lực từ lần xác thực tiếp theo (BR-34)." : "Admin sửa thông tin tài khoản."
+            }));
+
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+
+        return ToAdminDto(user);
+    }
+
+    public async Task<AdminUserDto> SetLockAsync(int userId, SetUserLockRequest request, CancellationToken ct = default)
+    {
+        var reason = request.Reason?.Trim() ?? string.Empty;
+        if (request.IsLocked)
+        {
+            var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+            if (reason.Length == 0)
+                errors[nameof(SetUserLockRequest.Reason)] = [AdminUserRules.LockReasonRequiredMessage];
+            else if (reason.Length > ValidationLimits.LockReasonMaxLength)
+                errors[nameof(SetUserLockRequest.Reason)] = [$"Tối đa {ValidationLimits.LockReasonMaxLength} ký tự."];
+            if (errors.Count > 0)
+                throw ApiException.Validation(errors);
+        }
+
+        // BR-30: kiểm trước khi chạm DB. Quy tắc này theo danh tính của người gọi, không phụ thuộc trạng thái dòng.
+        if (request.IsLocked && userId == currentUser.UserId)
+            throw ApiException.Conflict(ApiErrorCodes.CannotLockSelf, AdminUserRules.CannotLockSelfMessage);
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+        var user = userId > 0 ? await db.LockUserAsync(IdConversion.ToDb(userId), ct) : null;
+        if (user is null)
+            throw ApiException.NotFound(AdminUserRules.UserNotFoundMessage);
+
+        var isLocked = user.Status == UserStatus.Locked;
+        if (isLocked == request.IsLocked)
+            return ToAdminDto(user); // đã đúng trạng thái yêu cầu: không đè lý do khóa cũ, không ghi Audit
+
+        var now = time.GetUtcNow();
+        if (request.IsLocked)
+        {
+            user.Status = UserStatus.Locked;
+            user.LockReason = reason;
+            user.LockedAt = now;
+        }
+        else
+        {
+            user.Status = UserStatus.Active;
+            user.LockReason = null;
+            user.LockedAt = null;
+            user.FailedLoginCount = 0; // BR-28: mở khóa bắt đầu lại bộ đếm đăng nhập sai
+        }
+
+        user.UpdatedAt = now;
+        await db.SaveChangesAsync(ct);
+
+        audit.Add(new AuditEntry(
+            request.IsLocked ? AuditActions.AccountLocked : AuditActions.AccountUnlocked,
+            EntityType: "User",
+            EntityId: user.UserCode,
+            Details: request.IsLocked
+                ? new { before = new { status = UserStatus.Active.ToString() }, after = new { status = UserStatus.Locked.ToString() }, note = reason }
+                : new { before = new { status = UserStatus.Locked.ToString() }, after = new { status = UserStatus.Active.ToString() }, note = "Admin mở khóa tài khoản." }));
+
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+
+        return ToAdminDto(user);
+    }
+
+    /// <summary>D-14: có phiếu chưa trả, đơn đặt giữ còn hiệu lực hoặc khoản phạt chưa thu của độc giả.</summary>
+    private async Task<bool> HasOpenReaderActivityAsync(long dbUserId, CancellationToken ct)
+        => await db.Loans.AnyAsync(l => l.UserId == dbUserId && l.Status != LoanStatus.Returned, ct)
+            || await db.Reservations.AnyAsync(r => r.UserId == dbUserId
+                && (r.Status == ReservationStatus.Pending || r.Status == ReservationStatus.Confirmed), ct)
+            || await db.Fines.AnyAsync(f => f.Status == FineStatus.Unpaid && f.Loan!.UserId == dbUserId, ct);
+
+    private static ApiException RoleError(string message)
+        => ApiException.Validation(new Dictionary<string, string[]> { [nameof(UpdateUserRequest.Role)] = [message] });
+
     internal static AdminUserDto ToAdminDto(User user) => new()
     {
         UserId = IdConversion.ToContract(user.UserId),
@@ -187,6 +345,21 @@ public sealed class AdminUserService(
 
         if (errors.Count > 0)
             throw ApiException.Validation(errors);
+    }
+
+    private static (string FullName, string Email) ValidateUpdate(UpdateUserRequest request)
+    {
+        var errors = new Dictionary<string, string[]>();
+
+        var fullName = AccountRules.ValidateFullName(request.FullName, nameof(UpdateUserRequest.FullName), errors);
+        var emailAddress = AccountRules.ValidateEmail(request.Email, nameof(UpdateUserRequest.Email), errors);
+        if (!Enum.IsDefined(request.Role))
+            errors[nameof(UpdateUserRequest.Role)] = ["Vai trò không hợp lệ."];
+
+        if (errors.Count > 0)
+            throw ApiException.Validation(errors);
+
+        return (fullName!, emailAddress!);
     }
 
     private static (string FullName, string Email, string Password) ValidateCreate(CreateUserRequest request)
