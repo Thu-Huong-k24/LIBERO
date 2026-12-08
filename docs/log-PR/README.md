@@ -97,7 +97,7 @@ Dùng mã D-xx tiếp theo trong `docs/phu-luc-b-*.md`; thêm cả dòng vào Ph
 | PR | Loại | Tiêu đề | Ngày | Trạng thái | Log |
 | --- | --- | --- | --- | --- | --- |
 | #25 | feat | [BE-305, BE-311 phần 2, FE-302 phần 2] Gia hạn phiếu mượn, test đồng thời và hoàn thiện ApiLoanService | 08/12/2026 | Draft | [PR-25.md](PR-25.md) |
-| #22 | feat | [BE-303 phần DB #34–#35] Xem trước trả sách theo barcode và xác nhận trả sách | 08/12/2026 | Draft | [PR-22.md](PR-22.md) |
+| #23 | feat | [BE-303 phần DB #34–#35] Xem trước trả sách theo barcode và xác nhận trả sách | 08/12/2026 | Open | [PR-23.md](PR-23.md) |
 | #17 | feat | [BE-311 phần 1, BE-302 phần DB #32] Test đồng thời đặt giữ trên PostgreSQL và endpoint GET /api/readers/{code}/eligibility | 07/12/2026 | Draft | [PR-17.md](PR-17.md) |
 | #20 | feat | [BE-102, BE-105 phần 1, FE-101, FE-105 một phần] Đăng ký, danh sách và tạo người dùng của Admin | 07/12/2026 | Open | [PR-20.md](PR-20.md) |
 | #21 | feat | [BE-302 phần DB #33, FE-302 phần 1] Lập phiếu mượn POST /api/loans và ApiLoanService | 08/12/2026 | Open | [PR-21.md](PR-21.md) |
