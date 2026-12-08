@@ -47,6 +47,31 @@ public static class RowLockExtensions
         (await LockAsync(db, db.Reservations.FromSql(
             $"SELECT * FROM reservations WHERE reservation_id = {reservationId} FOR UPDATE"), ct)).SingleOrDefault();
 
+    /// <summary>
+    /// Khóa dòng độc giả bằng <c>FOR NO KEY UPDATE</c> (BR-01, BR-38): tuần tự hóa các phiếu mượn của <b>cùng một độc giả</b> để
+    /// hạn mức không bị vượt khi hai phiếu mượn các bản sao khác nhau chạy đồng thời. Không dùng <c>FOR UPDATE</c> vì nó chặn
+    /// cả việc chèn dòng tham chiếu độc giả (đơn đặt giữ, phiếu) của giao dịch khác. Trả <c>false</c> nếu không có độc giả đó.
+    /// Là khóa đầu tiên của giao dịch mượn (trước khóa bản sao).
+    /// </summary>
+    public static async Task<bool> LockReaderRowAsync(
+        this LiberoDbContext db, long userId, CancellationToken ct = default)
+    {
+        RequireTransaction(db);
+        var rows = await db.Database
+            .SqlQuery<long>($"SELECT user_id AS \"Value\" FROM users WHERE user_id = {userId} AND role = 'Reader' FOR NO KEY UPDATE")
+            .ToListAsync(ct);
+        return rows.Count > 0;
+    }
+
+    /// <summary>
+    /// Khóa đơn đang mở (Pending/Confirmed) giữ một bản sao; null nếu không có. Tối đa một đơn mở mỗi bản sao
+    /// (<c>uq_reservations_copy_active</c>). Gọi sau khi đã khóa bản sao.
+    /// </summary>
+    public static async Task<Reservation?> LockOpenReservationOfCopyAsync(
+        this LiberoDbContext db, long bookCopyId, CancellationToken ct = default) =>
+        (await LockAsync(db, db.Reservations.FromSql(
+            $"SELECT * FROM reservations WHERE book_copy_id = {bookCopyId} AND status IN ('Pending', 'Confirmed') FOR UPDATE"), ct)).SingleOrDefault();
+
     /// <summary>Khóa một phiếu mượn và trả giá trị hiện tại; null nếu không tồn tại. Gọi sau khi đã khóa bản sao của phiếu.</summary>
     public static async Task<Loan?> LockLoanAsync(
         this LiberoDbContext db, long loanId, CancellationToken ct = default) =>
@@ -66,14 +91,19 @@ public static class RowLockExtensions
     private static long[] SortedDistinct(IEnumerable<long> ids) =>
         ids.Distinct().Order().ToArray();
 
-    private static async Task<IReadOnlyList<T>> LockAsync<T>(
-        LiberoDbContext db, IQueryable<T> query, CancellationToken ct) where T : class
+    private static void RequireTransaction(LiberoDbContext db)
     {
         if (db.Database.CurrentTransaction is null)
         {
             throw new InvalidOperationException(
                 "SELECT … FOR UPDATE chỉ có tác dụng trong transaction: gọi Database.BeginTransactionAsync trước khi khóa hàng.");
         }
+    }
+
+    private static async Task<IReadOnlyList<T>> LockAsync<T>(
+        LiberoDbContext db, IQueryable<T> query, CancellationToken ct) where T : class
+    {
+        RequireTransaction(db);
 
         var alreadyTracked = db.ChangeTracker.Entries<T>()
             .Where(e => e.State is EntityState.Unchanged or EntityState.Modified)
