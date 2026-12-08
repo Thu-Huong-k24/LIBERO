@@ -11,16 +11,18 @@ using Microsoft.EntityFrameworkCore;
 namespace LIBERO.Api.Loans;
 
 /// <summary>
-/// Cài đặt PostgreSQL/EF Core cho <see cref="ILoanRepository"/> (BE-302 phần DB).
-/// Phần đọc cho <c>GET /api/readers/{code}/eligibility</c> (#32) và phần khóa/ghi cho <c>POST /api/loans</c> (#33) đã cài;
-/// các thao tác của trả sách (BE-303) vẫn chưa cài. Thứ tự khóa (BR-38): độc giả → bản sao (tăng dần) → đơn đặt giữ → đầu sách (tăng dần).
+/// Cài đặt PostgreSQL/EF Core cho <see cref="ILoanRepository"/> (BE-302, BE-303 phần DB): đọc điều kiện mượn (#32),
+/// khóa/ghi phiếu mượn (#33), xem trước và xác nhận trả sách/tính phạt (#34–#35).
+/// Thứ tự khóa (BR-38): độc giả → bản sao (tăng dần) → đơn đặt giữ/phiếu → đầu sách (tăng dần).
 /// </summary>
 public sealed class EfLoanRepository(LiberoDbContext db) : EfUnitOfWork(db), ILoanRepository
 {
     private readonly Dictionary<CopyRecord, BookCopy> _trackedCopies = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<BookRecord, Book> _trackedBooks = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<ReservationRecord, Reservation> _trackedReservations = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<LoanRecord, Loan> _trackedLoans = new(ReferenceEqualityComparer.Instance);
     private readonly List<(LoanRecord Record, Loan Entity)> _pendingLoans = [];
+    private readonly List<(FineRecord Record, Fine Entity)> _pendingFines = [];
 
     public async Task<ReaderRecord?> FindReaderByCodeAsync(string userCode, CancellationToken ct = default)
     {
@@ -210,8 +212,24 @@ public sealed class EfLoanRepository(LiberoDbContext db) : EfUnitOfWork(db), ILo
         foreach (var (record, entity) in _trackedReservations)
         {
             entity.Status = record.Status;
-            if (!ReservationStateMachine.IsOpen(record.Status))
-                entity.ClosedAt = record.ProcessedAt;
+            switch (record.Status)
+            {
+                case ReservationStatus.Pending:
+                case ReservationStatus.Confirmed:
+                    break;
+                default:
+                    entity.ClosedAt = record.ProcessedAt;
+                    break;
+            }
+        }
+
+        foreach (var (record, entity) in _trackedLoans)
+        {
+            entity.Status = record.Status;
+            entity.ReturnDate = record.ReturnDate;
+            entity.ReturnCondition = record.ReturnCondition;
+            entity.RenewCount = (short)record.RenewCount;
+            entity.DueDate = record.DueDate;
         }
 
         await base.SaveChangesAsync(ct);
@@ -219,6 +237,10 @@ public sealed class EfLoanRepository(LiberoDbContext db) : EfUnitOfWork(db), ILo
         foreach (var (record, entity) in _pendingLoans)
             record.LoanId = IdConversion.ToContract(entity.LoanId);
         _pendingLoans.Clear();
+
+        foreach (var (record, entity) in _pendingFines)
+            record.FineId = IdConversion.ToContract(entity.FineId);
+        _pendingFines.Clear();
     }
 
     protected override void ResetTracking()
@@ -226,7 +248,9 @@ public sealed class EfLoanRepository(LiberoDbContext db) : EfUnitOfWork(db), ILo
         _trackedCopies.Clear();
         _trackedBooks.Clear();
         _trackedReservations.Clear();
+        _trackedLoans.Clear();
         _pendingLoans.Clear();
+        _pendingFines.Clear();
     }
 
     private CopyRecord TrackCopy(BookCopy entity)
@@ -258,19 +282,168 @@ public sealed class EfLoanRepository(LiberoDbContext db) : EfUnitOfWork(db), ILo
         return record;
     }
 
-    public Task<BookRecord?> FindBookAsync(int bookId, CancellationToken ct = default)
-        => throw new NotSupportedException("Chưa triển khai ở Ngày 5 (#32); thuộc BE-302 Ngày 6 / BE-303 Ngày 7–8.");
+    public async Task<BookRecord?> FindBookAsync(int bookId, CancellationToken ct = default)
+    {
+        var dbBookId = IdConversion.ToDb(bookId);
+        var row = await Db.Books
+            .AsNoTracking()
+            .Where(b => b.BookId == dbBookId)
+            .Select(b => new
+            {
+                b.BookId,
+                b.Title,
+                b.Price,
+                b.IsActive,
+                b.TotalCopies,
+                b.AvailableCopies
+            })
+            .SingleOrDefaultAsync(ct);
 
-    public Task<LoanRecord?> FindOpenLoanByBarcodeAsync(string barcode, CancellationToken ct = default)
-        => throw new NotSupportedException("Chưa triển khai ở Ngày 5 (#32); thuộc BE-302 Ngày 6 / BE-303 Ngày 7–8.");
+        return row is null
+            ? null
+            : new BookRecord
+            {
+                BookId = IdConversion.ToContract(row.BookId),
+                Title = row.Title,
+                Price = row.Price,
+                IsActive = row.IsActive,
+                TotalCopies = row.TotalCopies,
+                AvailableCopies = row.AvailableCopies
+            };
+    }
 
-    public Task<LoanRecord?> FindLoanAsync(int loanId, CancellationToken ct = default)
-        => throw new NotSupportedException("Chưa triển khai ở Ngày 5 (#32); thuộc BE-302 Ngày 6 / BE-303 Ngày 7–8.");
+    public async Task<LoanRecord?> FindOpenLoanByBarcodeAsync(string barcode, CancellationToken ct = default)
+    {
+        var normalized = barcode.Trim().ToLowerInvariant();
+        var row = await Db.Loans
+            .AsNoTracking()
+            .Where(l => (l.Status == LoanStatus.Borrowed || l.Status == LoanStatus.Overdue)
+                && l.BookCopy!.Barcode.ToLower() == normalized)
+            .OrderBy(l => l.LoanId)
+            .Select(l => new
+            {
+                l.LoanId,
+                l.LoanCode,
+                l.UserId,
+                l.BookCopyId,
+                BookId = l.BookCopy!.BookId,
+                l.LibrarianId,
+                l.ReservationId,
+                l.BorrowDate,
+                l.DueDate,
+                l.RenewCount,
+                l.Status,
+                l.ReturnDate,
+                l.ReturnCondition
+            })
+            .FirstOrDefaultAsync(ct);
 
-    public Task<LoanRecord?> LockLoanAsync(int loanId, CancellationToken ct = default)
-        => throw new NotSupportedException("Chưa triển khai ở Ngày 5 (#32); thuộc BE-302 Ngày 6 / BE-303 Ngày 7–8.");
+        return row is null ? null : ToLoanRecord(
+            row.LoanId, row.LoanCode, row.UserId, row.BookCopyId, row.BookId,
+            row.LibrarianId, row.ReservationId, row.BorrowDate, row.DueDate,
+            row.RenewCount, row.Status, row.ReturnDate, row.ReturnCondition);
+    }
+
+    public async Task<LoanRecord?> FindLoanAsync(int loanId, CancellationToken ct = default)
+    {
+        var dbLoanId = IdConversion.ToDb(loanId);
+        var row = await Db.Loans
+            .AsNoTracking()
+            .Where(l => l.LoanId == dbLoanId)
+            .Select(l => new
+            {
+                l.LoanId,
+                l.LoanCode,
+                l.UserId,
+                l.BookCopyId,
+                BookId = l.BookCopy!.BookId,
+                l.LibrarianId,
+                l.ReservationId,
+                l.BorrowDate,
+                l.DueDate,
+                l.RenewCount,
+                l.Status,
+                l.ReturnDate,
+                l.ReturnCondition
+            })
+            .SingleOrDefaultAsync(ct);
+
+        return row is null ? null : ToLoanRecord(
+            row.LoanId, row.LoanCode, row.UserId, row.BookCopyId, row.BookId,
+            row.LibrarianId, row.ReservationId, row.BorrowDate, row.DueDate,
+            row.RenewCount, row.Status, row.ReturnDate, row.ReturnCondition);
+    }
+
+    public async Task<LoanRecord?> LockLoanAsync(int loanId, CancellationToken ct = default)
+    {
+        var entity = await Db.LockLoanAsync(IdConversion.ToDb(loanId), ct);
+        if (entity is null) return null;
+
+        var copyId = IdConversion.ToContract(entity.BookCopyId);
+        var trackedCopy = _trackedCopies.Keys.FirstOrDefault(c => c.BookCopyId == copyId);
+        var bookId = trackedCopy is not null
+            ? trackedCopy.BookId
+            : IdConversion.ToContract(await Db.BookCopies.AsNoTracking()
+                .Where(c => c.BookCopyId == entity.BookCopyId)
+                .Select(c => c.BookId)
+                .SingleAsync(ct));
+
+        var record = ToLoanRecord(
+            entity.LoanId, entity.LoanCode, entity.UserId, entity.BookCopyId, IdConversion.ToDb(bookId),
+            entity.LibrarianId, entity.ReservationId, entity.BorrowDate, entity.DueDate,
+            entity.RenewCount, entity.Status, entity.ReturnDate, entity.ReturnCondition);
+        _trackedLoans[record] = entity;
+        return record;
+    }
 
     public Task AddFineAsync(FineRecord fine, CancellationToken ct = default)
-        => throw new NotSupportedException("Chưa triển khai ở Ngày 5 (#32); thuộc BE-302 Ngày 6 / BE-303 Ngày 7–8.");
+    {
+        var entity = new Fine
+        {
+            LoanId = IdConversion.ToDb(fine.LoanId),
+            FineType = fine.FineType,
+            OverdueDays = fine.OverdueDays,
+            Amount = fine.Amount,
+            Reason = fine.Reason,
+            Status = fine.Status,
+            AssessedAt = fine.AssessedAt,
+            PaidAt = fine.PaidAt,
+            CollectedBy = fine.CollectedBy is { } collectedBy ? IdConversion.ToDb(collectedBy) : null,
+            PaymentMethod = fine.PaymentMethod
+        };
+        Db.Fines.Add(entity);
+        _pendingFines.Add((fine, entity));
+        return Task.CompletedTask;
+    }
+
+    private static LoanRecord ToLoanRecord(
+        long loanId,
+        string loanCode,
+        long userId,
+        long bookCopyId,
+        long bookId,
+        long? librarianId,
+        long? reservationId,
+        DateTimeOffset borrowDate,
+        DateTimeOffset dueDate,
+        short renewCount,
+        LoanStatus status,
+        DateTimeOffset? returnDate,
+        ReturnCondition? returnCondition) => new()
+        {
+            LoanId = IdConversion.ToContract(loanId),
+            Code = loanCode,
+            ReaderId = IdConversion.ToContract(userId),
+            BookCopyId = IdConversion.ToContract(bookCopyId),
+            BookId = IdConversion.ToContract(bookId),
+            LibrarianId = IdConversion.ToContract(librarianId),
+            ReservationId = IdConversion.ToContract(reservationId),
+            BorrowDate = borrowDate,
+            DueDate = dueDate,
+            RenewCount = renewCount,
+            Status = status,
+            ReturnDate = returnDate,
+            ReturnCondition = returnCondition
+        };
 }
 

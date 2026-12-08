@@ -44,7 +44,14 @@ public sealed class LoanQueries(LiberoDbContext db, IBusinessParametersProvider 
                 BookReservedByOthers = db.Reservations.Any(r => r.BookId == l.BookCopy.BookId
                     && r.UserId != l.UserId
                     && (r.Status == Contracts.Reservations.ReservationStatus.Pending
-                        || r.Status == Contracts.Reservations.ReservationStatus.Confirmed))
+                        || r.Status == Contracts.Reservations.ReservationStatus.Confirmed)),
+                RecordedOverdueDays = db.Fines
+                    .Where(f => f.LoanId == l.LoanId && f.FineType == FineType.Overdue)
+                    .Select(f => (int?)f.OverdueDays)
+                    .FirstOrDefault() ?? 0,
+                RecordedFineAmount = db.Fines
+                    .Where(f => f.LoanId == l.LoanId)
+                    .Sum(f => (decimal?)f.Amount) ?? 0m
             })
             .ToListAsync(ct);
 
@@ -77,11 +84,60 @@ public sealed class LoanQueries(LiberoDbContext db, IBusinessParametersProvider 
                 RenewCount = r.RenewCount,
                 Status = effectiveStatus,
                 ReturnCondition = r.ReturnCondition,
-                // Phiếu đã trả: số ngày trễ/phạt đã ghi nhận nằm ở bảng Fine (BE-303/304 bổ sung); ở đây chỉ tính cho phiếu mở.
-                OverdueDays = returned ? 0 : LoanRules.OverdueDays(r.DueDate, now),
-                FineAmount = returned ? 0m : LoanRules.ProvisionalFine(r.DueDate, now, parameters.FineRate),
+                OverdueDays = returned ? r.RecordedOverdueDays : LoanRules.OverdueDays(r.DueDate, now),
+                FineAmount = returned ? r.RecordedFineAmount : LoanRules.ProvisionalFine(r.DueDate, now, parameters.FineRate),
                 CanRenew = !returned && RenewalRules.CanRenew(new RenewalContext(
                     effectiveStatus, r.RenewCount, r.DueDate, now, r.ReaderHasUnpaidFines, r.BookReservedByOthers))
+            });
+        }
+
+        return result;
+    }
+
+    /// <summary>Đọc các khoản phạt theo đúng thứ tự <paramref name="fineIds"/> (BR-05, BR-06, BR-16).</summary>
+    public async Task<IReadOnlyList<FineDto>> GetFinesByIdsAsync(IReadOnlyCollection<int> fineIds, CancellationToken ct = default)
+    {
+        if (fineIds.Count == 0) return [];
+
+        var dbIds = fineIds.Select(IdConversion.ToDb).ToArray();
+        var rows = await db.Fines
+            .AsNoTracking()
+            .Where(f => dbIds.Contains(f.FineId))
+            .Select(f => new
+            {
+                f.FineId,
+                LoanCode = f.Loan!.LoanCode,
+                ReaderUserCode = f.Loan.User!.UserCode,
+                ReaderName = f.Loan.User.FullName,
+                f.FineType,
+                f.OverdueDays,
+                f.Amount,
+                f.Reason,
+                f.Status,
+                f.AssessedAt,
+                f.PaidAt
+            })
+            .ToListAsync(ct);
+
+        var byId = rows.ToDictionary(r => r.FineId);
+        var result = new List<FineDto>(rows.Count);
+        foreach (var id in dbIds)
+        {
+            if (!byId.TryGetValue(id, out var f)) continue;
+
+            result.Add(new FineDto
+            {
+                FineId = IdConversion.ToContract(f.FineId),
+                LoanCode = f.LoanCode,
+                ReaderUserCode = f.ReaderUserCode,
+                ReaderName = f.ReaderName,
+                FineType = f.FineType,
+                OverdueDays = f.FineType == FineType.Overdue ? f.OverdueDays : null,
+                Amount = f.Amount,
+                Reason = f.Reason,
+                Status = f.Status,
+                CreatedAt = f.AssessedAt,
+                PaidAt = f.PaidAt
             });
         }
 
