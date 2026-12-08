@@ -46,9 +46,9 @@
 | 33 | POST | `/api/loans` | Librarian | SDD | CreateLoansRequest | CreateLoansResponse (201) | 400; 404; 409 LOAN_LIMIT_EXCEEDED / COPY_NOT_AVAILABLE / READER_HAS_UNPAID_FINES / ACCOUNT_LOCKED / CONCURRENCY_CONFLICT | 1 | Đã triển khai | D-03 |
 | 34 | GET | `/api/loans/by-barcode/{barcode}` | Librarian | SDD | — | LoanReturnPreviewDto | 401; 403; 404 | 1 | Đã triển khai |  |
 | 35 | POST | `/api/loans/{id}/return` | Librarian | SDD | ReturnLoanRequest | ReturnLoanResponse | 400; 404; 409 LOAN_ALREADY_RETURNED | 1 | Đã triển khai | D-01 |
-| 36 | GET | `/api/loans/mine` | Reader | SDD | MyLoansQuery | PagedResult<LoanDto> | 401 | 1 | Chưa triển khai |  |
+| 36 | GET | `/api/loans/mine` | Reader | SDD | MyLoansQuery | PagedResult<LoanDto> | 401 | 1 | Đã triển khai |  |
 | 37 | POST | `/api/loans/{id}/renew` | Reader | SDD | — | LoanDto | 401; 403; 404; 409 RENEWAL_LIMIT_REACHED / LOAN_OVERDUE / READER_HAS_UNPAID_FINES / BOOK_RESERVED_BY_OTHERS | 1 | Chưa triển khai |  |
-| 38 | GET | `/api/fines/mine` | Reader | SDD | PagedQuery | PagedResult<FineDto> | 401 | 1 | Chưa triển khai |  |
+| 38 | GET | `/api/fines/mine` | Reader | SDD | PagedQuery | PagedResult<FineDto> | 401 | 1 | Đã triển khai |  |
 | 39 | GET | `/api/dashboard` | All | SDD | — | DashboardDto | 401 | 2 | Chưa triển khai |  |
 | 40 | GET | `/api/reports/summary` | Librarian, Admin | SDD | ReportSummaryQuery | ReportSummaryDto | 401; 403 | 2 | Chưa triển khai | D-14 |
 | 41 | GET | `/api/reports/export` | Librarian, Admin | SDD | ReportExportQuery | File tải xuống | 401; 403; 500 (lỗi tạo file) | 3 | Chưa triển khai | D-14 |
@@ -60,7 +60,7 @@
 | 47 | PUT | `/api/notifications/{id}/read` | All | SDD | — | 200 trống | 401; 404 | 2 | Chưa triển khai |  |
 | 48 | PUT | `/api/notifications/read-all` | All | SDD | — | 200 trống | 401 | 2 | Chưa triển khai |  |
 | 49 | GET | `/api/public/opening-hours` | Public | ĐỀ XUẤT | — | LibraryHoursDto | — | 3 | Chưa triển khai | D-13 |
-| 50 | GET | `/api/books/inventory/stats` | Librarian | ĐỀ XUẤT | — | InventoryStatsDto | 401; 403 | 1 | Chưa triển khai | D-07 |
+| 50 | GET | `/api/books/inventory/stats` | Librarian | ĐỀ XUẤT | — | InventoryStatsDto | 401; 403 | 1 | Đã triển khai | D-07 |
 | 51 | GET | `/api/books/{id}/loans` | Librarian | ĐỀ XUẤT | PagedQuery | PagedResult<LoanDto> | 401; 403; 404 | 2 | Chưa triển khai | D-21 |
 | 52 | POST | `/api/books/{id}/cover` | Librarian | ĐỀ XUẤT | (multipart `file`) | BookDetailDto | 400 (loại/ >5 MB); 401; 403; 404 | 2 | Chưa triển khai | D-08 |
 | 53 | GET | `/api/books/import/template` | Librarian | ĐỀ XUẤT | — | File tải xuống (.xlsx) | 401; 403 | 3 | Chưa triển khai | D-08 |

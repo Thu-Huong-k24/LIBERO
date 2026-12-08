@@ -1,15 +1,113 @@
 using LIBERO.Api.Data;
 using LIBERO.Api.Data.Entities;
 using LIBERO.Api.Domain;
+using LIBERO.Api.Middleware;
 using LIBERO.Api.Persistence;
+using LIBERO.Contracts.Common;
 using LIBERO.Contracts.Loans;
 using Microsoft.EntityFrameworkCore;
 
 namespace LIBERO.Api.Loans;
 
-/// <summary>Truy vấn đọc chiếu phiếu mượn sang <see cref="LoanDto"/> (BR-03, BR-17).</summary>
+/// <summary>Truy vấn đọc chiếu phiếu mượn sang <see cref="LoanDto"/> và khoản phạt sang <see cref="FineDto"/> (BR-03, BR-17, BE-304).</summary>
 public sealed class LoanQueries(LiberoDbContext db, IBusinessParametersProvider parametersProvider, TimeProvider clock)
 {
+    public const int MaxPageSize = 100;
+
+    /// <summary>
+    /// Danh sách phiếu mượn phân trang của chính độc giả (CONTRACT_MAPPING #36, FR-LOAN-01/02, BR-03, BR-17).
+    /// </summary>
+    public async Task<PagedResult<LoanDto>> GetMyLoansAsync(int readerId, MyLoansQuery query, CancellationToken ct = default)
+    {
+        ValidatePaging(query);
+
+        var dbReaderId = IdConversion.ToDb(readerId);
+        var q = db.Loans.AsNoTracking().Where(l => l.UserId == dbReaderId);
+        if (query.OnlyActive)
+            q = q.Where(l => l.Status != LoanStatus.Returned);
+
+        var totalCount = await q.CountAsync(ct);
+        var offset = ((long)query.Page - 1) * query.PageSize;
+        if (offset >= totalCount || offset > int.MaxValue)
+        {
+            return new PagedResult<LoanDto>
+            {
+                Items = Array.Empty<LoanDto>(),
+                Page = query.Page,
+                PageSize = query.PageSize,
+                TotalCount = totalCount
+            };
+        }
+
+        var pageIds = await q
+            .OrderByDescending(l => l.BorrowDate)
+            .ThenByDescending(l => l.LoanId)
+            .Skip((int)offset)
+            .Take(query.PageSize)
+            .Select(l => l.LoanId)
+            .ToListAsync(ct);
+
+        var items = await GetByIdsAsync(pageIds.Select(IdConversion.ToContract).ToList(), ct);
+        return new PagedResult<LoanDto>
+        {
+            Items = items,
+            Page = query.Page,
+            PageSize = query.PageSize,
+            TotalCount = totalCount
+        };
+    }
+
+    /// <summary>
+    /// Danh sách khoản phạt phân trang của chính độc giả, mới nhất trước (CONTRACT_MAPPING #38, FR-LOAN-03, BR-16).
+    /// </summary>
+    public async Task<PagedResult<FineDto>> GetMyFinesAsync(int readerId, PagedQuery query, CancellationToken ct = default)
+    {
+        ValidatePaging(query);
+
+        var dbReaderId = IdConversion.ToDb(readerId);
+        var q = db.Fines.AsNoTracking().Where(f => f.Loan!.UserId == dbReaderId);
+
+        var totalCount = await q.CountAsync(ct);
+        var offset = ((long)query.Page - 1) * query.PageSize;
+        if (offset >= totalCount || offset > int.MaxValue)
+        {
+            return new PagedResult<FineDto>
+            {
+                Items = Array.Empty<FineDto>(),
+                Page = query.Page,
+                PageSize = query.PageSize,
+                TotalCount = totalCount
+            };
+        }
+
+        var pageFineIds = await q
+            .OrderByDescending(f => f.AssessedAt)
+            .ThenByDescending(f => f.FineId)
+            .Skip((int)offset)
+            .Take(query.PageSize)
+            .Select(f => f.FineId)
+            .ToListAsync(ct);
+
+        var items = await GetFinesByIdsAsync(pageFineIds.Select(IdConversion.ToContract).ToList(), ct);
+        return new PagedResult<FineDto>
+        {
+            Items = items,
+            Page = query.Page,
+            PageSize = query.PageSize,
+            TotalCount = totalCount
+        };
+    }
+
+    private static void ValidatePaging(PagedQuery query)
+    {
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (query.Page < 1)
+            errors[nameof(PagedQuery.Page)] = ["Số trang phải từ 1."];
+        if (query.PageSize < 1 || query.PageSize > MaxPageSize)
+            errors[nameof(PagedQuery.PageSize)] = [$"Số dòng mỗi trang phải từ 1 đến {MaxPageSize}."];
+        if (errors.Count > 0)
+            throw ApiException.Validation(errors);
+    }
     /// <summary>
     /// Đọc lại các phiếu vừa lập theo đúng thứ tự <paramref name="loanIds"/>. Phiếu không còn (không xảy ra sau commit) bị bỏ qua.
     /// </summary>
