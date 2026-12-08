@@ -11,8 +11,7 @@ namespace LIBERO.Api.Loans;
 /// <summary>
 /// Logic mượn/trả sách tại quầy (FR-DESK-01…07, BR-01, BR-02, BR-05…07, BR-09, BR-12, BR-13, BR-16…18, BR-36, BR-38)
 /// trên <see cref="ILoanRepository"/>. Kết quả là <see cref="Result{T}"/>; tầng endpoint đổi <see cref="RuleViolation"/>
-/// sang <c>ApiException</c>. Phần đọc đã có <c>ReadersController</c> và <c>EfLoanRepository</c> (BE-302, #32); các thao tác ghi/khóa giao dịch của
-/// <c>ILoanRepository</c> chưa cài (Ngày 6–8) nên chưa được gắn vào route nào.
+/// sang <c>ApiException</c>. Kiểm tra thẻ gắn vào <c>ReadersController</c> (#32), lập phiếu gắn vào <c>LoansController</c> (#33); trả sách (BE-303) chưa gắn route.
 /// </summary>
 public sealed class LoanService(
     ILoanRepository repository,
@@ -54,14 +53,15 @@ public sealed class LoanService(
     /// <summary>
     /// Lập phiếu cho cả giỏ trong <b>một</b> transaction: hoặc mọi phiếu cùng được tạo, hoặc không phiếu nào (UC-10 [E6]).
     /// Thứ tự khóa: độc giả → bản sao (tăng dần) → đơn đặt giữ → đầu sách (tăng dần). Mọi kiểm tra chạy trước khi sửa bản ghi.
-    /// Danh sách trả về theo đúng thứ tự <paramref name="bookCopyIds"/>.
+    /// Danh sách trả về theo đúng thứ tự <paramref name="bookCopyIds"/>. Mỗi phiếu ghi một dòng Audit Log (BR-36) cùng transaction.
     /// </summary>
+    /// <param name="librarianId">Thủ thư lập phiếu (lấy từ JWT, không nhận từ request); null nếu không xác định.</param>
     /// <exception cref="ArgumentException">
     /// <paramref name="bookCopyIds"/> rỗng hoặc trùng id, hoặc mã thẻ trống: lỗi dữ liệu vào, tầng endpoint phải chặn trước
     /// bằng 400 kèm <c>FieldErrors</c> (UC-10 [E5]).
     /// </exception>
     public Task<Result<IReadOnlyList<LoanRecord>>> CreateAsync(
-        string userCode, IReadOnlyList<int> bookCopyIds, CancellationToken ct = default)
+        string userCode, IReadOnlyList<int> bookCopyIds, int? librarianId = null, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userCode);
         ArgumentNullException.ThrowIfNull(bookCopyIds);
@@ -139,6 +139,7 @@ public sealed class LoanService(
                     ReaderId = reader.UserId,
                     BookCopyId = plan.Copy.BookCopyId,
                     BookId = plan.Copy.BookId,
+                    LibrarianId = librarianId,
                     ReservationId = plan.Reservation?.ReservationId,
                     BorrowDate = now,
                     DueDate = LoanRules.DueDate(now, parameters.LoanDays), // BR-02, chốt theo LoanDays lúc mượn (BR-35)
@@ -146,6 +147,26 @@ public sealed class LoanService(
                 };
                 await repository.AddLoanAsync(loan, ct);
                 created[loan.BookCopyId] = loan;
+
+                auditLog?.Add(new AuditEntry(
+                    AuditActions.LoanCreated,
+                    EntityType: "Loan",
+                    EntityId: loan.Code,
+                    Details: new
+                    {
+                        after = new
+                        {
+                            status = LoanStatus.Borrowed.ToString(),
+                            readerCode = reader.UserCode,
+                            bookCopyId = loan.BookCopyId,
+                            barcode = plan.Copy.Barcode,
+                            borrowDate = loan.BorrowDate,
+                            dueDate = loan.DueDate,
+                            reservationId = loan.ReservationId
+                        },
+                        note = loan.ReservationId is null ? "Mượn tại quầy" : "Mượn từ đơn đặt giữ đã xác nhận"
+                    },
+                    ActorUserId: librarianId));
             }
 
             await repository.SaveChangesAsync(ct);

@@ -44,6 +44,9 @@ public class LoanReturnServiceTests
     private sealed class SpyAuditLogWriter : IAuditLogWriter
     {
         public List<AuditEntry> Entries { get; } = [];
+
+        /// <summary>Chỉ các dòng thu phạt: lập phiếu mượn (BR-36) cũng ghi audit nên <see cref="Entries"/> không chỉ có chúng.</summary>
+        public List<AuditEntry> FineAudits => Entries.Where(e => e.Action == AuditActions.FineCollected).ToList();
         public void Add(AuditEntry entry) => Entries.Add(entry);
     }
 
@@ -131,7 +134,7 @@ public class LoanReturnServiceTests
         Assert.Equal(CopyCondition.Good, _repo.Copies[1].Condition);
         Assert.Equal(3, _repo.Books[10].AvailableCopies);
         Assert.Empty(_repo.Fines);
-        Assert.Empty(_audit.Entries);
+        Assert.Empty(_audit.FineAudits);
         _repo.AssertLoansConsistent(maxBooks: 5);
     }
 
@@ -193,7 +196,7 @@ public class LoanReturnServiceTests
         Assert.Null(fine.PaidAt);
         Assert.Null(fine.CollectedBy);
         Assert.Null(fine.PaymentMethod);
-        Assert.Empty(_audit.Entries); // chưa thu tiền nên chưa ghi Audit thu phạt
+        Assert.Empty(_audit.FineAudits); // chưa thu tiền nên chưa ghi Audit thu phạt
 
         // Độc giả đang nợ 20.000 đ nên bị chặn mượn mới và đặt giữ (BR-05)
         AssertViolation(await _loans.CheckEligibilityAsync(Code(1)), ViolationKind.Conflict, ApiErrorCodes.ReaderHasUnpaidFines);
@@ -218,7 +221,7 @@ public class LoanReturnServiceTests
         Assert.Equal(88, fine.CollectedBy);
         Assert.Equal("Cash", fine.PaymentMethod);
 
-        var audit = Assert.Single(_audit.Entries);
+        var audit = Assert.Single(_audit.FineAudits);
         Assert.Equal(AuditActions.FineCollected, audit.Action);
         Assert.Equal("Fine", audit.EntityType);
         Assert.Equal(fine.FineId.ToString(CultureInfo.InvariantCulture), audit.EntityId);
@@ -245,11 +248,11 @@ public class LoanReturnServiceTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(2, result.Value.Fines.Count);
-        Assert.Equal(2, _audit.Entries.Count);
+        Assert.Equal(2, _audit.FineAudits.Count);
 
         foreach (var fine in result.Value.Fines)
         {
-            var entry = Assert.Single(_audit.Entries, e => e.EntityId == fine.FineId.ToString(CultureInfo.InvariantCulture));
+            var entry = Assert.Single(_audit.FineAudits, e => e.EntityId == fine.FineId.ToString(CultureInfo.InvariantCulture));
             Assert.Equal(AuditActions.FineCollected, entry.Action);
             Assert.Equal("Fine", entry.EntityType);
             Assert.Equal(88, entry.ActorUserId);
