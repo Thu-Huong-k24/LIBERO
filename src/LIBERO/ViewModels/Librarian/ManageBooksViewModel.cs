@@ -172,8 +172,8 @@ public sealed class ManageBooksViewModel : AsyncPageViewModelBase
 
     public string AvailableCopiesText => _summary.AvailableCopies.ToString();
 
-    /// <summary>Bản đang được mượn hoặc đặt giữ = tổng - khả dụng.</summary>
-    public string InUseCopiesText => (_summary.TotalCopies - _summary.AvailableCopies).ToString();
+    /// <summary>Bản đang được mượn hoặc đặt giữ (không tính bản hỏng/mất).</summary>
+    public string InUseCopiesText => (_summary.BorrowedCopies + _summary.ReservedCopies).ToString();
 
     public bool IsEmpty => !IsLoading && !HasError && Books.Count == 0;
 

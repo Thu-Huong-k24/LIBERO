@@ -53,7 +53,7 @@ public class RuleViolationMappingTests
         var violations = new[]
         {
             Violations.ReaderNotFound(), Violations.BookNotFound(), Violations.ReservationNotFound(), Violations.LoanNotFound(),
-            Violations.NotReservationOwner(),
+            Violations.NotReservationOwner(), Violations.NotLoanOwner(),
             Violations.AccountLocked(ViolationKind.Forbidden), Violations.AccountLocked(ViolationKind.Conflict, true),
             Violations.UnpaidFines(1000m, true), Violations.UnpaidFines(1000m, false), Violations.OverdueLoans(1),
             Violations.LoanLimitExceeded(5, 1, 5), Violations.DuplicateReservation(), Violations.BookUnavailable(),

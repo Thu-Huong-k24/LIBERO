@@ -162,17 +162,20 @@ Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Created);
 Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
 ```
 
-## Mượn / Trả sách (BE-302, BE-303, BE-311 phần 1)
+## Mượn / Trả / Gia hạn sách (BE-302, BE-303, BE-305, BE-311)
 
 - `Loans/LoanService` trên `EfLoanRepository` (đăng ký ở `LoansExtensions.AddLiberoLoans` và `Program.cs`):
   - `#32` (`GET /api/readers/{code}/eligibility`, `Loans/ReadersController`): chỉ `Librarian` (`Policies.LibrarianOnly`, BR-32), lọc `UserRole.Reader`, so khớp `UserCode` không phân biệt hoa/thường (index `uq_users_user_code_lower`), cộng tổng nợ từ `fines` có `Status = Unpaid`. Mã trống hoặc > 20 ký tự trả 400 kèm `FieldErrors.Code`.
   - `#33` (`POST /api/loans`, `Loans/LoansController`): lập phiếu cho cả giỏ trong một transaction, giữ thứ tự `BookCopyIds`, ghi `LibrarianId` từ JWT và Audit Log mỗi phiếu (BR-36).
   - `#34` (`GET /api/loans/by-barcode/{barcode}`, `Loans/LoansController`): chỉ đọc, tra phiếu đang mở theo barcode bản sao (không phân biệt hoa/thường), tính phạt quá hạn tạm tính theo ngày lịch Việt Nam UTC+7 (BR-17) và đền bù dự kiến (BR-06). Mã trống hoặc > 50 ký tự trả 400 kèm `FieldErrors.Barcode`.
   - `#35` (`POST /api/loans/{id}/return`, `Loans/LoansController`): một transaction khóa bản sao → phiếu → đầu sách (BR-38); `Good` trả bản sao về `Available` (+1 tồn, BR-09), `Damaged`/`Lost` chuyển `Withdrawn` (không cộng tồn, BR-18), tạo `Fine` (`Paid`/`Unpaid` theo `CashCollected`, BR-16) và ghi Audit `FineCollected` cho từng khoản đã thu (BR-36). Vẫn cho trả đầu sách `IsActive = false` (BR-21).
+  - `#37` (`POST /api/loans/{id}/renew`, `Loans/LoansController`): chỉ `Reader` (`Policies.ReaderOnly`), kiểm quyền sở hữu (BR-32), khóa theo thứ tự độc giả → bản sao → phiếu (BR-38), kiểm đủ 4 điều kiện BR-03 (`RenewCount < 1`, chưa quá hạn theo ngày lịch Việt Nam UTC+7, không nợ phạt `Unpaid`, đầu sách không có đơn đặt giữ còn hiệu lực của độc giả khác); hợp lệ thì cộng `+7` ngày `DueDate` và `RenewCount = 1`.
 - **Thứ tự khóa:** độc giả → bản sao (BookCopyId tăng dần) → đơn đặt giữ/phiếu → đầu sách (BookId tăng dần). Khóa độc giả (`FOR NO KEY UPDATE`) là bổ sung của BE-302: khóa bản sao không chặn được hai phiếu mượn các bản *khác nhau* của cùng một độc giả cùng vượt hạn mức BR-01.
 - Mượn từ đơn đặt giữ (BR-13, D-03): bản `Reserved` chỉ mượn được khi đơn đang mở là `Confirmed`, đúng độc giả, chưa quá `ExpiresAt` (đúng `ExpiresAt` vẫn được); khi đó đơn → `Completed`, bản sao `Reserved → Borrowed`, **không** trừ tồn lần hai (BR-09). Mọi trường hợp khác là 409 `COPY_NOT_AVAILABLE`.
-- Phiếu `Borrowed` đã quá `DueDate` theo ngày lịch Việt Nam được tính là quá hạn dù job chưa đánh dấu (BR-17), nên không mượn tiếp được.
+- Phiếu `Borrowed` đã quá `DueDate` theo ngày lịch Việt Nam được tính là quá hạn dù job chưa đánh dấu (BR-17), nên không mượn tiếp hoặc gia hạn được.
 - Giỏ rỗng, trùng bản sao hoặc mã thẻ trống là lỗi dữ liệu vào (`ArgumentException`): endpoint phải trả 400 kèm `FieldErrors` trước khi gọi service.
-- **Test đồng thời đặt giữ trên PostgreSQL thật (`BE-311` phần 1):** `tests/LIBERO.Api.Tests/Concurrency/ReservationConcurrencyTests.cs` kiểm 6 độc giả tranh 1 bản cuối / 2 bản cuối, thông báo BR-39, hủy/từ chối/xác nhận đồng thời và hết hạn song song thao tác HTTP; luôn kiểm tra bất biến `0 ≤ AvailableCopies ≤ TotalCopies`.
-- Chưa có: gia hạn `BE-305` (`#37`), `GET /loans/mine` & `GET /fines/mine` (`BE-304`), nối UI `FE-302` phần 2 và test đồng thời mượn/trả `BE-311` phần 2 (Ngày 8).
+- **Test đồng thời đặt giữ và mượn/trả/gia hạn trên PostgreSQL thật (`BE-311`):**
+  - Phần 1 (`tests/LIBERO.Api.Tests/Concurrency/ReservationConcurrencyTests.cs`): kiểm 6 độc giả tranh 1 bản cuối / 2 bản cuối, thông báo BR-39, hủy/từ chối/xác nhận đồng thời và hết hạn song song thao tác HTTP.
+  - Phần 2 (`tests/LIBERO.Api.Tests/Concurrency/LoanConcurrencyTests.cs`): giỏ ngược thứ tự lặp 5 vòng, 4 thủ thư tranh bản cuối, chạm hạn mức `MaxBooks` đồng thời, mượn từ đơn giữ song song hủy đơn, đặt giữ song song mượn tại quầy, trả sách đồng thời (`Good` và `Damaged`+quá hạn), gia hạn đồng thời, gia hạn song song trả sách, gia hạn song song đặt giữ của độc giả khác; luôn kiểm tra bất biến `0 ≤ AvailableCopies ≤ TotalCopies`.
+- Chưa có ở nhánh này: `GET /loans/mine` & `GET /fines/mine` (`BE-304`, đang ở PR #24 của Role B) và job nền `BE-309` (Ngày 9).
 

@@ -135,6 +135,13 @@ public sealed partial class InMemoryReservationRepository
         return Task.CompletedTask;
     }
 
+    public Task<bool> HasActiveReservationByOthersAsync(int bookId, int readerId, DateTimeOffset now, CancellationToken ct = default)
+        => Task.FromResult(Reservations.Values.Any(r =>
+            r.BookId == bookId
+            && r.ReaderId != readerId
+            && ReservationStateMachine.IsOpen(r.Status)
+            && r.ExpiresAt >= now));
+
     private static ReaderRecord CloneReader(ReaderRecord r) => new()
     {
         UserId = r.UserId, UserCode = r.UserCode, FullName = r.FullName, Email = r.Email, Status = r.Status, UnpaidFineAmount = r.UnpaidFineAmount

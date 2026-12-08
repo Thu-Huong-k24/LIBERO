@@ -24,6 +24,9 @@ public static class Violations
     public static RuleViolation NotReservationOwner()
         => new(ViolationKind.Forbidden, null, "Bạn không có quyền thao tác trên đơn đặt giữ của người khác.");
 
+    public static RuleViolation NotLoanOwner()
+        => new(ViolationKind.Forbidden, null, "Bạn không có quyền gia hạn phiếu mượn của người khác.");
+
     // ---- Tài khoản và công nợ (BR-05, BR-07, BR-29) ----
 
     /// <summary>BR-29, nội dung hiển thị cho độc giả. <paramref name="kind"/>: 403 ở đặt giữ (#21), 409 ở kiểm tra mượn (D-04).</summary>
