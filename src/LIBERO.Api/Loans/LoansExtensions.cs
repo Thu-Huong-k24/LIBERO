@@ -12,6 +12,7 @@ public static class LoansExtensions
         services.TryAddScoped<IBusinessParametersProvider, DbBusinessParametersProvider>();
         services.AddScoped<ILoanRepository, EfLoanRepository>();
         services.AddScoped<LoanService>();
+        services.AddScoped<LoanQueries>();
         return services;
     }
 }

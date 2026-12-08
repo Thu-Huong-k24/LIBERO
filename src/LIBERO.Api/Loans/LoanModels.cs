@@ -17,6 +17,9 @@ public sealed class LoanRecord
     public required int BookCopyId { get; init; }
     public required int BookId { get; init; }
 
+    /// <summary>Thủ thư lập phiếu (từ JWT); null khi không xác định (dữ liệu cũ, hoặc logic chạy ngoài một request).</summary>
+    public int? LibrarianId { get; init; }
+
     /// <summary>
     /// Đơn đặt giữ đã được hoàn tất bởi phiếu này (BR-13, D-03); null khi mượn tại quầy từ bản Available.
     /// Bản DB có khóa ngoại composite <c>fk_loans_reservation_match</c>: đơn phải cùng độc giả và cùng bản sao.
