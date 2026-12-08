@@ -10,8 +10,8 @@ namespace LIBERO.Services.Api;
 
 /// <summary>
 /// FE-101 (phần 2): hồ sơ cá nhân và đổi mật khẩu của <b>chính người đang đăng nhập</b> qua <c>/api/me</c>
-/// (CONTRACT_MAPPING #6–#8, UC-18). Quản trị người dùng: danh sách, tổng quan và tạo đã nối (BE-105 phần 1, #9–#10); sửa, đổi vai trò, khóa/mở khóa
-/// thuộc <c>BE-105</c> phần 2 và chưa có endpoint, nên trả thất bại rõ ràng thay vì giả thành công; tắt cờ <c>Api:UseUsers</c> để dùng mock.
+/// (CONTRACT_MAPPING #6–#8, UC-18). Quản trị người dùng của Admin: danh sách, tổng quan, tạo (BE-105 phần 1, #9–#10), sửa/đổi vai trò
+/// và khóa/mở khóa (BE-105 phần 2, #11–#12) đều gọi API thật (FE-105); tắt cờ <c>Api:UseUsers</c> để dùng mock.
 /// <para>
 /// API lấy danh tính từ JWT (NFR-06) và bỏ qua <c>id</c> của giao diện; adapter chỉ cho phép <c>id</c> là chính người đang đăng nhập
 /// (<see cref="ISessionContext.UserId"/>) để một lời gọi nhầm không âm thầm sửa hồ sơ của người khác.
@@ -23,8 +23,8 @@ namespace LIBERO.Services.Api;
 /// </summary>
 public sealed class ApiUserService(ApiClient api, ISessionContext session) : IUserService
 {
-    public const string AdminNotConnectedMessage =
-        "Chức năng sửa, khóa và mở khóa người dùng chưa kết nối API (BE-105 phần 2). Tắt cờ Api:UseUsers để dùng bản mock.";
+    /// <summary>API không có <c>GET /admin/users/{id}</c>; hồ sơ của người khác chỉ xem được qua danh sách.</summary>
+    public const string OtherUserNotSupportedMessage = "Chỉ xem được hồ sơ của chính mình. Xem người khác qua danh sách quản lý người dùng.";
 
     public const string NotYourProfileMessage = "Chỉ được xem và sửa hồ sơ của chính mình.";
     public const string InvalidResponseMessage = "Máy chủ trả về hồ sơ không khớp tài khoản đang đăng nhập. Vui lòng đăng nhập lại.";
@@ -38,9 +38,9 @@ public sealed class ApiUserService(ApiClient api, ISessionContext session) : IUs
         if (!ApiIds.TryToApi(id, out var apiId))
             return ServiceResult<LibraryUser?>.Fail(InvalidIdMessage);
 
-        // Chỉ có hồ sơ của chính mình (GET /me). Người khác cần GET /admin/users (BE-105).
+        // Chỉ có hồ sơ của chính mình (GET /me); người khác không có endpoint chi tiết riêng.
         if (!IsSelf(id))
-            return ServiceResult<LibraryUser?>.Fail(AdminNotConnectedMessage);
+            return ServiceResult<LibraryUser?>.Fail(OtherUserNotSupportedMessage);
 
         var result = await api.GetAsync<UserDto>("api/me", cancellationToken);
         if (!result.IsSuccess)
@@ -180,14 +180,84 @@ public sealed class ApiUserService(ApiClient api, ISessionContext session) : IUs
         return "api/admin/users?" + string.Join('&', parameters);
     }
 
-    public Task<ServiceResult<LibraryUser>> UpdateAsync(string id, UserDraft draft, CancellationToken cancellationToken = default)
-        => Task.FromResult(ServiceResult<LibraryUser>.Fail(AdminNotConnectedMessage));
+    public const string UserUpdatedMessageFormat = "Đã cập nhật {0}.";
+    public const string UserLockedMessageFormat = "Đã khóa tài khoản {0}.";
+    public const string UserUnlockedMessageFormat = "Đã mở khóa tài khoản {0}.";
+    public const string LockReasonRequiredMessage = "Nhập lý do khóa tài khoản.";
 
-    public Task<ServiceResult<LibraryUser>> LockAsync(string id, string reason, CancellationToken cancellationToken = default)
-        => Task.FromResult(ServiceResult<LibraryUser>.Fail(AdminNotConnectedMessage));
+    /// <summary>
+    /// <c>PUT /api/admin/users/{id}</c> (CONTRACT_MAPPING #11, BR-34, D-13, D-14). Gửi họ tên, email, vai trò; <see cref="UserDraft.Phone"/>
+    /// không được gửi vì <see cref="UpdateUserRequest"/> không có số điện thoại (giới hạn của hợp đồng).
+    /// </summary>
+    public async Task<ServiceResult<LibraryUser>> UpdateAsync(string id, UserDraft draft, CancellationToken cancellationToken = default)
+    {
+        if (!ApiIds.TryToApi(id, out var apiId))
+            return ServiceResult<LibraryUser>.Fail(InvalidIdMessage);
 
-    public Task<ServiceResult<LibraryUser>> UnlockAsync(string id, CancellationToken cancellationToken = default)
-        => Task.FromResult(ServiceResult<LibraryUser>.Fail(AdminNotConnectedMessage));
+        var request = new UpdateUserRequest
+        {
+            FullName = (draft.FullName ?? string.Empty).Trim(),
+            Email = (draft.Email ?? string.Empty).Trim(),
+            Role = ToContractRole(draft.Role)
+        };
+
+        var result = await api.PutAsync<AdminUserDto>($"api/admin/users/{apiId}", request, cancellationToken);
+        if (!result.IsSuccess)
+            return FailWithFieldMessage<LibraryUser>(result.Failure!);
+
+        return result.Value!.UserId == apiId
+            ? ServiceResult<LibraryUser>.Ok(MapAdmin(result.Value), string.Format(UserUpdatedMessageFormat, result.Value.FullName))
+            : ServiceResult<LibraryUser>.Fail(InvalidResponseMessage);
+    }
+
+    /// <summary><c>PUT /api/admin/users/{id}/lock</c> với <c>IsLocked = true</c> (CONTRACT_MAPPING #12, BR-29, BR-30). Tự khóa bị server chặn (409 <c>CANNOT_LOCK_SELF</c>).</summary>
+    public async Task<ServiceResult<LibraryUser>> LockAsync(string id, string reason, CancellationToken cancellationToken = default)
+    {
+        if (!ApiIds.TryToApi(id, out var apiId))
+            return ServiceResult<LibraryUser>.Fail(InvalidIdMessage);
+        if (string.IsNullOrWhiteSpace(reason))
+            return ServiceResult<LibraryUser>.Fail(LockReasonRequiredMessage);
+
+        return await SetLockAsync(apiId, new SetUserLockRequest { IsLocked = true, Reason = reason.Trim() }, UserLockedMessageFormat, cancellationToken);
+    }
+
+    /// <summary><c>PUT /api/admin/users/{id}/lock</c> với <c>IsLocked = false</c>: mở khóa và đặt lại bộ đếm đăng nhập sai (BR-28).</summary>
+    public async Task<ServiceResult<LibraryUser>> UnlockAsync(string id, CancellationToken cancellationToken = default)
+    {
+        if (!ApiIds.TryToApi(id, out var apiId))
+            return ServiceResult<LibraryUser>.Fail(InvalidIdMessage);
+
+        return await SetLockAsync(apiId, new SetUserLockRequest { IsLocked = false }, UserUnlockedMessageFormat, cancellationToken);
+    }
+
+    private async Task<ServiceResult<LibraryUser>> SetLockAsync(int apiId, SetUserLockRequest request, string messageFormat, CancellationToken ct)
+    {
+        var result = await api.PutAsync<AdminUserDto>($"api/admin/users/{apiId}/lock", request, ct);
+        if (!result.IsSuccess)
+            return FailWithFieldMessage<LibraryUser>(result.Failure!);
+
+        return result.Value!.UserId == apiId
+            ? ServiceResult<LibraryUser>.Ok(MapAdmin(result.Value), string.Format(messageFormat, result.Value.FullName))
+            : ServiceResult<LibraryUser>.Fail(InvalidResponseMessage);
+    }
+
+    /// <summary>
+    /// Lỗi 400 có <c>FieldErrors</c>: ViewModel hiện <c>Message</c> (hộp thoại không đọc <c>FieldErrors</c>), nên đưa thông báo của trường đầu tiên
+    /// lên <c>Message</c> thay cho câu chung "Dữ liệu không hợp lệ" (vd. "Không thể tự đổi vai trò…", "Vui lòng nhập lý do khóa…"). <c>FieldErrors</c> vẫn được giữ.
+    /// </summary>
+    private static ServiceResult<T> FailWithFieldMessage<T>(ApiFailure failure)
+    {
+        var first = failure.FieldErrors?.Values.SelectMany(v => v).FirstOrDefault(m => !string.IsNullOrWhiteSpace(m));
+        var result = failure.ToServiceResult<T>();
+        return failure.Kind == ApiFailureKind.Validation && first is not null ? result with { Message = first } : result;
+    }
+
+    private static ContractRole ToContractRole(UiRole role) => role switch
+    {
+        UiRole.Librarian => ContractRole.Librarian,
+        UiRole.Admin => ContractRole.Admin,
+        _ => ContractRole.Reader
+    };
 
     private bool IsSelf(string id) => session.IsSignedIn && string.Equals(session.UserId, id, StringComparison.Ordinal);
 

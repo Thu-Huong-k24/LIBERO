@@ -21,8 +21,8 @@
 | 8 | PUT | `/api/me/password` | All | SDD | ChangePasswordRequest | 200 trống | 400; 409 WRONG_CURRENT_PASSWORD | 1 | Đã triển khai | D-09 |
 | 9 | GET | `/api/admin/users` | Admin | SDD | UserSearchQuery | PagedResult<AdminUserDto> | 401; 403 | 1 | Đã triển khai |  |
 | 10 | POST | `/api/admin/users` | Admin | SDD | CreateUserRequest | AdminUserDto (201) | 400; 409 DUPLICATE_EMAIL | 1 | Đã triển khai |  |
-| 11 | PUT | `/api/admin/users/{id}` | Admin | SDD | UpdateUserRequest | AdminUserDto | 400; 404; 409 DUPLICATE_EMAIL | 1 | Chưa triển khai |  |
-| 12 | PUT | `/api/admin/users/{id}/lock` | Admin | SDD | SetUserLockRequest | AdminUserDto | 400; 404; 409 CANNOT_LOCK_SELF | 1 | Chưa triển khai |  |
+| 11 | PUT | `/api/admin/users/{id}` | Admin | SDD | UpdateUserRequest | AdminUserDto | 400; 404; 409 DUPLICATE_EMAIL | 1 | Đã triển khai |  |
+| 12 | PUT | `/api/admin/users/{id}/lock` | Admin | SDD | SetUserLockRequest | AdminUserDto | 400; 404; 409 CANNOT_LOCK_SELF | 1 | Đã triển khai |  |
 | 13 | GET | `/api/books/search` | Reader, Librarian | SDD | BookSearchQuery | PagedResult<BookSummaryDto> | 401 | 1 | Đã triển khai |  |
 | 14 | GET | `/api/books/{id}` | Reader, Librarian | SDD | — | BookDetailDto | 401; 404 | 1 | Đã triển khai | D-22 |
 | 15 | GET | `/api/books/lookup?isbn=` | Librarian | SDD | BookLookupQuery | BookLookupResultDto | 400; 404; 409 BOOK_UNAVAILABLE (ForCheckout) | 1 | Đã triển khai | D-03, D-05 |
@@ -81,8 +81,8 @@
 | 8 | PUT `/api/me/password` | NewPassword ≥8; 'nhập lại' kiểm ở client. |
 | 9 | GET `/api/admin/users` | Query khớp mã/họ tên/email; lọc Role, Status; phân trang server. |
 | 10 | POST `/api/admin/users` | TemporaryPassword ≥8; UserCode sinh theo vai trò (AD/NV/…); `SendActivationEmail` gửi mail (BR-33). Ghi Audit. |
-| 11 | PUT `/api/admin/users/{id}` | Đổi Role ghi Audit (BR-34, BR-36). Admin không tự hạ quyền chính mình (đề xuất BE). |
-| 12 | PUT `/api/admin/users/{id}/lock` | Khóa bắt buộc `Reason` ≤255 (BR-30); mở khóa reset bộ đếm đăng nhập sai; ghi Audit. |
+| 11 | PUT `/api/admin/users/{id}` | Đổi Role ghi Audit (BR-34, BR-36). Không tự đổi vai trò của chính mình (D-13) và không đổi vai trò Độc giả còn phiếu chưa trả, đơn giữ đang mở hoặc phạt chưa thu (D-14): cả hai trả **400** kèm `FieldErrors.Role` (hợp đồng chưa có mã 409 riêng; cần đổi thì thêm mã vào Contracts). Token cũ bị 401 ở request kế tiếp (BR-34). Không đổi gì thật thì 200, không ghi Audit. |
+| 12 | PUT `/api/admin/users/{id}/lock` | Khóa bắt buộc `Reason` ≤255 (BR-30); mở khóa reset bộ đếm đăng nhập sai; ghi Audit. Tự khóa → 409 `CANNOT_LOCK_SELF`. Khóa tài khoản đã khóa / mở khóa tài khoản đang hoạt động: 200, không đổi gì, không ghi Audit (giữ lý do khóa ban đầu). |
 | 13 | GET `/api/books/search` | Query tên/tác giả/ISBN (bỏ dấu gạch)/ký hiệu, không phân biệt dấu & hoa thường; Status theo BR-08; sách `IsActive=false` ẩn với Reader. |
 | 14 | GET `/api/books/{id}` | Reader nhận `IsWishlisted`, `CanReview`; vai trò khác để null. |
 | 15 | GET `/api/books/lookup?isbn=` | Đúng một trong Isbn/Barcode. `ForCheckout`+`UserCode` chỉ với Isbn: chọn bản sao cho mượn (ưu tiên bản đã giữ cho độc giả). |
