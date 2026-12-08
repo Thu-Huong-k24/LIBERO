@@ -43,9 +43,9 @@
 | 30 | GET | `/api/books/{id}/reviews` | Reader, Librarian | SDD | PagedQuery | PagedResult<ReviewDto> | 401; 404 | 2 | Chưa triển khai |  |
 | 31 | POST | `/api/books/{id}/reviews` | Reader | SDD | CreateReviewRequest | ReviewDto (201) | 400; 404; 409 REVIEW_NOT_ALLOWED | 2 | Chưa triển khai |  |
 | 32 | GET | `/api/readers/{code}/eligibility` | Librarian | SDD | — | ReaderEligibilityDto | 401; 403; 404; 409 (mã BR-07) | 1 | Đã triển khai | D-04 |
-| 33 | POST | `/api/loans` | Librarian | SDD | CreateLoansRequest | CreateLoansResponse (201) | 400; 404; 409 LOAN_LIMIT_EXCEEDED / COPY_NOT_AVAILABLE / READER_HAS_UNPAID_FINES / ACCOUNT_LOCKED / CONCURRENCY_CONFLICT | 1 | Chưa triển khai | D-03 |
-| 34 | GET | `/api/loans/by-barcode/{barcode}` | Librarian | SDD | — | LoanReturnPreviewDto | 401; 403; 404 | 1 | Chưa triển khai |  |
-| 35 | POST | `/api/loans/{id}/return` | Librarian | SDD | ReturnLoanRequest | ReturnLoanResponse | 400; 404; 409 LOAN_ALREADY_RETURNED | 1 | Chưa triển khai | D-01 |
+| 33 | POST | `/api/loans` | Librarian | SDD | CreateLoansRequest | CreateLoansResponse (201) | 400; 404; 409 LOAN_LIMIT_EXCEEDED / COPY_NOT_AVAILABLE / READER_HAS_UNPAID_FINES / ACCOUNT_LOCKED / CONCURRENCY_CONFLICT | 1 | Đã triển khai | D-03 |
+| 34 | GET | `/api/loans/by-barcode/{barcode}` | Librarian | SDD | — | LoanReturnPreviewDto | 401; 403; 404 | 1 | Đã triển khai |  |
+| 35 | POST | `/api/loans/{id}/return` | Librarian | SDD | ReturnLoanRequest | ReturnLoanResponse | 400; 404; 409 LOAN_ALREADY_RETURNED | 1 | Đã triển khai | D-01 |
 | 36 | GET | `/api/loans/mine` | Reader | SDD | MyLoansQuery | PagedResult<LoanDto> | 401 | 1 | Chưa triển khai |  |
 | 37 | POST | `/api/loans/{id}/renew` | Reader | SDD | — | LoanDto | 401; 403; 404; 409 RENEWAL_LIMIT_REACHED / LOAN_OVERDUE / READER_HAS_UNPAID_FINES / BOOK_RESERVED_BY_OTHERS | 1 | Chưa triển khai |  |
 | 38 | GET | `/api/fines/mine` | Reader | SDD | PagedQuery | PagedResult<FineDto> | 401 | 1 | Chưa triển khai |  |
