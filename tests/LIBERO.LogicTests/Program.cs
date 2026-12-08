@@ -9,6 +9,7 @@ DemoAccountTests.RunAll();
 DecorLayoutTests.RunAll();
 ApiFoundationTests.RunAll();
 ApiReservationServiceTests.RunAll();
+ApiLoanServiceTests.RunAll();
 ApiAuthServiceTests.RunAll();
 ApiUserServiceTests.RunAll();
 ApiBookServiceTests.RunAll();
