@@ -416,6 +416,18 @@ public sealed class EfLoanRepository(LiberoDbContext db) : EfUnitOfWork(db), ILo
         return Task.CompletedTask;
     }
 
+    public Task<bool> HasActiveReservationByOthersAsync(int bookId, int readerId, DateTimeOffset now, CancellationToken ct = default)
+    {
+        var dbBookId = IdConversion.ToDb(bookId);
+        var dbReaderId = IdConversion.ToDb(readerId);
+        return Db.Reservations
+            .AsNoTracking()
+            .AnyAsync(r => r.BookId == dbBookId
+                && r.UserId != dbReaderId
+                && (r.Status == ReservationStatus.Pending || r.Status == ReservationStatus.Confirmed)
+                && r.ExpirationDate >= now, ct);
+    }
+
     private static LoanRecord ToLoanRecord(
         long loanId,
         string loanCode,

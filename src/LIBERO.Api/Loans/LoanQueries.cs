@@ -18,6 +18,8 @@ public sealed class LoanQueries(LiberoDbContext db, IBusinessParametersProvider 
         if (loanIds.Count == 0) return [];
 
         var dbIds = loanIds.Select(IdConversion.ToDb).ToArray();
+        var parameters = await parametersProvider.GetAsync(ct);
+        var now = clock.GetUtcNow();
         var rows = await db.Loans
             .AsNoTracking()
             .Where(l => dbIds.Contains(l.LoanId))
@@ -44,7 +46,8 @@ public sealed class LoanQueries(LiberoDbContext db, IBusinessParametersProvider 
                 BookReservedByOthers = db.Reservations.Any(r => r.BookId == l.BookCopy.BookId
                     && r.UserId != l.UserId
                     && (r.Status == Contracts.Reservations.ReservationStatus.Pending
-                        || r.Status == Contracts.Reservations.ReservationStatus.Confirmed)),
+                        || r.Status == Contracts.Reservations.ReservationStatus.Confirmed)
+                    && r.ExpirationDate >= now),
                 RecordedOverdueDays = db.Fines
                     .Where(f => f.LoanId == l.LoanId && f.FineType == FineType.Overdue)
                     .Select(f => (int?)f.OverdueDays)
@@ -55,8 +58,6 @@ public sealed class LoanQueries(LiberoDbContext db, IBusinessParametersProvider 
             })
             .ToListAsync(ct);
 
-        var parameters = await parametersProvider.GetAsync(ct);
-        var now = clock.GetUtcNow();
         var byId = rows.ToDictionary(r => r.LoanId);
 
         var result = new List<LoanDto>(rows.Count);

@@ -1,4 +1,5 @@
 using LIBERO.Api.Auth;
+using LIBERO.Api.Domain;
 using LIBERO.Api.Middleware;
 using LIBERO.Contracts.Loans;
 using Microsoft.AspNetCore.Authorization;
@@ -91,6 +92,24 @@ public sealed class LoansController(
         var fines = await queries.GetFinesByIdsAsync(outcome.Fines.Select(f => f.FineId).ToList(), ct);
 
         return Ok(new ReturnLoanResponse { Loan = loanDto, Fines = fines });
+    }
+
+    /// <summary>
+    /// Gia hạn phiếu mượn thêm 7 ngày, tối đa 1 lần theo BR-03 (CONTRACT_MAPPING #37, FR-REN-01, UC-12).
+    /// Danh tính độc giả lấy từ JWT; kiểm quyền sở hữu và 4 điều kiện BR-03 dưới khóa transaction.
+    /// </summary>
+    [HttpPost("{id:int}/renew")]
+    [Authorize(Policy = Policies.ReaderOnly)]
+    public async Task<ActionResult<LoanDto>> Renew(int id, CancellationToken ct)
+    {
+        if (id <= 0)
+            throw Violations.LoanNotFound().ToApiException();
+
+        var renewed = (await service.RenewAsync(id, currentUser.UserId, ct)).GetOrThrow();
+        var loanDto = (await queries.GetByIdsAsync([renewed.LoanId], ct)).SingleOrDefault()
+            ?? throw new InvalidOperationException($"Không đọc lại được phiếu mượn {renewed.LoanId}.");
+
+        return Ok(loanDto);
     }
 
     private static void ValidateRequest(string userCode, IReadOnlyList<int> ids)

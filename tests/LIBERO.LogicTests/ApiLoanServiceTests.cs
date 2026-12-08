@@ -8,6 +8,7 @@ using LIBERO.Contracts.Loans;
 using LIBERO.Models;
 using LIBERO.Services.Api;
 using LIBERO.Services.Data;
+using LIBERO.ViewModels.Librarian;
 using static LIBERO.LogicTests.T;
 using BookAvailabilityStatus = LIBERO.Contracts.Books.BookAvailabilityStatus;
 using BookCopyDto = LIBERO.Contracts.Books.BookCopyDto;
@@ -15,14 +16,21 @@ using BookDetailDto = LIBERO.Contracts.Books.BookDetailDto;
 using BookLookupResultDto = LIBERO.Contracts.Books.BookLookupResultDto;
 using ContractCopyCondition = LIBERO.Contracts.Books.CopyCondition;
 using ContractCopyStatus = LIBERO.Contracts.Books.CopyStatus;
+using ContractFineStatus = LIBERO.Contracts.Loans.FineStatus;
+using ContractFineType = LIBERO.Contracts.Loans.FineType;
 using ContractLoanStatus = LIBERO.Contracts.Loans.LoanStatus;
+using ContractPagedFines = LIBERO.Contracts.Common.PagedResult<LIBERO.Contracts.Loans.FineDto>;
+using ContractPagedLoans = LIBERO.Contracts.Common.PagedResult<LIBERO.Contracts.Loans.LoanDto>;
+using ContractReturnCondition = LIBERO.Contracts.Loans.ReturnCondition;
 using UiLoanStatus = LIBERO.Models.LoanStatus;
+using UiReturnCondition = LIBERO.Models.ReturnCondition;
+using V = LIBERO.LogicTests.Phase7VmTests;
 
 namespace LIBERO.LogicTests;
 
 /// <summary>
-/// FE-302 (phần 1): adapter <see cref="ApiLoanService"/> cho WPF (CONTRACT_MAPPING #32, #33; FR-DESK-01/02/03, BR-01, BR-07, BR-13, D-04).
-/// Kiểm ánh xạ DTO → model UI, id <c>int</c> ↔ <c>string</c>, mã lỗi 400/401/403/409/500/mất mạng và cờ Api:UseLoans.
+/// FE-302 (phần 1 &amp; phần 2): adapter <see cref="ApiLoanService"/> cho WPF (CONTRACT_MAPPING #32–#38).
+/// Kiểm ánh xạ DTO → model UI, id <c>int</c> ↔ <c>string</c>, mã lỗi 400/401/403/404/409/500/mất mạng và cờ Api:UseLoans.
 /// </summary>
 public static class ApiLoanServiceTests
 {
@@ -38,8 +46,14 @@ public static class ApiLoanServiceTests
         CreateLoansHappyPath();
         CreateLoansClientValidation();
         CreateLoansErrors();
+        FindActiveLoanMappingAndErrors();
+        ReturnBookMappingAndErrors();
+        RenewMappingAndErrors();
+        GetLoansAndFinesMappingAndErrors();
+        GetRenewalChecksMappingAndErrors();
         UnwiredMethodsStayOnMock();
         FeatureFlagSelection();
+        ManageBooksInUseCopiesUsesBorrowedAndReservedOnly();
     }
 
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
@@ -342,16 +356,428 @@ public static class ApiLoanServiceTests
         Check(!Await(empty.CreateLoansAsync("RD0001", ["LB-1"])).Success, "201 nhưng không có phiếu nào → Fail, không báo thành công");
     }
 
+    // ===== #34 FindActiveLoanAsync =====
+
+    private static void FindActiveLoanMappingAndErrors()
+    {
+        Group("FE-302 · FindActiveLoanAsync (#34): ánh xạ LoanReturnPreviewDto (gồm Book.Price) và ma trận lỗi");
+
+        var previewDto = new LoanReturnPreviewDto
+        {
+            Loan = new LoanDto
+            {
+                LoanId = 55,
+                LoanCode = "TX-0055",
+                ReaderUserCode = "RD0001",
+                ReaderName = "Nguyễn Văn An",
+                BookCopyId = 101,
+                Barcode = "LB-000101",
+                BookId = 42,
+                BookTitle = "Lập trình C#",
+                Isbn = "9786040001011",
+                BorrowDate = new DateTimeOffset(2026, 11, 20, 2, 0, 0, TimeSpan.Zero),
+                DueDate = new DateTimeOffset(2026, 12, 4, 2, 0, 0, TimeSpan.Zero),
+                RenewCount = 0,
+                Status = ContractLoanStatus.Overdue,
+                OverdueDays = 4,
+                FineAmount = 20_000m,
+                CanRenew = false
+            },
+            BookPrice = 150_000m,
+            CompensationAmount = 170_000m
+        };
+
+        var (svc, stub, _) = Create(_ => Json(HttpStatusCode.OK, previewDto));
+        var ok = Await(svc.FindActiveLoanAsync(" LB-000101 "));
+
+        Check(ok.Success && ok.Value is not null, "200 → Ok(Loan)");
+        Eq("/api/loans/by-barcode/LB-000101", stub.Requests.Single().PathAndQuery, "gọi GET /api/loans/by-barcode/{barcode}");
+        Eq("55", ok.Value!.Id, "Loan.Id = LoanId dạng chuỗi");
+        Eq("42", ok.Value.BookId, "Loan.BookId");
+        Eq(UiLoanStatus.Overdue, ok.Value.Status, "Overdue → Overdue");
+        Eq(20_000m, ok.Value.Fine, "Fine ← FineAmount (phạt tạm tính)");
+        Eq(150_000m, ok.Value.Book!.Price, "Book.Price ← BookPrice (để tính đền bù khi trả hỏng/mất)");
+
+        var (blank, blankStub, _) = Create(_ => Json(HttpStatusCode.OK, previewDto));
+        Check(!Await(blank.FindActiveLoanAsync("   ")).Success && blankStub.Requests.Count == 0, "mã trống → Fail, không gọi HTTP");
+
+        var (nfBarcode, _, _) = Create(_ => Err(HttpStatusCode.NotFound, null, "Không tìm thấy phiếu mượn."));
+        var rNf = Await(nfBarcode.FindActiveLoanAsync("LB-KHONG-CO"));
+        Check(!rNf.Success && rNf.Message == "Không tìm thấy phiếu mượn.", "404 barcode lạ → giữ thông báo server");
+
+        var rIsbn = Await(nfBarcode.FindActiveLoanAsync("978-604-0-00101-1"));
+        Check(!rIsbn.Success && rIsbn.Message!.StartsWith("Đây là ISBN"), "404 mã giống ISBN → hướng dẫn quét mã vạch bản sao");
+
+        var (bad, _, _) = Create(_ => Err(HttpStatusCode.BadRequest, ApiErrorCodes.ValidationFailed, "Dữ liệu không hợp lệ",
+            new Dictionary<string, string[]> { ["Barcode"] = ["Mã vạch bản sao tối đa 50 ký tự."] }));
+        var r400 = Await(bad.FindActiveLoanAsync("X"));
+        Check(!r400.Success && r400.FieldErrors is not null && r400.FieldErrors.ContainsKey("Barcode"), "400 giữ FieldErrors.Barcode");
+
+        var (unauth, _, f401) = Create(_ => Err(HttpStatusCode.Unauthorized, null, "Hết phiên"));
+        Check(!Await(unauth.FindActiveLoanAsync("LB-1")).Success && f401.Failures.Single().Kind == ApiFailureKind.Unauthorized, "401 → Unauthorized");
+
+        var (forbid, _, f403) = Create(_ => Err(HttpStatusCode.Forbidden, null, "Không đủ quyền"));
+        Check(!Await(forbid.FindActiveLoanAsync("LB-1")).Success && f403.Failures.Single().Kind == ApiFailureKind.Forbidden, "403 → Forbidden");
+
+        var (locked, _, fLock) = Create(_ => Err(HttpStatusCode.Forbidden, ApiErrorCodes.AccountLocked, "Tài khoản bị khóa"));
+        Check(!Await(locked.FindActiveLoanAsync("LB-1")).Success && fLock.Failures.Single().Kind == ApiFailureKind.AccountLocked, "403 ACCOUNT_LOCKED → AccountLocked");
+
+        var (server, _, _) = Create(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        Check(Await(server.FindActiveLoanAsync("LB-1")).Message == ApiFailure.ServerMessage, "500 → ServerMessage");
+
+        var (net, _, _) = Create(_ => throw new HttpRequestException("down"));
+        Check(Await(net.FindActiveLoanAsync("LB-1")).Message == ApiFailure.NetworkMessage, "mất mạng → NetworkMessage");
+    }
+
+    // ===== #35 ReturnBookAsync =====
+
+    private static void ReturnBookMappingAndErrors()
+    {
+        Group("FE-302 · ReturnBookAsync (#35): ReturnLoanResponse → Loan + Fines + ma trận lỗi");
+
+        var paidAt = new DateTimeOffset(2026, 12, 8, 9, 30, 0, TimeSpan.Zero);
+        var returnedDto = new LoanDto
+        {
+            LoanId = 55,
+            LoanCode = "TX-0055",
+            ReaderUserCode = "RD0001",
+            ReaderName = "Nguyễn Văn An",
+            BookCopyId = 101,
+            Barcode = "LB-000101",
+            BookId = 42,
+            BookTitle = "Lập trình C#",
+            Isbn = "9786040001011",
+            BorrowDate = new DateTimeOffset(2026, 11, 20, 2, 0, 0, TimeSpan.Zero),
+            DueDate = new DateTimeOffset(2026, 12, 4, 2, 0, 0, TimeSpan.Zero),
+            ReturnDate = paidAt,
+            RenewCount = 0,
+            Status = ContractLoanStatus.Returned,
+            ReturnCondition = ContractReturnCondition.Damaged,
+            OverdueDays = 4,
+            FineAmount = 140_000m,
+            CanRenew = false
+        };
+
+        var (svc, stub, _) = Create(_ => Json(HttpStatusCode.OK, new ReturnLoanResponse
+        {
+            Loan = returnedDto,
+            Fines =
+            [
+                new FineDto
+                {
+                    FineId = 1, LoanCode = "TX-0055", FineType = ContractFineType.Overdue, OverdueDays = 4,
+                    Amount = 20_000m, Reason = "Quá hạn", Status = ContractFineStatus.Paid, CreatedAt = paidAt, PaidAt = paidAt
+                },
+                new FineDto
+                {
+                    FineId = 2, LoanCode = "TX-0055", FineType = ContractFineType.Damaged,
+                    Amount = 120_000m, Reason = "Hỏng sách", Status = ContractFineStatus.Paid, CreatedAt = paidAt, PaidAt = paidAt
+                }
+            ]
+        }));
+
+        var paidRes = Await(svc.ReturnBookAsync("55", UiReturnCondition.Damaged, feeCollected: true));
+        Check(paidRes.Success && paidRes.Value is not null, "200 trả hỏng có thu tiền → Ok");
+        Eq("/api/loans/55/return", stub.Requests.Single().PathAndQuery, "POST /api/loans/55/return");
+        using (var body = JsonDocument.Parse(stub.Requests.Single().Body))
+        {
+            Eq("Damaged", body.RootElement.GetProperty("condition").GetString(), "body.condition = Damaged");
+            Check(body.RootElement.GetProperty("cashCollected").GetBoolean(), "body.cashCollected = true");
+        }
+        Eq(UiLoanStatus.Returned, paidRes.Value!.Status, "Returned");
+        Eq(UiReturnCondition.Damaged, paidRes.Value.ReturnCondition, "ReturnCondition = Damaged");
+        Check(paidRes.Value.IsFinePaid && paidRes.Value.FinePaidAt == paidAt.LocalDateTime, "Fines Paid → IsFinePaid = true, có FinePaidAt");
+        Check(paidRes.Message!.Contains("140.000 ₫") && paidRes.Message.Contains("tiền mặt"), "thông báo nêu tổng thu 140.000 ₫ tiền mặt");
+
+        var (unpaidSvc, _, _) = Create(_ => Json(HttpStatusCode.OK, new ReturnLoanResponse
+        {
+            Loan = returnedDto,
+            Fines =
+            [
+                new FineDto
+                {
+                    FineId = 3, LoanCode = "TX-0055", FineType = ContractFineType.Overdue, OverdueDays = 4,
+                    Amount = 20_000m, Reason = "Quá hạn", Status = ContractFineStatus.Unpaid, CreatedAt = paidAt
+                }
+            ]
+        }));
+        var unpaidRes = Await(unpaidSvc.ReturnBookAsync("55", UiReturnCondition.Good, feeCollected: false));
+        Check(unpaidRes.Success && !unpaidRes.Value!.IsFinePaid && unpaidRes.Value.HasUnpaidRecordedFine,
+            "Unpaid → IsFinePaid = false, HasUnpaidRecordedFine = true");
+        Check(unpaidRes.Message!.Contains("chưa thu"), "thông báo ghi nhận nợ phạt");
+
+        var (invalidIdSvc, invalidStub, _) = Create(_ => new HttpResponseMessage(HttpStatusCode.OK));
+        Check(!Await(invalidIdSvc.ReturnBookAsync("TX-0055", UiReturnCondition.Good, false)).Success && invalidStub.Requests.Count == 0,
+            "loanId không phải số → Fail, không gọi HTTP");
+
+        var (conflictSvc, _, f409) = Create(_ => Err(HttpStatusCode.Conflict, ApiErrorCodes.LoanAlreadyReturned, "Phiếu mượn này đã được trả."));
+        var r409 = Await(conflictSvc.ReturnBookAsync("55", UiReturnCondition.Good, false));
+        Check(!r409.Success && r409.ErrorCode == ApiErrorCodes.LoanAlreadyReturned && f409.Failures.Single().Kind == ApiFailureKind.Conflict,
+            "409 LOAN_ALREADY_RETURNED → giữ Code và báo Conflict");
+
+        var (badSvc, _, _) = Create(_ => Err(HttpStatusCode.BadRequest, ApiErrorCodes.ValidationFailed, "Lỗi",
+            new Dictionary<string, string[]> { ["Condition"] = ["Tình trạng không hợp lệ."] }));
+        Check(Await(badSvc.ReturnBookAsync("55", UiReturnCondition.Lost, false)).FieldErrors!.ContainsKey("Condition"), "400 giữ FieldErrors.Condition");
+
+        var (nfSvc, _, _) = Create(_ => Err(HttpStatusCode.NotFound, null, "Không tìm thấy phiếu mượn."));
+        Check(!Await(nfSvc.ReturnBookAsync("55", UiReturnCondition.Good, false)).Success, "404 → Fail");
+
+        var (unauthSvc, _, f401) = Create(_ => Err(HttpStatusCode.Unauthorized, null, "Hết phiên"));
+        Check(!Await(unauthSvc.ReturnBookAsync("55", UiReturnCondition.Good, false)).Success && f401.Failures.Single().Kind == ApiFailureKind.Unauthorized, "401 → Unauthorized");
+
+        var (forbidSvc, _, f403) = Create(_ => Err(HttpStatusCode.Forbidden, ApiErrorCodes.AccountLocked, "Khóa"));
+        Check(!Await(forbidSvc.ReturnBookAsync("55", UiReturnCondition.Good, false)).Success && f403.Failures.Single().Kind == ApiFailureKind.AccountLocked, "403 ACCOUNT_LOCKED → AccountLocked");
+
+        var (serverSvc, _, _) = Create(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        Check(Await(serverSvc.ReturnBookAsync("55", UiReturnCondition.Good, false)).Message == ApiFailure.ServerMessage, "500 → ServerMessage");
+
+        var (netSvc, _, _) = Create(_ => throw new HttpRequestException("down"));
+        Check(Await(netSvc.ReturnBookAsync("55", UiReturnCondition.Good, false)).Message == ApiFailure.NetworkMessage, "mất mạng → NetworkMessage");
+    }
+
+    // ===== #37 RenewAsync =====
+
+    private static void RenewMappingAndErrors()
+    {
+        Group("FE-302 · RenewAsync (#37): POST /api/loans/{id}/renew và ma trận lỗi BR-03");
+
+        var renewed = SampleLoan(9, "LB-1", 42);
+        var (svc, stub, _) = Create(_ => Json(HttpStatusCode.OK, renewed));
+        var ok = Await(svc.RenewAsync("9"));
+
+        Check(ok.Success, "200 → Ok");
+        Eq(HttpMethod.Post, stub.Requests.Single().Method, "dùng POST");
+        Eq("/api/loans/9/renew", stub.Requests.Single().PathAndQuery, "POST /api/loans/9/renew");
+        Eq(string.Empty, stub.Requests.Single().Body, "không gửi body");
+        Check(ok.Message!.Contains(renewed.DueDate.LocalDateTime.ToString("dd/MM/yyyy")), "thông báo có hạn trả mới");
+
+        var (badId, badIdStub, _) = Create(_ => Json(HttpStatusCode.OK, renewed));
+        Check(!Await(badId.RenewAsync("abc")).Success && badIdStub.Requests.Count == 0, "loanId sai → Fail, không gọi HTTP");
+
+        foreach (var code in new[]
+                 {
+                     ApiErrorCodes.RenewalLimitReached, ApiErrorCodes.LoanOverdue,
+                     ApiErrorCodes.ReaderHasUnpaidFines, ApiErrorCodes.BookReservedByOthers,
+                     ApiErrorCodes.LoanAlreadyReturned
+                 })
+        {
+            var (conflict, _, f409) = Create(_ => Err(HttpStatusCode.Conflict, code, $"Lỗi {code}"));
+            var res = Await(conflict.RenewAsync("9"));
+            Check(!res.Success && res.ErrorCode == code && res.Message == $"Lỗi {code}" && f409.Failures.Single().Kind == ApiFailureKind.Conflict,
+                $"409 {code} giữ nguyên Code và Message");
+        }
+
+        var (unauth, _, f401) = Create(_ => Err(HttpStatusCode.Unauthorized, null, "401"));
+        Check(!Await(unauth.RenewAsync("9")).Success && f401.Failures.Single().Kind == ApiFailureKind.Unauthorized, "401 → Unauthorized");
+
+        var (forbid, _, f403) = Create(_ => Err(HttpStatusCode.Forbidden, null, "403"));
+        Check(!Await(forbid.RenewAsync("9")).Success && f403.Failures.Single().Kind == ApiFailureKind.Forbidden, "403 → Forbidden");
+
+        var (nf, _, _) = Create(_ => Err(HttpStatusCode.NotFound, null, "Không tìm thấy phiếu mượn."));
+        Check(!Await(nf.RenewAsync("9")).Success, "404 → Fail");
+
+        var (server, _, _) = Create(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        Check(Await(server.RenewAsync("9")).Message == ApiFailure.ServerMessage, "500 → ServerMessage");
+
+        var (net, _, _) = Create(_ => throw new HttpRequestException("down"));
+        Check(Await(net.RenewAsync("9")).Message == ApiFailure.NetworkMessage, "mất mạng → NetworkMessage");
+    }
+
+    // ===== #36 & #38 GetLoansAsync =====
+
+    private static void GetLoansAndFinesMappingAndErrors()
+    {
+        Group("FE-302 · GetLoansAsync (#36 + #38): phân trang /api/loans/mine, ghép /api/fines/mine và lọc");
+
+        var paidTime = new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero);
+        var activeLoan = SampleLoan(10, "LB-10", 42, ContractLoanStatus.Borrowed);
+        var returnedPaid = new LoanDto
+        {
+            LoanId = 11, LoanCode = "TX-0011", ReaderUserCode = "RD0001", ReaderName = "Nguyễn Văn An",
+            BookCopyId = 110, Barcode = "LB-11", BookId = 43, BookTitle = "Giải tích 1", Isbn = "9786040001028",
+            BorrowDate = new DateTimeOffset(2026, 11, 1, 2, 0, 0, TimeSpan.Zero),
+            DueDate = new DateTimeOffset(2026, 11, 15, 2, 0, 0, TimeSpan.Zero),
+            ReturnDate = paidTime, RenewCount = 0, Status = ContractLoanStatus.Returned,
+            ReturnCondition = ContractReturnCondition.Good, OverdueDays = 2, FineAmount = 10_000m, CanRenew = false
+        };
+        var returnedUnpaid = new LoanDto
+        {
+            LoanId = 12, LoanCode = "TX-0012", ReaderUserCode = "RD0001", ReaderName = "Nguyễn Văn An",
+            BookCopyId = 120, Barcode = "LB-12", BookId = 44, BookTitle = "Vật lý đại cương", Isbn = "9786040001035",
+            BorrowDate = new DateTimeOffset(2026, 11, 5, 2, 0, 0, TimeSpan.Zero),
+            DueDate = new DateTimeOffset(2026, 11, 19, 2, 0, 0, TimeSpan.Zero),
+            ReturnDate = paidTime, RenewCount = 0, Status = ContractLoanStatus.Returned,
+            ReturnCondition = ContractReturnCondition.Damaged, OverdueDays = 0, FineAmount = 100_000m, CanRenew = false
+        };
+
+        var (svc, stub, _) = Create(req =>
+        {
+            var path = req.RequestUri!.PathAndQuery;
+            if (path == "/api/loans/mine?page=1&pageSize=100")
+                return Json(HttpStatusCode.OK, new ContractPagedLoans { Items = [activeLoan, returnedPaid], Page = 1, PageSize = 100, TotalCount = 3 });
+            if (path == "/api/loans/mine?page=2&pageSize=100")
+                return Json(HttpStatusCode.OK, new ContractPagedLoans { Items = [returnedUnpaid], Page = 2, PageSize = 100, TotalCount = 3 });
+            if (path == "/api/fines/mine?page=1&pageSize=100")
+                return Json(HttpStatusCode.OK, new ContractPagedFines
+                {
+                    Items =
+                    [
+                        new FineDto
+                        {
+                            FineId = 1, LoanCode = "TX-0011", FineType = ContractFineType.Overdue, OverdueDays = 2,
+                            Amount = 10_000m, Reason = "Trễ", Status = ContractFineStatus.Paid, CreatedAt = paidTime, PaidAt = paidTime
+                        },
+                        new FineDto
+                        {
+                            FineId = 2, LoanCode = "TX-0012", FineType = ContractFineType.Damaged,
+                            Amount = 100_000m, Reason = "Hỏng", Status = ContractFineStatus.Unpaid, CreatedAt = paidTime
+                        }
+                    ],
+                    Page = 1, PageSize = 100, TotalCount = 2
+                });
+            return Err(HttpStatusCode.NotFound, null, "404");
+        });
+
+        var all = Await(svc.GetLoansAsync(new LoanQuery(PageSize: 10)));
+        Check(all.Success && all.Value!.TotalCount == 3, "gộp 2 trang loans/mine → đủ 3 phiếu");
+        var paidMapped = all.Value!.Items.Single(l => l.Id == "11");
+        var unpaidMapped = all.Value.Items.Single(l => l.Id == "12");
+        Check(paidMapped.IsFinePaid && paidMapped.FinePaidAt == paidTime.LocalDateTime, "TX-0011 có Fine Paid → IsFinePaid = true");
+        Check(!unpaidMapped.IsFinePaid && unpaidMapped.HasUnpaidRecordedFine, "TX-0012 có Fine Unpaid → HasUnpaidRecordedFine = true");
+
+        // Lọc từ khóa theo LoanCode (không dấu/hoa thường) và trạng thái
+        var byCode = Await(svc.GetLoansAsync(new LoanQuery(Keyword: "tx-0012")));
+        Eq(1, byCode.Value!.Items.Count, "lọc theo LoanCode khớp TX-0012");
+        Eq("12", byCode.Value.Items[0].Id, "đúng phiếu 12");
+
+        // Lọc đang mượn: gửi onlyActive=true và không cần gọi fines/mine
+        stub.Requests.Clear();
+        var (activeOnlySvc, activeStub, _) = Create(req =>
+            req.RequestUri!.PathAndQuery == "/api/loans/mine?page=1&pageSize=100&onlyActive=true"
+                ? Json(HttpStatusCode.OK, new ContractPagedLoans { Items = [activeLoan], Page = 1, PageSize = 100, TotalCount = 1 })
+                : Err(HttpStatusCode.NotFound, null, "404"));
+        var activeRes = Await(activeOnlySvc.GetLoansAsync(new LoanQuery(Status: UiLoanStatus.Borrowing)));
+        Check(activeRes.Success && activeRes.Value!.Items.Count == 1, "Status=Borrowing → onlyActive=true");
+        Eq(1, activeStub.Requests.Count, "chỉ gọi 1 request loans/mine, không gọi fines/mine");
+
+        // Lỗi ở fines/mine phải Fail thật, không âm thầm coi là đã/chưa trả
+        var (finesErrSvc, _, _) = Create(req =>
+            req.RequestUri!.PathAndQuery.StartsWith("/api/loans/mine", StringComparison.Ordinal)
+                ? Json(HttpStatusCode.OK, new ContractPagedLoans { Items = [returnedPaid], Page = 1, PageSize = 100, TotalCount = 1 })
+                : new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        Check(!Await(finesErrSvc.GetLoansAsync(new LoanQuery())).Success, "fines/mine trả 500 → GetLoansAsync Fail");
+
+        var (unauth, _, f401) = Create(_ => Err(HttpStatusCode.Unauthorized, null, "401"));
+        Check(!Await(unauth.GetLoansAsync(new LoanQuery())).Success && f401.Failures.Single().Kind == ApiFailureKind.Unauthorized, "401 ở loans/mine → Unauthorized");
+
+        var (net, _, _) = Create(_ => throw new HttpRequestException("down"));
+        Check(Await(net.GetLoansAsync(new LoanQuery())).Message == ApiFailure.NetworkMessage, "mất mạng → NetworkMessage");
+    }
+
+    // ===== #36 GetRenewalChecksAsync =====
+
+    private static void GetRenewalChecksMappingAndErrors()
+    {
+        Group("FE-302 · GetRenewalChecksAsync (#36): ánh xạ CanRenew sang từ điển ServiceResult");
+
+        var lOk = SampleLoan(1, "LB-1", 10);
+        var lMaxed = new LoanDto
+        {
+            LoanId = 2, LoanCode = "TX-0002", ReaderUserCode = "RD0001", ReaderName = "An", BookCopyId = 20, Barcode = "LB-2",
+            BookId = 11, BookTitle = "Sách 2", Isbn = "9786040001012",
+            BorrowDate = lOk.BorrowDate, DueDate = lOk.DueDate, RenewCount = 1,
+            Status = ContractLoanStatus.Borrowed, OverdueDays = 0, FineAmount = 0m, CanRenew = false
+        };
+        var lOverdue = new LoanDto
+        {
+            LoanId = 3, LoanCode = "TX-0003", ReaderUserCode = "RD0001", ReaderName = "An", BookCopyId = 30, Barcode = "LB-3",
+            BookId = 12, BookTitle = "Sách 3", Isbn = "9786040001013",
+            BorrowDate = lOk.BorrowDate, DueDate = lOk.DueDate, RenewCount = 0,
+            Status = ContractLoanStatus.Overdue, OverdueDays = 2, FineAmount = 10_000m, CanRenew = false
+        };
+        var lOtherBlocked = new LoanDto
+        {
+            LoanId = 4, LoanCode = "TX-0004", ReaderUserCode = "RD0001", ReaderName = "An", BookCopyId = 40, Barcode = "LB-4",
+            BookId = 13, BookTitle = "Sách 4", Isbn = "9786040001014",
+            BorrowDate = lOk.BorrowDate, DueDate = lOk.DueDate, RenewCount = 0,
+            Status = ContractLoanStatus.Borrowed, OverdueDays = 0, FineAmount = 0m, CanRenew = false
+        };
+
+        var (svc, stub, _) = Create(_ => Json(HttpStatusCode.OK, new ContractPagedLoans
+        {
+            Items = [lOk, lMaxed, lOverdue, lOtherBlocked],
+            Page = 1,
+            PageSize = 100,
+            TotalCount = 4
+        }));
+
+        var res = Await(svc.GetRenewalChecksAsync("RD0001"));
+        Check(res.Success && res.Value!.Count == 4, "200 → 4 mục kiểm tra");
+        Eq("/api/loans/mine?page=1&pageSize=100&onlyActive=true", stub.Requests.Single().PathAndQuery, "chỉ tải phiếu đang mở");
+        Check(res.Value!["1"].Success, "CanRenew=true → Success");
+        Check(!res.Value["2"].Success && res.Value["2"].Message!.Contains("1 lần"), "RenewCount=1 → lý do hết lượt");
+        Check(!res.Value["3"].Success && res.Value["3"].Message!.Contains("quá hạn"), "Overdue → lý do quá hạn");
+        Check(!res.Value["4"].Success && res.Value["4"].Message!.Contains("nợ phạt"), "lý do nợ phạt/đặt giữ");
+
+        var (server, _, _) = Create(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        Check(!Await(server.GetRenewalChecksAsync("RD0001")).Success, "500 → Fail");
+    }
+
     // ===== Phần chưa nối =====
 
     private static void UnwiredMethodsStayOnMock()
     {
-        Group("FE-302 · Phần 2 (trả, gia hạn, danh sách) chưa nối: ủy quyền mock, không gọi HTTP");
+        Group("FE-302 · Chỉ CollectFinesAsync (BE-306) và GetSummaryAsync (BE-307) còn ủy quyền mock");
 
         var (svc, stub, _) = Create(Server());
-        var loans = Await(svc.GetLoansAsync(new LoanQuery()));
-        Check(loans.Success, "GetLoansAsync chạy qua mock");
-        Check(stub.Requests.Count == 0, "không có request HTTP cho phương thức chưa nối");
+        var summary = Await(svc.GetSummaryAsync());
+        Check(summary.Success, "GetSummaryAsync chạy qua mock");
+        Check(stub.Requests.Count == 0, "không có request HTTP cho GetSummaryAsync");
+    }
+
+    private static void ManageBooksInUseCopiesUsesBorrowedAndReservedOnly()
+    {
+        Group("Review 8B · ManageBooksViewModel.InUseCopiesText chỉ cộng Borrowed + Reserved, không cộng Hỏng/Mất");
+
+        var vm = new ManageBooksViewModel(
+            new FixedStockBookService(new BookStockSummary(
+                TotalTitles: 6,
+                TotalCopies: 18,
+                AvailableCopies: 11,
+                BorrowedCopies: 5,
+                ReservedCopies: 0,
+                UnavailableCopies: 2)),
+            new CsvBookExportService(),
+            new V.FakeFiles(),
+            new V.FakeToasts(),
+            new V.FakeNav(),
+            new V.FakeDialogs());
+        V.WaitFor(() => !vm.IsLoading);
+
+        Eq("6", vm.TitlesText, "TitlesText");
+        Eq("18", vm.TotalCopiesText, "TotalCopiesText");
+        Eq("11", vm.AvailableCopiesText, "AvailableCopiesText");
+        Eq("5", vm.InUseCopiesText, "InUseCopiesText = 5 (không cộng 2 bản Hỏng/Mất)");
+    }
+
+    private sealed class FixedStockBookService(BookStockSummary summary) : IBookService
+    {
+        private readonly MockBookService _mock = new();
+        public Task<ServiceResult<LIBERO.Models.PagedResult<Book>>> GetBooksAsync(BookQuery query, CancellationToken cancellationToken = default) => _mock.GetBooksAsync(query, cancellationToken);
+        public Task<ServiceResult<IReadOnlyList<string>>> GetCategoriesAsync(CancellationToken cancellationToken = default) => _mock.GetCategoriesAsync(cancellationToken);
+        public Task<ServiceResult<Book?>> GetBookAsync(string id, CancellationToken cancellationToken = default) => _mock.GetBookAsync(id, cancellationToken);
+        public Task<ServiceResult<BookStockSummary>> GetStockSummaryAsync(CancellationToken cancellationToken = default) => Task.FromResult(ServiceResult<BookStockSummary>.Ok(summary));
+        public Task<ServiceResult<Book?>> GetBookByCodeAsync(string code, CancellationToken cancellationToken = default) => _mock.GetBookByCodeAsync(code, cancellationToken);
+        public Task<ServiceResult<IReadOnlyList<Book>>> GetLowStockBooksAsync(int maxAvailable, CancellationToken cancellationToken = default) => _mock.GetLowStockBooksAsync(maxAvailable, cancellationToken);
+        public Task<ServiceResult<ScannedCopy?>> FindCopyAsync(string barcode, CancellationToken cancellationToken = default) => _mock.FindCopyAsync(barcode, cancellationToken);
+        public Task<ServiceResult<Book>> AddBookAsync(BookDraft draft, CancellationToken cancellationToken = default) => _mock.AddBookAsync(draft, cancellationToken);
+        public Task<ServiceResult<Book>> UpdateBookAsync(string id, BookDraft draft, CancellationToken cancellationToken = default) => _mock.UpdateBookAsync(id, draft, cancellationToken);
+        public Task<ServiceResult<Book>> AddCopiesAsync(string bookId, int copies, CancellationToken cancellationToken = default) => _mock.AddCopiesAsync(bookId, copies, cancellationToken);
+        public Task<ServiceResult<Book>> AddCopiesAsync(string bookId, int copies, string? startBarcode, CancellationToken cancellationToken = default) => _mock.AddCopiesAsync(bookId, copies, startBarcode, cancellationToken);
+        public Task<ServiceResult<IReadOnlyList<BookCopy>>> GetCopiesAsync(string bookId, CancellationToken cancellationToken = default) => _mock.GetCopiesAsync(bookId, cancellationToken);
+        public Task<ServiceResult<BookCopy>> SetCopyConditionAsync(string barcode, LIBERO.Models.CopyCondition condition, string note, CancellationToken cancellationToken = default) => _mock.SetCopyConditionAsync(barcode, condition, note, cancellationToken);
+        public Task<ServiceResult<BookCopy>> UpdateCopyAsync(string barcode, string location, string note, CancellationToken cancellationToken = default) => _mock.UpdateCopyAsync(barcode, location, note, cancellationToken);
+        public Task<ServiceResult<IReadOnlyList<Book>>> GetFeaturedBooksAsync(int count = 5, CancellationToken cancellationToken = default) => _mock.GetFeaturedBooksAsync(count, cancellationToken);
     }
 
     private static void FeatureFlagSelection()
