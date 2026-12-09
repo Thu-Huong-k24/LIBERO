@@ -180,12 +180,14 @@ public sealed class AdminUserService(
     public async Task<AdminUserDto> UpdateAsync(int userId, UpdateUserRequest request, CancellationToken ct = default)
     {
         var (fullName, emailAddress) = ValidateUpdate(request);
+        if (userId <= 0)
+            throw ApiException.NotFound(AdminUserRules.UserNotFoundMessage);
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
         // Khóa dòng trước khi đọc: hai thao tác Admin đồng thời trên cùng tài khoản được xếp hàng, và một phiếu mượn đang chạy
         // của độc giả này (khóa cùng dòng) hoặc đã xong được thấy đầy đủ khi kiểm D-14 bên dưới.
-        var user = userId > 0 ? await db.LockUserAsync(IdConversion.ToDb(userId), ct) : null;
+        var user = await db.LockUserAsync(IdConversion.ToDb(userId), ct);
         if (user is null)
             throw ApiException.NotFound(AdminUserRules.UserNotFoundMessage);
 
@@ -215,15 +217,7 @@ public sealed class AdminUserService(
         user.Role = request.Role;
         user.UpdatedAt = time.GetUtcNow();
 
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException ex) when (AccountRules.IsUniqueViolation(ex, AccountRules.EmailConstraint))
-        {
-            throw AccountRules.DuplicateEmail();
-        }
-
+        // Audit cùng DbContext nên chỉ lưu khi giao dịch này lưu: một lần SaveChanges cho cả thay đổi và dòng log.
         audit.Add(new AuditEntry(
             roleChanged ? AuditActions.RoleChanged : AuditActions.AccountUpdated,
             EntityType: "User",
@@ -235,7 +229,15 @@ public sealed class AdminUserService(
                 note = roleChanged ? "Vai trò mới có hiệu lực từ lần xác thực tiếp theo (BR-34)." : "Admin sửa thông tin tài khoản."
             }));
 
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (AccountRules.IsUniqueViolation(ex, AccountRules.EmailConstraint))
+        {
+            throw AccountRules.DuplicateEmail();
+        }
+
         await tx.CommitAsync(ct);
 
         return ToAdminDto(user);
@@ -259,9 +261,12 @@ public sealed class AdminUserService(
         if (request.IsLocked && userId == currentUser.UserId)
             throw ApiException.Conflict(ApiErrorCodes.CannotLockSelf, AdminUserRules.CannotLockSelfMessage);
 
+        if (userId <= 0)
+            throw ApiException.NotFound(AdminUserRules.UserNotFoundMessage);
+
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
-        var user = userId > 0 ? await db.LockUserAsync(IdConversion.ToDb(userId), ct) : null;
+        var user = await db.LockUserAsync(IdConversion.ToDb(userId), ct);
         if (user is null)
             throw ApiException.NotFound(AdminUserRules.UserNotFoundMessage);
 
@@ -285,7 +290,6 @@ public sealed class AdminUserService(
         }
 
         user.UpdatedAt = now;
-        await db.SaveChangesAsync(ct);
 
         audit.Add(new AuditEntry(
             request.IsLocked ? AuditActions.AccountLocked : AuditActions.AccountUnlocked,
@@ -295,7 +299,7 @@ public sealed class AdminUserService(
                 ? new { before = new { status = UserStatus.Active.ToString() }, after = new { status = UserStatus.Locked.ToString() }, note = reason }
                 : new { before = new { status = UserStatus.Locked.ToString() }, after = new { status = UserStatus.Active.ToString() }, note = "Admin mở khóa tài khoản." }));
 
-        await db.SaveChangesAsync(ct);
+        await db.SaveChangesAsync(ct); // một lần cho cả thay đổi và dòng Audit
         await tx.CommitAsync(ct);
 
         return ToAdminDto(user);

@@ -506,9 +506,23 @@ public class AdminUsersUpdateLockEndpointsTests(PostgresFixture postgres) : IAsy
         var role = (await ReloadAsync(reader)).Role;
         await using var check = NewDb();
         var hasLoan = await check.Loans.AnyAsync(l => l.UserId == reader.UserId);
-        // Hoặc vai trò đổi (và phiếu bị từ chối vì không còn là độc giả), hoặc phiếu lập trước (và đổi vai trò bị chặn). Không có trường hợp cả hai.
-        Assert.False(role != UserRole.Reader && hasLoan, "Độc giả đổi vai trò nhưng vẫn có phiếu mượn mở.");
-        Assert.Equal(role != UserRole.Reader, responses[0].StatusCode == HttpStatusCode.OK);
+
+        // Đúng hai kết cục hợp lệ, mỗi kết cục kiểm cả hai mã HTTP (một lỗi 500 ở bất kỳ request nào đều làm test fail):
+        if (responses[0].StatusCode == HttpStatusCode.OK)
+        {
+            // Đổi vai trò trước: phiếu bị từ chối vì người này không còn là Độc giả (404), không có phiếu nào.
+            Assert.Equal(HttpStatusCode.NotFound, responses[1].StatusCode);
+            Assert.Equal(UserRole.Librarian, role);
+            Assert.False(hasLoan);
+        }
+        else
+        {
+            // Lập phiếu trước: đổi vai trò bị chặn bởi D-14 (400), phiếu đã lập (201), vẫn là Độc giả.
+            Assert.Equal(HttpStatusCode.BadRequest, responses[0].StatusCode);
+            Assert.Equal(HttpStatusCode.Created, responses[1].StatusCode);
+            Assert.Equal(UserRole.Reader, role);
+            Assert.True(hasLoan);
+        }
     }
 
     // ================= Hỗ trợ =================

@@ -587,8 +587,10 @@ public static class ApiUserServiceTests
 
         // ---- Máy chủ trả người khác ----
         var (mismatch, _, _) = New(Respond(HttpStatusCode.OK, Dto(id: 77)));
-        Check(Await(mismatch.UpdateAsync("9", draft)).Message == ApiUserService.InvalidResponseMessage, "sửa: phản hồi sai người → thất bại");
-        Check(Await(mismatch.LockAsync("9", "x")).Message == ApiUserService.InvalidResponseMessage, "khóa: phản hồi sai người → thất bại");
+        Check(Await(mismatch.UpdateAsync("9", draft)).Message == ApiUserService.AdminResponseMismatchMessage, "sửa: phản hồi sai người → thông báo của thao tác Admin");
+        Check(Await(mismatch.LockAsync("9", "x")).Message == ApiUserService.AdminResponseMismatchMessage, "khóa: phản hồi sai người → thông báo của thao tác Admin");
+        Check(ApiUserService.AdminResponseMismatchMessage != ApiUserService.InvalidResponseMessage && !ApiUserService.AdminResponseMismatchMessage.Contains("đăng nhập lại"),
+            "thông báo sai người của Admin không nhắc đăng nhập lại (khác của /api/me)");
 
         AdminUpdateLockFailures(draft);
     }
@@ -603,6 +605,12 @@ public static class ApiUserServiceTests
         Check(!r400.Success && r400.Message!.StartsWith("Độc giả còn sách đang mượn") && r400.FieldErrors!.ContainsKey("Role"),
             "sửa 400 FieldErrors.Role: Message là thông báo của trường, FieldErrors vẫn giữ");
         Eq(0, roleLog.Count, "sửa 400 có FieldErrors: không toast thêm");
+
+        var (create400, _, _) = New(Respond(HttpStatusCode.BadRequest, Error(400, "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại các trường nhập liệu.", ApiErrorCodes.ValidationFailed,
+            new Dictionary<string, string[]> { ["TemporaryPassword"] = ["Mật khẩu tối thiểu 8 ký tự."] })));
+        var rCreate = Await(create400.CreateAsync(new UserDraft("Tên", "a@b.vn", UiRole.Reader, "", "MatKhauTam#1", false)));
+        Check(!rCreate.Success && rCreate.Message == "Mật khẩu tối thiểu 8 ký tự." && rCreate.FieldErrors!.ContainsKey("TemporaryPassword"),
+            "thêm 400 FieldErrors: Message là thông báo của trường (hộp thoại Thêm hiện được), FieldErrors vẫn giữ");
 
         var (reason400, _, _) = New(Respond(HttpStatusCode.BadRequest, Error(400, "Dữ liệu không hợp lệ.", ApiErrorCodes.ValidationFailed,
             new Dictionary<string, string[]> { ["Reason"] = ["Tối đa 255 ký tự."] })));
