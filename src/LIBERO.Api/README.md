@@ -38,9 +38,22 @@ dotnet user-secrets set "Jwt:Key" "<chuỗi ngẫu nhiên >= 32 ký tự>"
 - `PUT /api/admin/users/{id}` (Admin): sửa họ tên, email, vai trò. Đổi vai trò ghi Audit "Đổi vai trò" (before/after); không tự đổi vai trò mình (D-13) và không đổi vai trò Độc giả còn phiếu chưa trả/đơn giữ mở/phạt chưa thu (D-14), cả hai là 400 kèm `FieldErrors.Role`. Email trùng → 409 `DUPLICATE_EMAIL`. Token cũ sau khi đổi vai trò bị 401 (BR-34).
 - `PUT /api/admin/users/{id}/lock` (Admin): khóa (bắt buộc `Reason` ≤ 255, BR-30) hoặc mở khóa (đặt lại bộ đếm đăng nhập sai, BR-28); tự khóa → 409 `CANNOT_LOCK_SELF`. Khóa có hiệu lực ngay ở request kế tiếp của tài khoản đó (403 `ACCOUNT_LOCKED`). Thao tác lặp lại cùng trạng thái là 200 không đổi gì. Cả hai khóa dòng `users` (`FOR UPDATE`) trong transaction và ghi Audit cùng transaction.
 
+## Cấu hình hệ thống của Admin (BE-106)
+
+- `GET /api/admin/config` (Admin, `Admin/AdminConfigController`): trả `SystemConfigDto`. Bốn tham số nghiệp vụ đọc qua `IBusinessParametersProvider` (cùng nguồn với mượn/đặt giữ; thiếu dòng thì mặc định 5 / 14 / 5.000 / 72). SMTP đọc các khóa `SmtpHost`, `SmtpPort`, `SmtpSenderEmail`, `SmtpEnableSsl` của `system_configs` (thiếu thì máy chủ rỗng, cổng 587, SSL bật như seed).
+- **Không bao giờ trả App Password** (NFR-05): `SmtpPasswordEncrypted` chỉ dùng để suy ra `IsAppPasswordSet` (chuỗi không rỗng). Giá trị lưu sai kiểu là lỗi dữ liệu → 500, thông báo không chứa giá trị bí mật.
+- Ghi cấu hình (`PUT /admin/config`, #43) và gửi thử (`POST /admin/config/smtp-test`, #44) là BE-107 (Ngày 9).
+
+## Gửi email bằng MailKit (BE-009 phần 1)
+
+- `ISmtpMailer` / `MailKitSmtpMailer` (`Notifications/`): gửi ngay một `EmailMessage` qua SMTP, mỗi lần một kết nối. Bật SSL thì bắt buộc STARTTLS (cổng 465: SSL ngay khi kết nối); máy chủ không hỗ trợ thì **lỗi, không gửi bản rõ**. Có `Password` thì đăng nhập bằng `SenderEmail` + App Password.
+- Lỗi (chưa cấu hình, không kết nối được, hết thời gian, sai đăng nhập, máy chủ từ chối) đều thành `SmtpDeliveryException`; `IsConfigurationError = true` khi thiếu máy chủ/địa chỉ gửi. Thông điệp không chứa mật khẩu hay nội dung email nên ghi được vào `email_outbox.last_error`. Nơi gọi hủy thì vẫn là `OperationCanceledException`.
+- Cấu hình mục `Smtp` (`Host`, `Port`, `SenderEmail`, `SenderName`, `EnableSsl`, `Password`, `TimeoutSeconds`). `appsettings.Development.json` trỏ Mailpit `localhost:1025`, không SSL (`docker compose --profile mail up -d`, xem thư ở http://localhost:8025). Mật khẩu thật đặt bằng user-secrets/biến môi trường `Smtp__Password`, không commit.
+- **Chưa nối vào nghiệp vụ:** giao dịch vẫn chỉ xếp hàng qua `IEmailSender`. Phần 2 (Ngày 9): đọc SMTP từ `system_configs`, mã hóa App Password, worker gửi `email_outbox` và thử lại khi lỗi.
+
 ## Gói đã kiểm tra trên net10.0 (D-A2)
 
-EF Core 10.0.15, Npgsql.EntityFrameworkCore.PostgreSQL 10.0.4, JwtBearer 10.0.15, BCrypt.Net-Next 4.2.0.
+EF Core 10.0.15, Npgsql.EntityFrameworkCore.PostgreSQL 10.0.4, JwtBearer 10.0.15, BCrypt.Net-Next 4.2.0, MailKit 5.0.0 (BE-009).
 Gói 11.x chỉ hỗ trợ net11.0, **ghim 10.x**, đừng nâng lên 11.x khi chưa đổi TFM.
 
 ## Quy ước lỗi và JSON (BE-004)
@@ -110,7 +123,7 @@ Quy tắc dùng:
 - **Audit và thông báo chỉ thêm vào `DbContext`, không tự lưu.** Chúng được lưu khi service nghiệp vụ gọi `SaveChanges` trong cùng giao dịch, nên nghiệp vụ rollback thì log và thông báo cũng mất. Vì vậy chúng phải được gọi **trước** lần `SaveChanges` cuối của giao dịch.
 - Audit: người thực hiện lấy từ JWT của request; không có request (job nền) thì là "hệ thống" (null). Chỉ truyền `ActorUserId` khi người thực hiện khác người của request (ví dụ đăng nhập sai chưa có JWT). IP và User-Agent tự lấy từ request (User-Agent cắt còn 500 ký tự). Tên hành động phải là hằng trong `AuditActions`. `Details` là đối tượng JSON, khuyến nghị `{ before, after, note }`; khóa chứa `password`, `otp`, `token`, `secret`, `hash` (kể cả lồng nhau) bị từ chối bằng `ArgumentException`.
 - Thông báo: `TargetScreen`/`TargetTab` phải đúng `NotificationTargets` và tab phải thuộc màn hình (D-17), tiêu đề tối đa 150, nội dung tối đa 500 ký tự. `AddForRoleAsync` chỉ báo tài khoản **đang hoạt động** (ví dụ báo Admin khi tài khoản bị khóa do đăng nhập sai, BR-28).
-- Email là **hàng đợi**, không gửi đồng bộ và không bao giờ làm hỏng giao dịch vì SMTP (D-29). `DedupeKey` chống gửi trùng cho job lặp; trả `false` nếu khóa đã có. Bản mặc định `LoggingEmailSender` không gửi, không lưu và **không ghi nội dung email** vào log (có thể là OTP), địa chỉ nhận bị che. `OutboxEmailSender` ghi ngay bằng `INSERT … ON CONFLICT DO NOTHING` trong giao dịch đang mở (ngoài giao dịch thì bị từ chối), nên trùng khóa không ném lỗi và không hỏng giao dịch nghiệp vụ. Đổi sang outbox khi worker gửi email (BE-009) sẵn sàng: nếu đăng ký trước đó thì `TryAdd` giữ nguyên; nếu không thì thay dòng đăng ký trong `NotificationsExtensions`.
+- Email là **hàng đợi**, không gửi đồng bộ và không bao giờ làm hỏng giao dịch vì SMTP (D-29). `DedupeKey` chống gửi trùng cho job lặp; trả `false` nếu khóa đã có. Bản mặc định `LoggingEmailSender` không gửi, không lưu và **không ghi nội dung email** vào log (có thể là OTP), địa chỉ nhận bị che. `OutboxEmailSender` ghi ngay bằng `INSERT … ON CONFLICT DO NOTHING` trong giao dịch đang mở (ngoài giao dịch thì bị từ chối), nên trùng khóa không ném lỗi và không hỏng giao dịch nghiệp vụ. Đổi sang outbox khi worker gửi email (BE-009 phần 2) sẵn sàng: nếu đăng ký trước đó thì `TryAdd` giữ nguyên; nếu không thì thay dòng đăng ký trong `NotificationsExtensions`.
 - Đọc Audit Log (endpoint Admin), đọc/đánh dấu đã đọc thông báo và worker gửi email **chưa làm**: thuộc story riêng.
 
 ## Cơ sở dữ liệu và EF Core (BE-002)
