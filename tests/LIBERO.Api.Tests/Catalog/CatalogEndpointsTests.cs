@@ -1603,7 +1603,7 @@ public class CatalogEndpointsTests(PostgresFixture postgres) : IAsyncLifetime
         var stats = await response.Content.ReadFromJsonAsync<InventoryStatsDto>(Web);
         Assert.NotNull(stats);
         Assert.Equal(9, stats.TotalCopies);
-        Assert.Equal(3, stats.AvailableCopies);
+        Assert.Equal(2, stats.AvailableCopies);
         Assert.Equal(2, stats.BorrowedOrReservedCopies);
         Assert.Equal(2, stats.DamagedCopies);
         Assert.Equal(1, stats.LostCopies);

@@ -25,6 +25,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Jwt:Key"] = TestKey,
+                ["Jobs:Enabled"] = "false",
                 // Host này không có DB: biến bootstrap Admin trên máy dev không được làm khởi động chạm DB.
                 ["LIBERO_BOOTSTRAP_ADMIN_EMAIL"] = "",
                 ["LIBERO_BOOTSTRAP_ADMIN_PASSWORD"] = ""

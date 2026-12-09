@@ -192,7 +192,14 @@ Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
 - **Test đồng thời đặt giữ và mượn/trả/gia hạn trên PostgreSQL thật (`BE-311`):**
   - Phần 1 (`tests/LIBERO.Api.Tests/Concurrency/ReservationConcurrencyTests.cs`): kiểm 6 độc giả tranh 1 bản cuối / 2 bản cuối, thông báo BR-39, hủy/từ chối/xác nhận đồng thời và hết hạn song song thao tác HTTP.
   - Phần 2 (`tests/LIBERO.Api.Tests/Concurrency/LoanConcurrencyTests.cs`): giỏ ngược thứ tự lặp 5 vòng, 4 thủ thư tranh bản cuối, chạm hạn mức `MaxBooks` đồng thời, mượn từ đơn giữ song song hủy đơn, đặt giữ song song mượn tại quầy, trả sách đồng thời (`Good` và `Damaged`+quá hạn), gia hạn đồng thời, gia hạn song song trả sách, gia hạn song song đặt giữ của độc giả khác; luôn kiểm tra bất biến `0 ≤ AvailableCopies ≤ TotalCopies`.
-- Chưa có ở nhánh này: `GET /loans/mine` & `GET /fines/mine` (`BE-304`, đang ở PR #24 của Role B) và job nền `BE-309` (Ngày 9).
-- **Test đồng thời đặt giữ trên PostgreSQL thật (`BE-311` phần 1):** `tests/LIBERO.Api.Tests/Concurrency/ReservationConcurrencyTests.cs` kiểm 6 độc giả tranh 1 bản cuối / 2 bản cuối, thông báo BR-39, hủy/từ chối/xác nhận đồng thời và hết hạn song song thao tác HTTP; luôn kiểm tra bất biến `0 ≤ AvailableCopies ≤ TotalCopies`.
-- Chưa có: gia hạn `BE-305` (`#37`), nối UI `FE-302` phần 2 và test đồng thời mượn/trả `BE-311` phần 2 (Ngày 8).
+
+## Job nền lưu thông (BE-309, UC-20 / SRS §9.6)
+
+- Đăng ký ở `JobsExtensions.AddLiberoJobs` và `Program.cs`; bật qua `Jobs:Enabled` (mặc định `true`; các factory test đặt `false`).
+- `Jobs/CirculationJobsHostedService` (`BackgroundService`) gọi `Jobs/CirculationJobRunner` theo lịch SRS §9.6 (`D-15`, giờ Việt Nam UTC+7, chạy một instance theo `D-32`):
+  - **Mỗi 10 phút (`ExpireReservationsAsync`):** gọi `ReservationService.ExpireDueAsync` hủy đơn `Pending`/`Confirmed` quá hạn, hoàn bản sao về `Available`, `+1` tồn kho, tạo `Notification` và xếp email (`reservation-expired:{code}`).
+  - **Mỗi 60 phút (`SendReservationExpiryRemindersAsync`):** nhắc đơn `Pending`/`Confirmed` còn ≤ 12 giờ (`Notification` + email `reservation-expiring:{code}`).
+  - **Hằng ngày sau 01:00 VN (`MarkOverdueLoansAsync`):** theo lô 100, khóa `BookCopy → Loan` (`BR-38`), chuyển `Borrowed → Overdue` theo ngày lịch VN (`BR-17`), tạo `Notification` + email (`loan-overdue:{code}`) cho độc giả và 1 thông báo tổng hợp cho `Librarian` đang hoạt động.
+  - **Hằng ngày sau 08:00 VN (`SendDueRemindersAsync`):** nhắc phiếu `Borrowed` trong cửa sổ 0..2 ngày lịch VN tới hạn (`Notification` + email `loan-due-reminder:{code}:{dueDate}`).
+- Kiểm thử: `tests/LIBERO.Api.Tests/Jobs/CirculationJobsTests.cs` (6 ca trên PostgreSQL thật, `FakeTimeProvider`, `OutboxEmailSender` và `MarkOverdue` song song `POST /api/loans/{id}/return`).
 
