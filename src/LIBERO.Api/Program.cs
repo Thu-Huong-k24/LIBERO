@@ -1,3 +1,4 @@
+using LIBERO.Api.Admin;
 using LIBERO.Api.Auditing;
 using LIBERO.Api.Auth;
 using LIBERO.Api.Catalog;
@@ -15,6 +16,7 @@ builder.Services.AddLiberoAuth(builder.Configuration);
 builder.Services.AddLiberoDatabase(builder.Configuration);
 builder.Services.AddLiberoAuditing();
 builder.Services.AddLiberoNotifications();
+builder.Services.AddLiberoAdmin();
 builder.Services.AddLiberoCatalog();
 builder.Services.AddLiberoReservations();
 builder.Services.AddLiberoLoans();
