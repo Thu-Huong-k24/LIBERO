@@ -1,8 +1,10 @@
 using System.Globalization;
 using BookLookupResultDto = LIBERO.Contracts.Books.BookLookupResultDto;
 using LIBERO.Contracts.Loans;
+using LIBERO.Helpers;
 using LIBERO.Models;
 using LIBERO.Services.Data;
+using ContractFineStatus = LIBERO.Contracts.Loans.FineStatus;
 using ContractLoanStatus = LIBERO.Contracts.Loans.LoanStatus;
 using ContractReturnCondition = LIBERO.Contracts.Loans.ReturnCondition;
 using UiLoanStatus = LIBERO.Models.LoanStatus;
@@ -11,14 +13,20 @@ using UiReturnCondition = LIBERO.Models.ReturnCondition;
 namespace LIBERO.Services.Api;
 
 /// <summary>
-/// Adapter <see cref="ILoanService"/> gọi <c>LIBERO.Api</c> (FE-302 phần 1, CONTRACT_MAPPING #32 và #33): kiểm tra thẻ
-/// (<c>GET /api/readers/{code}/eligibility</c>), quét bản sao (tra mã vạch qua <see cref="IBookService"/>) và lập phiếu
-/// (<c>POST /api/loans</c>). Trả sách, gia hạn, danh sách phiếu/phạt (FE-302 phần 2, chờ BE-303/304/305) tạm ủy quyền cho
-/// <paramref name="fallback"/> (<see cref="MockLoanService"/>) nên chưa phản ánh dữ liệu thật.
+/// Adapter <see cref="ILoanService"/> gọi <c>LIBERO.Api</c> (FE-302 phần 1 &amp; phần 2, CONTRACT_MAPPING #32–#38):
+/// kiểm tra thẻ (<c>GET /api/readers/{code}/eligibility</c>), quét bản sao (<c>GET /api/books/lookup?barcode=</c>),
+/// lập phiếu (<c>POST /api/loans</c>), xem trước trả (<c>GET /api/loans/by-barcode/{barcode}</c>), xác nhận trả
+/// (<c>POST /api/loans/{id}/return</c>), phiếu và phạt của độc giả (<c>GET /api/loans/mine</c>, <c>GET /api/fines/mine</c>),
+/// và gia hạn (<c>POST /api/loans/{id}/renew</c>).
+/// Chỉ <c>CollectFinesAsync</c> (chờ BE-306 / FE-501 Ngày 9) và <c>GetSummaryAsync</c> (chờ BE-307 Stretch) tạm ủy quyền cho
+/// <paramref name="fallback"/> (<see cref="MockLoanService"/>).
 /// </summary>
 /// <param name="books">Dịch vụ sách dùng để quét mã vạch bản sao thành <see cref="ScannedCopy"/> (<c>GET /api/books/lookup?barcode=</c>).</param>
 public sealed class ApiLoanService(ApiClient api, IBookService books, ILoanService? fallback = null) : ILoanService
 {
+    private const int FetchPageSize = 100;
+    private const int MaxPages = 50;
+    private static readonly CultureInfo Vietnamese = new("vi-VN");
     private const string BookLevelMessage =
         "Đây là ISBN/mã đầu sách, không dùng để mượn hoặc trả. Hãy quét mã vạch dán trên từng bản sao (dạng LB-000123).";
 
@@ -133,7 +141,7 @@ public sealed class ApiLoanService(ApiClient api, IBookService books, ILoanServi
         if (!result.IsSuccess)
             return result.Failure!.ToServiceResult<IReadOnlyList<Loan>>();
 
-        var loans = result.Value!.Loans.Select(Map).ToList();
+        var loans = result.Value!.Loans.Select(dto => Map(dto)).ToList();
         if (loans.Count == 0)
             return ServiceResult<IReadOnlyList<Loan>>.Fail("Máy chủ không trả phiếu mượn nào.");
 
@@ -142,30 +150,208 @@ public sealed class ApiLoanService(ApiClient api, IBookService books, ILoanServi
             $"Mượn sách thành công: {loans.Count} cuốn, hạn trả {loans[0].DueDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}.");
     }
 
-    // ===== Chưa nối API (FE-302 phần 2) =====
+    // ===== Đọc phiếu & phạt của độc giả (#36, #38) =====
 
-    public Task<ServiceResult<PagedResult<Loan>>> GetLoansAsync(LoanQuery query, CancellationToken cancellationToken = default)
-        => _fallback.GetLoansAsync(query, cancellationToken);
+    public async Task<ServiceResult<PagedResult<Loan>>> GetLoansAsync(LoanQuery query, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
+        var onlyActive = query.Status is UiLoanStatus.Borrowing or UiLoanStatus.Overdue;
+        var fetchedLoans = await FetchAllLoansAsync(onlyActive, cancellationToken);
+        if (!fetchedLoans.IsSuccess)
+            return fetchedLoans.Failure!.ToServiceResult<PagedResult<Loan>>();
+
+        var fineGroups = new Dictionary<string, (bool IsPaid, DateTime? PaidAt)>(StringComparer.OrdinalIgnoreCase);
+        if (fetchedLoans.Value!.Any(l => l.Status == ContractLoanStatus.Returned && l.FineAmount > 0m))
+        {
+            var fetchedFines = await FetchAllFinesAsync(cancellationToken);
+            if (!fetchedFines.IsSuccess)
+                return fetchedFines.Failure!.ToServiceResult<PagedResult<Loan>>();
+
+            foreach (var group in fetchedFines.Value!.GroupBy(f => f.LoanCode, StringComparer.OrdinalIgnoreCase))
+            {
+                var isPaid = group.All(f => f.Status == ContractFineStatus.Paid);
+                var paidTimes = group.Where(f => f.PaidAt is not null).Select(f => f.PaidAt!.Value.LocalDateTime).ToList();
+                fineGroups[group.Key] = (isPaid, paidTimes.Count > 0 ? paidTimes.Max() : null);
+            }
+        }
+
+        var filtered = fetchedLoans.Value!
+            .Select(dto =>
+            {
+                var (isFinePaid, finePaidAt) = fineGroups.TryGetValue(dto.LoanCode, out var info)
+                    ? info
+                    : (false, (DateTime?)null);
+                var loan = Map(dto, isFinePaid: isFinePaid, finePaidAt: finePaidAt);
+                return (Dto: dto, Loan: loan);
+            })
+            .Where(x => query.Status == null || x.Loan.Status == query.Status)
+            .Where(x => TextSearch.MatchesAny(
+                query.Keyword,
+                x.Dto.LoanCode,
+                x.Loan.Id,
+                x.Dto.BookTitle,
+                x.Dto.Barcode,
+                x.Dto.ReaderName,
+                x.Dto.ReaderUserCode))
+            .OrderByDescending(x => x.Loan.BorrowDate)
+            .Select(x => x.Loan)
+            .ToList();
+
+        var pageSize = Math.Max(1, query.PageSize);
+        var pageCount = Math.Max(1, (int)Math.Ceiling(filtered.Count / (double)pageSize));
+        var page = Math.Clamp(query.Page, 1, pageCount);
+        var items = filtered.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+
+        return ServiceResult<PagedResult<Loan>>.Ok(new PagedResult<Loan>(items, filtered.Count, page, pageSize));
+    }
+
+    public async Task<ServiceResult<IReadOnlyDictionary<string, ServiceResult>>> GetRenewalChecksAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        var fetched = await FetchAllLoansAsync(onlyActive: true, cancellationToken);
+        if (!fetched.IsSuccess)
+            return fetched.Failure!.ToServiceResult<IReadOnlyDictionary<string, ServiceResult>>();
+
+        var checks = new Dictionary<string, ServiceResult>(fetched.Value!.Count, StringComparer.Ordinal);
+        foreach (var dto in fetched.Value!)
+        {
+            checks[ApiIds.ToUi(dto.LoanId)] = dto.CanRenew
+                ? ServiceResult.Ok()
+                : ServiceResult.Fail(RenewalFailureReason(dto));
+        }
+
+        return ServiceResult<IReadOnlyDictionary<string, ServiceResult>>.Ok(checks);
+    }
+
+    // ===== Trả sách (#34, #35) & Gia hạn (#37) =====
+
+    public async Task<ServiceResult<Loan>> FindActiveLoanAsync(string code, CancellationToken cancellationToken = default)
+    {
+        var barcode = code?.Trim() ?? string.Empty;
+        if (barcode.Length == 0)
+            return ServiceResult<Loan>.Fail("Nhập hoặc quét mã vạch của bản sao cần trả.");
+
+        var result = await api.GetAsync<LoanReturnPreviewDto>(
+            $"api/loans/by-barcode/{Uri.EscapeDataString(barcode)}", cancellationToken);
+
+        if (result.IsSuccess)
+            return ServiceResult<Loan>.Ok(Map(result.Value!.Loan, bookPrice: result.Value.BookPrice));
+
+        if (result.Failure!.Kind == ApiFailureKind.NotFound && LooksLikeIsbn(barcode))
+            return ServiceResult<Loan>.Fail(BookLevelMessage);
+
+        return result.Failure.ToServiceResult<Loan>();
+    }
+
+    public async Task<ServiceResult<Loan>> ReturnBookAsync(string loanId, UiReturnCondition condition, bool feeCollected, CancellationToken cancellationToken = default)
+    {
+        if (!ApiIds.TryToApi(loanId, out var id))
+            return ServiceResult<Loan>.Fail("Mã phiếu mượn không hợp lệ.");
+
+        var result = await api.PostAsync<ReturnLoanResponse>(
+            $"api/loans/{id.ToString(CultureInfo.InvariantCulture)}/return",
+            new ReturnLoanRequest { Condition = MapToContractCondition(condition), CashCollected = feeCollected },
+            cancellationToken);
+
+        if (!result.IsSuccess)
+            return result.Failure!.ToServiceResult<Loan>();
+
+        var outcome = result.Value!;
+        var fines = outcome.Fines ?? [];
+        var total = fines.Count > 0 ? fines.Sum(f => f.Amount) : outcome.Loan.FineAmount;
+        var isFinePaid = fines.Count > 0 ? fines.All(f => f.Status == ContractFineStatus.Paid) : total > 0m && feeCollected;
+        var paidTimes = fines.Where(f => f.PaidAt is not null).Select(f => f.PaidAt!.Value.LocalDateTime).ToList();
+        DateTime? finePaidAt = paidTimes.Count > 0 ? paidTimes.Max() : null;
+
+        var mapped = Map(outcome.Loan, isFinePaid: isFinePaid, finePaidAt: finePaidAt);
+        var message = total <= 0m
+            ? "Trả sách thành công, đã cập nhật tồn kho."
+            : feeCollected
+                ? $"Trả sách thành công, đã ghi nhận thu {string.Format(Vietnamese, "{0:N0}", total)} ₫ tiền mặt."
+                : $"Đã ghi nhận trả sách. Khoản {string.Format(Vietnamese, "{0:N0}", total)} ₫ chưa thu được ghi nhận là nợ phạt (khóa mượn mới và đặt giữ theo BR-05).";
+
+        return ServiceResult<Loan>.Ok(mapped, message);
+    }
+
+    public async Task<ServiceResult> RenewAsync(string loanId, CancellationToken cancellationToken = default)
+    {
+        if (!ApiIds.TryToApi(loanId, out var id))
+            return ServiceResult.Fail("Mã phiếu mượn không hợp lệ.");
+
+        var result = await api.PostAsync<LoanDto>(
+            $"api/loans/{id.ToString(CultureInfo.InvariantCulture)}/renew", null, cancellationToken);
+
+        return result.IsSuccess
+            ? ServiceResult.Ok($"Gia hạn thành công. Hạn trả mới: {result.Value!.DueDate.LocalDateTime.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}.")
+            : result.Failure!.ToServiceResult();
+    }
+
+    // ===== Chưa nối API (BE-306 Ngày 9 & BE-307 Stretch) =====
 
     public Task<ServiceResult<LoanSummary>> GetSummaryAsync(CancellationToken cancellationToken = default)
         => _fallback.GetSummaryAsync(cancellationToken);
 
-    public Task<ServiceResult<Loan>> FindActiveLoanAsync(string code, CancellationToken cancellationToken = default)
-        => _fallback.FindActiveLoanAsync(code, cancellationToken);
-
     public Task<ServiceResult<decimal>> CollectFinesAsync(string memberId, CancellationToken cancellationToken = default)
         => _fallback.CollectFinesAsync(memberId, cancellationToken);
 
-    public Task<ServiceResult<Loan>> ReturnBookAsync(string loanId, UiReturnCondition condition, bool feeCollected, CancellationToken cancellationToken = default)
-        => _fallback.ReturnBookAsync(loanId, condition, feeCollected, cancellationToken);
+    // ===== Phân trang nội bộ & Ánh xạ =====
 
-    public Task<ServiceResult> RenewAsync(string loanId, CancellationToken cancellationToken = default)
-        => _fallback.RenewAsync(loanId, cancellationToken);
+    private Task<ApiResult<List<LoanDto>>> FetchAllLoansAsync(bool onlyActive, CancellationToken ct)
+    {
+        var activeQuery = onlyActive ? "&onlyActive=true" : string.Empty;
+        return FetchAllPagesAsync<LoanDto>(
+            page => $"api/loans/mine?page={page}&pageSize={FetchPageSize}{activeQuery}",
+            dto => dto.LoanId,
+            $"Danh sách phiếu mượn quá dài (hơn {MaxPages * FetchPageSize} phiếu). Vui lòng lọc theo trạng thái.",
+            ct);
+    }
 
-    public Task<ServiceResult<IReadOnlyDictionary<string, ServiceResult>>> GetRenewalChecksAsync(string userId, CancellationToken cancellationToken = default)
-        => _fallback.GetRenewalChecksAsync(userId, cancellationToken);
+    private Task<ApiResult<List<FineDto>>> FetchAllFinesAsync(CancellationToken ct)
+        => FetchAllPagesAsync<FineDto>(
+            page => $"api/fines/mine?page={page}&pageSize={FetchPageSize}",
+            dto => dto.FineId,
+            $"Danh sách khoản phạt quá dài (hơn {MaxPages * FetchPageSize} khoản).",
+            ct);
 
-    // ===== Ánh xạ =====
+    private async Task<ApiResult<List<TDto>>> FetchAllPagesAsync<TDto>(
+        Func<int, string> buildPath,
+        Func<TDto, int> getId,
+        string tooLongMessage,
+        CancellationToken ct)
+    {
+        var collected = new List<TDto>();
+        var received = 0;
+        var seen = new HashSet<int>();
+
+        for (var page = 1; page <= MaxPages; page++)
+        {
+            var result = await api.GetAsync<LIBERO.Contracts.Common.PagedResult<TDto>>(buildPath(page), ct);
+            if (!result.IsSuccess)
+                return ApiResult<List<TDto>>.Fail(result.Failure!);
+
+            var batch = result.Value!;
+            received += batch.Items.Count;
+            foreach (var item in batch.Items)
+            {
+                if (seen.Add(getId(item)))
+                    collected.Add(item);
+            }
+
+            if (batch.Items.Count == 0 || received >= batch.TotalCount)
+                return ApiResult<List<TDto>>.Ok(collected);
+        }
+
+        return ApiResult<List<TDto>>.Fail(new ApiFailure(ApiFailureKind.Unexpected, 0, tooLongMessage));
+    }
+
+    private static string RenewalFailureReason(LoanDto dto)
+    {
+        if (dto.RenewCount >= LoanPolicy.MaxRenewals)
+            return "Mỗi lượt mượn chỉ được gia hạn 1 lần.";
+        if (dto.Status == ContractLoanStatus.Overdue)
+            return "Sách đã quá hạn nên không thể gia hạn. Vui lòng trả sách tại quầy thủ thư.";
+        return "Không thể gia hạn do tài khoản đang nợ phạt hoặc có độc giả khác đặt giữ.";
+    }
 
     /// <summary>10 hoặc 13 chữ số (có thể có dấu gạch/khoảng trắng) là ISBN, không phải mã vạch bản sao (BR-19).</summary>
     private static bool LooksLikeIsbn(string code)
@@ -174,9 +360,9 @@ public sealed class ApiLoanService(ApiClient api, IBookService books, ILoanServi
         return digits.Length is 10 or 13 && digits.All(char.IsDigit);
     }
 
-    internal static Loan Map(LoanDto dto) => new()
+    internal static Loan Map(LoanDto dto, decimal bookPrice = 0m, bool isFinePaid = false, DateTime? finePaidAt = null) => new()
     {
-        // Id số của API (không phải mã TX-xxxx): trả sách/gia hạn (FE-302 phần 2) cần đúng id này. Mã hiển thị: LoanDto.LoanCode.
+        // Id số của API (không phải mã TX-xxxx): trả sách/gia hạn dùng đúng id này. Mã hiển thị: LoanDto.LoanCode.
         Id = ApiIds.ToUi(dto.LoanId),
         BookId = ApiIds.ToUi(dto.BookId),
         BookTitle = dto.BookTitle,
@@ -187,6 +373,8 @@ public sealed class ApiLoanService(ApiClient api, IBookService books, ILoanServi
         DueDate = dto.DueDate.LocalDateTime,
         ReturnDate = dto.ReturnDate?.LocalDateTime,
         Fine = dto.FineAmount,
+        IsFinePaid = isFinePaid,
+        FinePaidAt = finePaidAt,
         Status = MapStatus(dto.Status),
         RenewalCount = dto.RenewCount,
         ReturnCondition = dto.ReturnCondition is { } c ? MapCondition(c) : null,
@@ -197,8 +385,17 @@ public sealed class ApiLoanService(ApiClient api, IBookService books, ILoanServi
             Author = string.Empty,
             Isbn = dto.Isbn,
             Category = string.Empty,
+            Price = bookPrice,
             CoverImagePath = dto.CoverImageUrl
         }
+    };
+
+    private static ContractReturnCondition MapToContractCondition(UiReturnCondition condition) => condition switch
+    {
+        UiReturnCondition.Good => ContractReturnCondition.Good,
+        UiReturnCondition.Damaged => ContractReturnCondition.Damaged,
+        UiReturnCondition.Lost => ContractReturnCondition.Lost,
+        _ => throw new ArgumentOutOfRangeException(nameof(condition), condition, null)
     };
 
     private static UiLoanStatus MapStatus(ContractLoanStatus status) => status switch

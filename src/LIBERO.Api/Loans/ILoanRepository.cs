@@ -64,4 +64,7 @@ public interface ILoanRepository : IUnitOfWork
 
     /// <summary>Thêm khoản phạt phát sinh khi trả sách (BR-05, BR-06).</summary>
     Task AddFineAsync(FineRecord fine, CancellationToken ct = default);
+
+    /// <summary>Kiểm tra đầu sách có đơn đặt giữ còn hiệu lực (Pending/Confirmed và chưa quá hạn) của độc giả khác không (BR-03).</summary>
+    Task<bool> HasActiveReservationByOthersAsync(int bookId, int readerId, DateTimeOffset now, CancellationToken ct = default);
 }

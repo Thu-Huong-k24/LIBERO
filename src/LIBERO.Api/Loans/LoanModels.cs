@@ -28,8 +28,8 @@ public sealed class LoanRecord
 
     public required DateTimeOffset BorrowDate { get; init; }
 
-    /// <summary>BR-02: BorrowDate + LoanDays (chốt theo LoanDays lúc mượn, BR-35 không hồi tố).</summary>
-    public required DateTimeOffset DueDate { get; init; }
+    /// <summary>BR-02: BorrowDate + LoanDays (chốt theo LoanDays lúc mượn, BR-35 không hồi tố). Cập nhật +7 ngày khi gia hạn (BR-03).</summary>
+    public required DateTimeOffset DueDate { get; set; }
 
     public int RenewCount { get; set; }
     public LoanStatus Status { get; set; } = LoanStatus.Borrowed;

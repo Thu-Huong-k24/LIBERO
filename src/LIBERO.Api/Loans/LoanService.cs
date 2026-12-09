@@ -9,9 +9,9 @@ using LIBERO.Contracts.Reservations;
 namespace LIBERO.Api.Loans;
 
 /// <summary>
-/// Logic mượn/trả sách tại quầy (FR-DESK-01…07, BR-01, BR-02, BR-05…07, BR-09, BR-12, BR-13, BR-16…18, BR-36, BR-38)
+/// Logic mượn/trả/gia hạn sách (FR-DESK-01…07, FR-REN-01, BR-01…03, BR-05…07, BR-09, BR-12, BR-13, BR-16…18, BR-32, BR-36, BR-38)
 /// trên <see cref="ILoanRepository"/>. Kết quả là <see cref="Result{T}"/>; tầng endpoint đổi <see cref="RuleViolation"/>
-/// sang <c>ApiException</c>. Kiểm tra thẻ gắn vào <c>ReadersController</c> (#32), lập phiếu gắn vào <c>LoansController</c> (#33); trả sách (BE-303) chưa gắn route.
+/// sang <c>ApiException</c>. Kiểm tra thẻ gắn vào <c>ReadersController</c> (#32), lập phiếu/trả/gia hạn gắn vào <c>LoansController</c> (#33–#35, #37).
 /// </summary>
 public sealed class LoanService(
     ILoanRepository repository,
@@ -362,4 +362,57 @@ public sealed class LoanService(
         FineType.Lost => $"Đền bù làm mất sách (phiếu {loanCode})",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
     };
+
+    // ===== Gia hạn phiếu mượn (POST /api/loans/{id}/renew, FR-REN-01, BR-03, UC-12) =====
+
+    /// <summary>
+    /// Gia hạn thêm 7 ngày (tối đa 1 lần) trong một transaction: kiểm chủ sở hữu (BR-32), khóa theo thứ tự
+    /// độc giả → bản sao → phiếu (BR-38) để không deadlock với mượn/trả/đặt giữ, rồi kiểm đủ 4 điều kiện BR-03.
+    /// </summary>
+    public Task<Result<LoanRecord>> RenewAsync(int loanId, int readerId, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(loanId);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(readerId);
+
+        return repository.InTransactionAsync<LoanRecord>(async () =>
+        {
+            var peek = await repository.FindLoanAsync(loanId, ct);
+            if (peek is null) return Violations.LoanNotFound();
+            if (peek.ReaderId != readerId) return Violations.NotLoanOwner();
+
+            // BR-38: thứ tự khóa toàn hệ thống: độc giả → bản sao → phiếu → đầu sách.
+            var reader = await repository.LockReaderAsync(peek.ReaderId, ct);
+            if (reader is null) return Violations.ReaderNotFound();
+
+            var copy = (await repository.LockCopiesAsync([peek.BookCopyId], ct)).SingleOrDefault();
+            if (copy is null) return Violations.CopyNotFound();
+
+            var loan = await repository.LockLoanAsync(loanId, ct);
+            if (loan is null) return Violations.LoanNotFound();
+            if (loan.ReaderId != readerId) return Violations.NotLoanOwner();
+
+            // BR-38/39: khóa đầu sách để tuần tự hóa với đặt giữ cùng đầu sách (đọc "đơn đặt giữ của người khác" không bị lệch).
+            var book = (await repository.LockBooksAsync([loan.BookId], ct)).SingleOrDefault();
+            if (book is null) return Violations.BookNotFound();
+
+            // Đọc đồng hồ sau khi đã giữ đủ khóa; kiểm đơn đặt giữ của người khác còn hiệu lực (BR-03 #4).
+            var now = clock.GetUtcNow();
+            var reservedByOthers = await repository.HasActiveReservationByOthersAsync(loan.BookId, readerId, now, ct);
+
+            var evaluation = RenewalRules.Evaluate(new RenewalContext(
+                loan.Status,
+                loan.RenewCount,
+                loan.DueDate,
+                now,
+                reader.UnpaidFineAmount > 0m,
+                reservedByOthers));
+            if (!evaluation.IsSuccess) return evaluation.Violation!;
+
+            loan.DueDate = evaluation.Value.NewDueDate;
+            loan.RenewCount = evaluation.Value.NewRenewCount;
+            await repository.SaveChangesAsync(ct);
+
+            return loan;
+        }, ct);
+    }
 }
