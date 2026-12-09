@@ -1495,6 +1495,120 @@ public class CatalogEndpointsTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.True(error.FieldErrors.ContainsKey(expectedField), $"Thiếu FieldErrors.{expectedField}");
     }
 
+    // ================= GET /api/books/inventory/stats (BE-205, #50) =================
+
+    [Fact]
+    public async Task BE_205_InventoryStats_WithoutToken_Returns401_AndNonLibrarianOrLocked_Returns403()
+    {
+        var unauth = await _factory.CreateClient().Anonymous().GetAsync("/api/books/inventory/stats");
+        Assert.Equal(HttpStatusCode.Unauthorized, unauth.StatusCode);
+
+        var asReader = await _factory.CreateClient().AsRole(UserRole.Reader, _readerId).GetAsync("/api/books/inventory/stats");
+        Assert.Equal(HttpStatusCode.Forbidden, asReader.StatusCode);
+
+        var asAdmin = await _factory.CreateClient().AsRole(UserRole.Admin, _adminId).GetAsync("/api/books/inventory/stats");
+        Assert.Equal(HttpStatusCode.Forbidden, asAdmin.StatusCode);
+
+        int lockedLibrarianId;
+        await using (var db = PostgresFixture.NewContext(_connectionString))
+        {
+            var lockedLibrarian = Seed.NewUser(UserRole.Librarian);
+            lockedLibrarian.Status = UserStatus.Locked;
+            lockedLibrarian.LockReason = "Khóa kiểm thử BE-205";
+            lockedLibrarian.LockedAt = DateTimeOffset.UtcNow;
+            db.Users.Add(lockedLibrarian);
+            await db.SaveChangesAsync();
+            lockedLibrarianId = IdConversion.ToContract(lockedLibrarian.UserId);
+        }
+
+        var asLocked = await _factory.CreateClient().AsRole(UserRole.Librarian, lockedLibrarianId).GetAsync("/api/books/inventory/stats");
+        Assert.Equal(HttpStatusCode.Forbidden, asLocked.StatusCode);
+        var lockedError = await asLocked.Content.ReadFromJsonAsync<ApiError>(Web);
+        Assert.Equal(ApiErrorCodes.AccountLocked, lockedError?.Code);
+    }
+
+    [Fact]
+    public async Task BE_205_FR_BOOK_01_D_07_InventoryStats_EmptyCopies_ReturnsAllZeros()
+    {
+        var response = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .GetAsync("/api/books/inventory/stats");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var stats = await response.Content.ReadFromJsonAsync<InventoryStatsDto>(Web);
+        Assert.NotNull(stats);
+        Assert.Equal(0, stats.TotalCopies);
+        Assert.Equal(0, stats.AvailableCopies);
+        Assert.Equal(0, stats.BorrowedOrReservedCopies);
+        Assert.Equal(0, stats.DamagedCopies);
+        Assert.Equal(0, stats.LostCopies);
+    }
+
+    [Fact]
+    public async Task BE_205_FR_BOOK_01_BR_18_D_07_D_26_InventoryStats_CountsAllCopiesAcrossStatusesAndInactiveBooks()
+    {
+        await using (var db = PostgresFixture.NewContext(_connectionString))
+        {
+            var author = new Author { AuthorName = "Tác giả Thống kê" };
+            var activeBook = new Book
+            {
+                Title = "Sách thống kê hoạt động",
+                Isbn = "978-604-9-44444-1",
+                CategoryId = _cnttCategory.CategoryId,
+                Price = 100_000m,
+                TotalCopies = 6,
+                AvailableCopies = 2,
+                IsActive = true,
+                SearchText = TextNormalizer.BuildBookSearchText("Sách thống kê hoạt động", "978-604-9-44444-1", author.AuthorName, null)
+            };
+            activeBook.BookAuthors.Add(new BookAuthor { Author = author, AuthorOrder = 1 });
+            activeBook.Copies.AddRange(
+            [
+                new BookCopy { Barcode = "LB-STAT-01", ConditionStatus = CopyCondition.Good, Status = CopyStatus.Available },
+                new BookCopy { Barcode = "LB-STAT-02", ConditionStatus = CopyCondition.MinorDamage, Status = CopyStatus.Available },
+                new BookCopy { Barcode = "LB-STAT-03", ConditionStatus = CopyCondition.Good, Status = CopyStatus.Borrowed },
+                new BookCopy { Barcode = "LB-STAT-04", ConditionStatus = CopyCondition.Good, Status = CopyStatus.Reserved },
+                new BookCopy { Barcode = "LB-STAT-05", ConditionStatus = CopyCondition.Damaged, Status = CopyStatus.Withdrawn },
+                new BookCopy { Barcode = "LB-STAT-06", ConditionStatus = CopyCondition.Lost, Status = CopyStatus.Withdrawn }
+            ]);
+
+            var inactiveBook = new Book
+            {
+                Title = "Sách thống kê ngừng lưu thông",
+                Isbn = "978-604-9-44444-2",
+                CategoryId = _kinhTeCategory.CategoryId,
+                Price = 90_000m,
+                TotalCopies = 3,
+                AvailableCopies = 1,
+                IsActive = false,
+                SearchText = TextNormalizer.BuildBookSearchText("Sách thống kê ngừng lưu thông", "978-604-9-44444-2", author.AuthorName, null)
+            };
+            inactiveBook.BookAuthors.Add(new BookAuthor { Author = author, AuthorOrder = 1 });
+            inactiveBook.Copies.AddRange(
+            [
+                new BookCopy { Barcode = "LB-STAT-07", ConditionStatus = CopyCondition.Good, Status = CopyStatus.Available },
+                new BookCopy { Barcode = "LB-STAT-08", ConditionStatus = CopyCondition.Damaged, Status = CopyStatus.Withdrawn },
+                new BookCopy { Barcode = "LB-STAT-09", ConditionStatus = CopyCondition.Good, Status = CopyStatus.Withdrawn }
+            ]);
+
+            db.Books.AddRange(activeBook, inactiveBook);
+            await db.SaveChangesAsync();
+        }
+
+        var response = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .GetAsync("/api/books/inventory/stats");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var stats = await response.Content.ReadFromJsonAsync<InventoryStatsDto>(Web);
+        Assert.NotNull(stats);
+        Assert.Equal(9, stats.TotalCopies);
+        Assert.Equal(3, stats.AvailableCopies);
+        Assert.Equal(2, stats.BorrowedOrReservedCopies);
+        Assert.Equal(2, stats.DamagedCopies);
+        Assert.Equal(1, stats.LostCopies);
+    }
+
     private static CreateBookRequest NewCreateRequest(
         string isbn,
         string startBarcode,
