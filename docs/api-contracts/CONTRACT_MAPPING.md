@@ -21,8 +21,8 @@
 | 8 | PUT | `/api/me/password` | All | SDD | ChangePasswordRequest | 200 trống | 400; 409 WRONG_CURRENT_PASSWORD | 1 | Đã triển khai | D-09 |
 | 9 | GET | `/api/admin/users` | Admin | SDD | UserSearchQuery | PagedResult<AdminUserDto> | 401; 403 | 1 | Đã triển khai |  |
 | 10 | POST | `/api/admin/users` | Admin | SDD | CreateUserRequest | AdminUserDto (201) | 400; 409 DUPLICATE_EMAIL | 1 | Đã triển khai |  |
-| 11 | PUT | `/api/admin/users/{id}` | Admin | SDD | UpdateUserRequest | AdminUserDto | 400; 404; 409 DUPLICATE_EMAIL | 1 | Chưa triển khai |  |
-| 12 | PUT | `/api/admin/users/{id}/lock` | Admin | SDD | SetUserLockRequest | AdminUserDto | 400; 404; 409 CANNOT_LOCK_SELF | 1 | Chưa triển khai |  |
+| 11 | PUT | `/api/admin/users/{id}` | Admin | SDD | UpdateUserRequest | AdminUserDto | 400; 404; 409 DUPLICATE_EMAIL | 1 | Đã triển khai |  |
+| 12 | PUT | `/api/admin/users/{id}/lock` | Admin | SDD | SetUserLockRequest | AdminUserDto | 400; 404; 409 CANNOT_LOCK_SELF | 1 | Đã triển khai |  |
 | 13 | GET | `/api/books/search` | Reader, Librarian | SDD | BookSearchQuery | PagedResult<BookSummaryDto> | 401 | 1 | Đã triển khai |  |
 | 14 | GET | `/api/books/{id}` | Reader, Librarian | SDD | — | BookDetailDto | 401; 404 | 1 | Đã triển khai | D-22 |
 | 15 | GET | `/api/books/lookup?isbn=` | Librarian | SDD | BookLookupQuery | BookLookupResultDto | 400; 404; 409 BOOK_UNAVAILABLE (ForCheckout) | 1 | Đã triển khai | D-03, D-05 |
@@ -46,9 +46,9 @@
 | 33 | POST | `/api/loans` | Librarian | SDD | CreateLoansRequest | CreateLoansResponse (201) | 400; 404; 409 LOAN_LIMIT_EXCEEDED / COPY_NOT_AVAILABLE / READER_HAS_UNPAID_FINES / ACCOUNT_LOCKED / CONCURRENCY_CONFLICT | 1 | Đã triển khai | D-03 |
 | 34 | GET | `/api/loans/by-barcode/{barcode}` | Librarian | SDD | — | LoanReturnPreviewDto | 401; 403; 404 | 1 | Đã triển khai |  |
 | 35 | POST | `/api/loans/{id}/return` | Librarian | SDD | ReturnLoanRequest | ReturnLoanResponse | 400; 404; 409 LOAN_ALREADY_RETURNED | 1 | Đã triển khai | D-01 |
-| 36 | GET | `/api/loans/mine` | Reader | SDD | MyLoansQuery | PagedResult<LoanDto> | 401 | 1 | Chưa triển khai |  |
-| 37 | POST | `/api/loans/{id}/renew` | Reader | SDD | — | LoanDto | 401; 403; 404; 409 RENEWAL_LIMIT_REACHED / LOAN_OVERDUE / READER_HAS_UNPAID_FINES / BOOK_RESERVED_BY_OTHERS | 1 | Đã triển khai |  |
-| 38 | GET | `/api/fines/mine` | Reader | SDD | PagedQuery | PagedResult<FineDto> | 401 | 1 | Chưa triển khai |  |
+| 36 | GET | `/api/loans/mine` | Reader | SDD | MyLoansQuery | PagedResult<LoanDto> | 401 | 1 | Đã triển khai |  |
+| 37 | POST | `/api/loans/{id}/renew` | Reader | SDD | — | LoanDto | 401; 403; 404; 409 RENEWAL_LIMIT_REACHED / LOAN_OVERDUE / READER_HAS_UNPAID_FINES / BOOK_RESERVED_BY_OTHERS | 1 | Chưa triển khai |  |
+| 38 | GET | `/api/fines/mine` | Reader | SDD | PagedQuery | PagedResult<FineDto> | 401 | 1 | Đã triển khai |  |
 | 39 | GET | `/api/dashboard` | All | SDD | — | DashboardDto | 401 | 2 | Chưa triển khai |  |
 | 40 | GET | `/api/reports/summary` | Librarian, Admin | SDD | ReportSummaryQuery | ReportSummaryDto | 401; 403 | 2 | Chưa triển khai | D-14 |
 | 41 | GET | `/api/reports/export` | Librarian, Admin | SDD | ReportExportQuery | File tải xuống | 401; 403; 500 (lỗi tạo file) | 3 | Chưa triển khai | D-14 |
@@ -60,7 +60,7 @@
 | 47 | PUT | `/api/notifications/{id}/read` | All | SDD | — | 200 trống | 401; 404 | 2 | Chưa triển khai |  |
 | 48 | PUT | `/api/notifications/read-all` | All | SDD | — | 200 trống | 401 | 2 | Chưa triển khai |  |
 | 49 | GET | `/api/public/opening-hours` | Public | ĐỀ XUẤT | — | LibraryHoursDto | — | 3 | Chưa triển khai | D-13 |
-| 50 | GET | `/api/books/inventory/stats` | Librarian | ĐỀ XUẤT | — | InventoryStatsDto | 401; 403 | 1 | Chưa triển khai | D-07 |
+| 50 | GET | `/api/books/inventory/stats` | Librarian | ĐỀ XUẤT | — | InventoryStatsDto | 401; 403 | 1 | Đã triển khai | D-07 |
 | 51 | GET | `/api/books/{id}/loans` | Librarian | ĐỀ XUẤT | PagedQuery | PagedResult<LoanDto> | 401; 403; 404 | 2 | Chưa triển khai | D-21 |
 | 52 | POST | `/api/books/{id}/cover` | Librarian | ĐỀ XUẤT | (multipart `file`) | BookDetailDto | 400 (loại/ >5 MB); 401; 403; 404 | 2 | Chưa triển khai | D-08 |
 | 53 | GET | `/api/books/import/template` | Librarian | ĐỀ XUẤT | — | File tải xuống (.xlsx) | 401; 403 | 3 | Chưa triển khai | D-08 |
@@ -81,8 +81,8 @@
 | 8 | PUT `/api/me/password` | NewPassword ≥8; 'nhập lại' kiểm ở client. |
 | 9 | GET `/api/admin/users` | Query khớp mã/họ tên/email; lọc Role, Status; phân trang server. |
 | 10 | POST `/api/admin/users` | TemporaryPassword ≥8; UserCode sinh theo vai trò (AD/NV/…); `SendActivationEmail` gửi mail (BR-33). Ghi Audit. |
-| 11 | PUT `/api/admin/users/{id}` | Đổi Role ghi Audit (BR-34, BR-36). Admin không tự hạ quyền chính mình (đề xuất BE). |
-| 12 | PUT `/api/admin/users/{id}/lock` | Khóa bắt buộc `Reason` ≤255 (BR-30); mở khóa reset bộ đếm đăng nhập sai; ghi Audit. |
+| 11 | PUT `/api/admin/users/{id}` | Đổi Role ghi Audit (BR-34, BR-36). Không tự đổi vai trò của chính mình (D-13) và không đổi vai trò Độc giả còn phiếu chưa trả, đơn giữ đang mở hoặc phạt chưa thu (D-14): cả hai trả **400** kèm `FieldErrors.Role` (hợp đồng chưa có mã 409 riêng; cần đổi thì thêm mã vào Contracts). Token cũ bị 401 ở request kế tiếp (BR-34). Không đổi gì thật thì 200, không ghi Audit. |
+| 12 | PUT `/api/admin/users/{id}/lock` | Khóa bắt buộc `Reason` ≤255 (BR-30); mở khóa reset bộ đếm đăng nhập sai; ghi Audit. Tự khóa → 409 `CANNOT_LOCK_SELF`. Khóa tài khoản đã khóa / mở khóa tài khoản đang hoạt động: 200, không đổi gì, không ghi Audit (giữ lý do khóa ban đầu). |
 | 13 | GET `/api/books/search` | Query tên/tác giả/ISBN (bỏ dấu gạch)/ký hiệu, không phân biệt dấu & hoa thường; Status theo BR-08; sách `IsActive=false` ẩn với Reader. |
 | 14 | GET `/api/books/{id}` | Reader nhận `IsWishlisted`, `CanReview`; vai trò khác để null. |
 | 15 | GET `/api/books/lookup?isbn=` | Đúng một trong Isbn/Barcode. `ForCheckout`+`UserCode` chỉ với Isbn: chọn bản sao cho mượn (ưu tiên bản đã giữ cho độc giả). |
