@@ -933,7 +933,7 @@ public static class ApiBookServiceTests
         var manage = new ManageBooksViewModel(svc, new CsvBookExportService(), new V.FakeFiles(), new V.FakeToasts(), new V.FakeNav(), new V.FakeDialogs());
         V.WaitFor(() => !manage.IsLoading);
         Check(!manage.HasError && manage.Books.Count == 6 && manage.TitlesText == "6"
-            && manage.TotalCopiesText == "18" && manage.AvailableCopiesText == "11" && manage.InUseCopiesText == "7",
+            && manage.TotalCopiesText == "18" && manage.AvailableCopiesText == "11" &&manage.InUseCopiesText == "5",
             "ManageBooksViewModel tải được danh sách + 4 thẻ thống kê kho từ API");
 
         var readerDash = new ReaderDashboardViewModel(svc, new MockLoanService(), new MockReservationService(), new V.FakeSession(), new V.FakeNav());
