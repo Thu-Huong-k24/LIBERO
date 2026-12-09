@@ -1,6 +1,7 @@
 using LIBERO.Api.Auth;
 using LIBERO.Api.Domain;
 using LIBERO.Api.Middleware;
+using LIBERO.Contracts.Common;
 using LIBERO.Contracts.Loans;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -17,6 +18,14 @@ public sealed class LoansController(
 {
     private const int MaxUserCodeLength = 20;
     private const int MaxBarcodeLength = 50;
+
+    /// <summary>
+    /// Danh sách phiếu mượn của chính độc giả đang đăng nhập (CONTRACT_MAPPING #36, FR-LOAN-01/02, BR-03, BR-17).
+    /// </summary>
+    [HttpGet("mine")]
+    [Authorize(Policy = Policies.ReaderOnly)]
+    public async Task<ActionResult<PagedResult<LoanDto>>> GetMine([FromQuery] MyLoansQuery request, CancellationToken ct)
+        => Ok(await queries.GetMyLoansAsync(currentUser.UserId, request, ct));
 
     /// <summary>
     /// Lập phiếu mượn tại quầy cho cả giỏ (CONTRACT_MAPPING #33, FR-DESK-01/02/03, BR-01, BR-02, BR-07, BR-12, BR-13, BR-36, BR-38).
