@@ -28,6 +28,8 @@ public sealed class ApiUserService(ApiClient api, ISessionContext session) : IUs
 
     public const string NotYourProfileMessage = "Chỉ được xem và sửa hồ sơ của chính mình.";
     public const string InvalidResponseMessage = "Máy chủ trả về hồ sơ không khớp tài khoản đang đăng nhập. Vui lòng đăng nhập lại.";
+    /// <summary>Phản hồi của thao tác Admin lên người khác trả về sai người (khác với <see cref="InvalidResponseMessage"/> của <c>/api/me</c>).</summary>
+    public const string AdminResponseMismatchMessage = "Máy chủ trả về dữ liệu không khớp tài khoản vừa thao tác. Vui lòng tải lại danh sách và kiểm tra lại.";
     public const string InvalidIdMessage = "Mã người dùng không hợp lệ.";
     public const string InvalidListMessage = "Máy chủ trả về danh sách người dùng không hợp lệ. Vui lòng thử lại.";
     public const string ProfileUpdatedMessage = "Đã cập nhật hồ sơ.";
@@ -141,19 +143,14 @@ public sealed class ApiUserService(ApiClient api, ISessionContext session) : IUs
         {
             FullName = (draft.FullName ?? string.Empty).Trim(),
             Email = (draft.Email ?? string.Empty).Trim(),
-            Role = draft.Role switch
-            {
-                UiRole.Librarian => ContractRole.Librarian,
-                UiRole.Admin => ContractRole.Admin,
-                _ => ContractRole.Reader
-            },
+            Role = ToContractRole(draft.Role),
             TemporaryPassword = draft.TempPassword ?? string.Empty, // gửi nguyên văn
             SendActivationEmail = draft.SendActivationEmail
         };
 
         var result = await api.PostAsync<AdminUserDto>("api/admin/users", request, cancellationToken);
         if (!result.IsSuccess)
-            return result.Failure!.ToServiceResult<LibraryUser>();
+            return FailWithFieldMessage<LibraryUser>(result.Failure!);
 
         var user = MapAdmin(result.Value!);
         return ServiceResult<LibraryUser>.Ok(user, string.Format(UserCreatedMessageFormat, result.Value!.UserCode, user.FullName));
@@ -207,7 +204,7 @@ public sealed class ApiUserService(ApiClient api, ISessionContext session) : IUs
 
         return result.Value!.UserId == apiId
             ? ServiceResult<LibraryUser>.Ok(MapAdmin(result.Value), string.Format(UserUpdatedMessageFormat, result.Value.FullName))
-            : ServiceResult<LibraryUser>.Fail(InvalidResponseMessage);
+            : ServiceResult<LibraryUser>.Fail(AdminResponseMismatchMessage);
     }
 
     /// <summary><c>PUT /api/admin/users/{id}/lock</c> với <c>IsLocked = true</c> (CONTRACT_MAPPING #12, BR-29, BR-30). Tự khóa bị server chặn (409 <c>CANNOT_LOCK_SELF</c>).</summary>
@@ -238,7 +235,7 @@ public sealed class ApiUserService(ApiClient api, ISessionContext session) : IUs
 
         return result.Value!.UserId == apiId
             ? ServiceResult<LibraryUser>.Ok(MapAdmin(result.Value), string.Format(messageFormat, result.Value.FullName))
-            : ServiceResult<LibraryUser>.Fail(InvalidResponseMessage);
+            : ServiceResult<LibraryUser>.Fail(AdminResponseMismatchMessage);
     }
 
     /// <summary>
