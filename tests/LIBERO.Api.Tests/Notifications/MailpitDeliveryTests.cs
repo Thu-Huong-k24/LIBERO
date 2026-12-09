@@ -1,0 +1,97 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Containers;
+using LIBERO.Api.Notifications;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Xunit;
+
+namespace LIBERO.Api.Tests.Notifications;
+
+/// <summary>Mailpit chạy bằng Testcontainers (cùng image với <c>docker compose --profile mail</c>).</summary>
+public sealed class MailpitFixture : IAsyncLifetime
+{
+    private const int SmtpPort = 1025;
+    private const int HttpPort = 8025;
+
+    private readonly IContainer _container = new ContainerBuilder("axllent/mailpit:latest")
+        .WithPortBinding(SmtpPort, true)
+        .WithPortBinding(HttpPort, true)
+        .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(HttpPort).ForPath("/api/v1/info")))
+        .Build();
+
+    public string Host => _container.Hostname;
+
+    public int Smtp => _container.GetMappedPublicPort(SmtpPort);
+
+    public HttpClient Api() => new() { BaseAddress = new Uri($"http://{_container.Hostname}:{_container.GetMappedPublicPort(HttpPort)}/") };
+
+    public Task InitializeAsync() => _container.StartAsync();
+
+    public async Task DisposeAsync() => await _container.DisposeAsync();
+}
+
+/// <summary>
+/// BE-009 phần 1, đầu ra Ngày 8 "email gửi qua Mailpit": <see cref="MailKitSmtpMailer"/> gửi thật tới máy chủ SMTP Mailpit và đọc lại qua API
+/// của Mailpit (FR-NTF-03, BR-11). Cần Docker như các test PostgreSQL.
+/// </summary>
+public class MailpitDeliveryTests(MailpitFixture mailpit) : IClassFixture<MailpitFixture>
+{
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    [Fact]
+    public async Task FR_NTF_03_BE_009_Send_DeliversToMailpit_WithVietnameseSubjectAndBody()
+    {
+        var to = $"doc.gia.{Guid.NewGuid():N}@example.com";
+        const string subject = "Nhắc hạn trả sách: Lập trình C# căn bản";
+        const string body = "Chào bạn,\nSách \"Lập trình C# căn bản\" đến hạn trả ngày 12/12/2026.\nThư viện LIBERO.";
+        var mailer = new MailKitSmtpMailer(Options.Create(new SmtpOptions
+        {
+            Host = mailpit.Host, Port = mailpit.Smtp, SenderEmail = "no-reply@libero.local", SenderName = "Thư viện LIBERO", EnableSsl = false
+        }), NullLogger<MailKitSmtpMailer>.Instance);
+
+        await mailer.SendAsync(new EmailMessage(to, subject, body));
+
+        using var api = mailpit.Api();
+        var summary = await FindAsync(api, to);
+        Assert.Equal(subject, summary.GetProperty("Subject").GetString());
+        Assert.Equal("no-reply@libero.local", summary.GetProperty("From").GetProperty("Address").GetString());
+        Assert.Equal("Thư viện LIBERO", summary.GetProperty("From").GetProperty("Name").GetString());
+
+        var detail = await api.GetFromJsonAsync<JsonElement>($"api/v1/message/{summary.GetProperty("ID").GetString()}", Web);
+        Assert.Equal(body, detail.GetProperty("Text").GetString()!.Replace("\r\n", "\n").TrimEnd('\n'));
+    }
+
+    [Fact]
+    public async Task BE_009_Send_SslRequired_ButServerHasNoStartTls_FailsInsteadOfSendingPlaintext()
+    {
+        // Mailpit mặc định không hỗ trợ STARTTLS: bật SSL thì phải lỗi, không được lặng lẽ gửi bản rõ.
+        var to = $"plaintext.{Guid.NewGuid():N}@example.com";
+        var mailer = new MailKitSmtpMailer(Options.Create(new SmtpOptions
+        {
+            Host = mailpit.Host, Port = mailpit.Smtp, SenderEmail = "no-reply@libero.local", EnableSsl = true, TimeoutSeconds = 5
+        }), NullLogger<MailKitSmtpMailer>.Instance);
+
+        var ex = await Assert.ThrowsAsync<SmtpDeliveryException>(() => mailer.SendAsync(new EmailMessage(to, "Thử", "Không được gửi")));
+
+        Assert.False(ex.IsConfigurationError);
+        using var api = mailpit.Api();
+        var search = await api.GetFromJsonAsync<JsonElement>($"api/v1/search?query={Uri.EscapeDataString("to:" + to)}", Web);
+        Assert.Equal(0, search.GetProperty("messages").GetArrayLength());
+    }
+
+    private static async Task<JsonElement> FindAsync(HttpClient api, string to)
+    {
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var search = await api.GetFromJsonAsync<JsonElement>($"api/v1/search?query={Uri.EscapeDataString("to:" + to)}", Web);
+            var messages = search.GetProperty("messages");
+            if (messages.GetArrayLength() > 0)
+                return messages[0];
+            await Task.Delay(100);
+        }
+
+        throw new Xunit.Sdk.XunitException($"Mailpit không nhận được email gửi tới {to}.");
+    }
+}

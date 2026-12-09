@@ -49,7 +49,7 @@ public partial class App : Application
         var loans = ServiceSelector.Pick<ILoanService>("Loans", apiOptions.UseLoans, () => new MockLoanService(), api: () => new ApiLoanService(api, books));
         var users = ServiceSelector.Pick<IUserService>("Users", apiOptions.UseUsers, () => new MockUserService(), api: () => new ApiUserService(api, session));
         var reservations = ServiceSelector.Pick<IReservationService>("Reservations", apiOptions.UseReservations, () => new MockReservationService(), api: () => new ApiReservationService(api));
-        var settings = ServiceSelector.Pick<ISystemSettingsService>("Config", apiOptions.UseConfig, () => new MockSystemSettingsService(), api: null);
+        var settings = ServiceSelector.Pick<ISystemSettingsService>("Config", apiOptions.UseConfig, () => new MockSystemSettingsService(), api: () => new ApiSystemSettingsService(api));
 
         INavigationService? navigation = null;
         var pageFactory = new PageFactory(
