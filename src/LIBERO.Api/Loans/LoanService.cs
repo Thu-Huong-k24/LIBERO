@@ -380,7 +380,7 @@ public sealed class LoanService(
             if (peek is null) return Violations.LoanNotFound();
             if (peek.ReaderId != readerId) return Violations.NotLoanOwner();
 
-            // BR-38: thứ tự khóa toàn hệ thống: độc giả → bản sao → phiếu.
+            // BR-38: thứ tự khóa toàn hệ thống: độc giả → bản sao → phiếu → đầu sách.
             var reader = await repository.LockReaderAsync(peek.ReaderId, ct);
             if (reader is null) return Violations.ReaderNotFound();
 
@@ -390,6 +390,10 @@ public sealed class LoanService(
             var loan = await repository.LockLoanAsync(loanId, ct);
             if (loan is null) return Violations.LoanNotFound();
             if (loan.ReaderId != readerId) return Violations.NotLoanOwner();
+
+            // BR-38/39: khóa đầu sách để tuần tự hóa với đặt giữ cùng đầu sách (đọc "đơn đặt giữ của người khác" không bị lệch).
+            var book = (await repository.LockBooksAsync([loan.BookId], ct)).SingleOrDefault();
+            if (book is null) return Violations.BookNotFound();
 
             // Đọc đồng hồ sau khi đã giữ đủ khóa; kiểm đơn đặt giữ của người khác còn hiệu lực (BR-03 #4).
             var now = clock.GetUtcNow();

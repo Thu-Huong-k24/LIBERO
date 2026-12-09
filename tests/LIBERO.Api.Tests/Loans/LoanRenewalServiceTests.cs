@@ -63,7 +63,7 @@ public class LoanRenewalServiceTests
         Assert.Equal(originalDue.AddDays(7), result.Value.DueDate);
         Assert.Equal(1, result.Value.RenewCount);
         Assert.Equal(LoanStatus.Borrowed, result.Value.Status);
-        Assert.Equal(["reader:1", "copies:1", $"loan:{loan.LoanId}"], _repo.LockLog);
+        Assert.Equal(["reader:1", "copies:1", $"loan:{loan.LoanId}", $"books:{loan.BookId}"], _repo.LockLog);
         _repo.AssertLoansConsistent(BusinessParameters.Default.MaxBooks);
     }
 
