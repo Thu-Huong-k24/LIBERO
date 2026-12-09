@@ -45,6 +45,7 @@ public partial class App : Application
         // Chưa có adapter mà bật cờ thì ServiceSelector báo lỗi ngay lúc khởi động.
         var authService = ServiceSelector.Pick<IAuthService>("Auth", apiOptions.UseAuth, () => new MockAuthService(), () => new ApiAuthService(api, tokens));
         var books = ServiceSelector.Pick<IBookService>("Catalog/Books", apiOptions.UseCatalog || apiOptions.UseBooks, () => new MockBookService(), api: () => new ApiBookService(api), flags: "Api:UseCatalog hoặc Api:UseBooks");
+        var favorites = ServiceSelector.Pick<IFavoriteService>("Catalog/Books", apiOptions.UseCatalog || apiOptions.UseBooks, () => new MockFavoriteService(), api: () => new ApiFavoriteService(api), flags: "Api:UseCatalog hoặc Api:UseBooks");
         var loans = ServiceSelector.Pick<ILoanService>("Loans", apiOptions.UseLoans, () => new MockLoanService(), api: () => new ApiLoanService(api, books));
         var users = ServiceSelector.Pick<IUserService>("Users", apiOptions.UseUsers, () => new MockUserService(), api: () => new ApiUserService(api, session));
         var reservations = ServiceSelector.Pick<IReservationService>("Reservations", apiOptions.UseReservations, () => new MockReservationService(), api: () => new ApiReservationService(api));
@@ -53,7 +54,7 @@ public partial class App : Application
         INavigationService? navigation = null;
         var pageFactory = new PageFactory(
             session, toasts, dialogs, books, loans, users,
-            reservations, new MockFavoriteService(), new CsvBookExportService(), new FileDialogService(),
+            reservations, favorites, new CsvBookExportService(), new FileDialogService(),
             new MockReportService(), new CsvReportExportService(), new MockAuditLogService(), settings, () => navigation!);
         navigation = new NavigationService(pageFactory);
 
