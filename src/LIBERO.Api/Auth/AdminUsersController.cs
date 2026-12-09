@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace LIBERO.Api.Auth;
 
-/// <summary>Quản lý người dùng của Admin (CONTRACT_MAPPING #9–#12, UC-04). BE-105 phần 1: danh sách và tạo; sửa/khóa ở phần 2.</summary>
+/// <summary>Quản lý người dùng của Admin (CONTRACT_MAPPING #9–#12, UC-04). BE-105: danh sách, tạo, sửa/đổi vai trò, khóa/mở khóa.</summary>
 [ApiController]
 [Route("api/admin/users")]
 [Authorize(Policy = Policies.AdminOnly)]
@@ -23,4 +23,14 @@ public sealed class AdminUsersController(IAdminUserService users) : ControllerBa
         var created = await users.CreateAsync(request, ct);
         return StatusCode(StatusCodes.Status201Created, created);
     }
+
+    /// <summary>CONTRACT_MAPPING #11, UC-04 [A2], BR-34, D-13, D-14.</summary>
+    [HttpPut("{id:int}")]
+    public async Task<ActionResult<AdminUserDto>> Update(int id, [FromBody] UpdateUserRequest request, CancellationToken ct)
+        => Ok(await users.UpdateAsync(id, request, ct));
+
+    /// <summary>CONTRACT_MAPPING #12, UC-04, BR-29, BR-30.</summary>
+    [HttpPut("{id:int}/lock")]
+    public async Task<ActionResult<AdminUserDto>> SetLock(int id, [FromBody] SetUserLockRequest request, CancellationToken ct)
+        => Ok(await users.SetLockAsync(id, request, ct));
 }
