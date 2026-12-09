@@ -319,40 +319,75 @@ public sealed class LoanService(
             if (cashCollected && createdFines.Count > 0 && auditLog is not null)
             {
                 foreach (var fine in createdFines)
-                {
-                    auditLog.Add(new AuditEntry(
-                        AuditActions.FineCollected,
-                        EntityType: "Fine",
-                        EntityId: fine.FineId.ToString(CultureInfo.InvariantCulture),
-                        Details: new
-                        {
-                            before = new
-                            {
-                                status = FineStatus.Unpaid.ToString(),
-                                paidAt = (DateTimeOffset?)null,
-                                collectedBy = (int?)null
-                            },
-                            after = new
-                            {
-                                status = fine.Status.ToString(),
-                                amount = fine.Amount,
-                                fineType = fine.FineType.ToString(),
-                                paidAt = fine.PaidAt,
-                                collectedBy = fine.CollectedBy,
-                                paymentMethod = fine.PaymentMethod
-                            },
-                            loanId = loan.LoanId,
-                            loanCode = loan.Code,
-                            note = fine.Reason
-                        },
-                        ActorUserId: collectedByLibrarianId));
-                }
+                    AddFineCollectedAudit(fine, loan.Code, collectedByLibrarianId);
 
                 await repository.SaveChangesAsync(ct);
             }
 
             return new ReturnLoanOutcome(loan, settlement.OverdueDays, settlement.Total, createdFines);
         }, ct);
+    }
+
+    // ===== Thu khoản phạt tồn đọng (PUT /api/fines/{id}/collect, BE-306, FR-DESK-07, BR-16, D-01) =====
+
+    /// <summary>
+    /// Thu tiền mặt cho một khoản phạt đang <see cref="FineStatus.Unpaid"/> trong transaction có khóa hàng
+    /// <c>fines</c> (<c>SELECT … FOR UPDATE</c>): chuyển <c>Unpaid → Paid</c>, ghi <c>PaidAt</c>, <c>CollectedBy</c>
+    /// và Audit Log "Thu tiền phạt" (BR-36). Thu trùng → 409 <c>FINE_ALREADY_PAID</c>.
+    /// </summary>
+    public Task<Result<FineRecord>> CollectFineAsync(
+        int fineId, int collectedByLibrarianId, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(collectedByLibrarianId);
+        if (fineId <= 0)
+            return Task.FromResult<Result<FineRecord>>(Violations.FineNotFound());
+
+        return repository.InTransactionAsync<FineRecord>(async () =>
+        {
+            var fine = await repository.LockFineAsync(fineId, ct);
+            if (fine is null) return Violations.FineNotFound();
+            if (fine.Status == FineStatus.Paid) return Violations.FineAlreadyPaid();
+
+            var now = clock.GetUtcNow();
+            fine.Status = FineStatus.Paid;
+            fine.PaidAt = now;
+            fine.CollectedBy = collectedByLibrarianId;
+            fine.PaymentMethod = "Cash";
+
+            AddFineCollectedAudit(fine, fine.LoanCode, collectedByLibrarianId);
+            await repository.SaveChangesAsync(ct);
+            return fine;
+        }, ct);
+    }
+
+    private void AddFineCollectedAudit(FineRecord fine, string loanCode, int collectedByLibrarianId)
+    {
+        auditLog?.Add(new AuditEntry(
+            AuditActions.FineCollected,
+            EntityType: "Fine",
+            EntityId: fine.FineId.ToString(CultureInfo.InvariantCulture),
+            Details: new
+            {
+                before = new
+                {
+                    status = FineStatus.Unpaid.ToString(),
+                    paidAt = (DateTimeOffset?)null,
+                    collectedBy = (int?)null
+                },
+                after = new
+                {
+                    status = fine.Status.ToString(),
+                    amount = fine.Amount,
+                    fineType = fine.FineType.ToString(),
+                    paidAt = fine.PaidAt,
+                    collectedBy = fine.CollectedBy,
+                    paymentMethod = fine.PaymentMethod
+                },
+                loanId = fine.LoanId,
+                loanCode,
+                note = fine.Reason
+            },
+            ActorUserId: collectedByLibrarianId));
     }
 
     private static string BuildFineReason(FineType type, string loanCode, int overdueDays) => type switch

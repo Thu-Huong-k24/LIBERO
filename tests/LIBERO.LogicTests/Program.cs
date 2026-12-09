@@ -13,5 +13,6 @@ ApiLoanServiceTests.RunAll();
 ApiAuthServiceTests.RunAll();
 ApiUserServiceTests.RunAll();
 ApiBookServiceTests.RunAll();
+ApiFavoriteServiceTests.RunAll();
 ReadFailureTests.RunAll();
 return T.Finish();
