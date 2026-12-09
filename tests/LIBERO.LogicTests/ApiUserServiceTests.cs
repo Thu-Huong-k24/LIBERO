@@ -11,6 +11,7 @@ using LIBERO.Services.Auth;
 using LIBERO.Services.Data;
 using LIBERO.Services.Session;
 using LIBERO.Services.Toasts;
+using LIBERO.ViewModels.Dialogs;
 using LIBERO.ViewModels.Shell;
 using LIBERO.ViewModels.Reader;
 using static LIBERO.LogicTests.T;
@@ -43,7 +44,8 @@ public static class ApiUserServiceTests
         AdminSummary();
         AdminCreate();
         AdminFailures();
-        AdminMethodsNotConnected();
+        AdminUpdateLock();
+        UserEditorDialogIntegration();
         AccountViewModelIntegration();
         FlagSelection();
     }
@@ -520,24 +522,152 @@ public static class ApiUserServiceTests
         Eq(ApiFailure.NetworkMessage, Await(net.CreateAsync(draft)).Message, "mất mạng: thông báo kết nối");
     }
 
-    private static void AdminMethodsNotConnected()
+    private static void AdminUpdateLock()
     {
-        Group("BE-105 phần 2 · Sửa/khóa/mở khóa chưa có endpoint trả thất bại rõ ràng");
+        Group("FE-105 · Sửa/khóa/mở khóa: PUT /api/admin/users/{id}[/lock] → LibraryUser");
 
-        var stub = Respond(HttpStatusCode.OK, Dto());
+        // ---- Sửa ----
+        var updated = Dto(id: 9, fullName: "Tên Mới", role: ContractRole.Librarian);
+        var stub = Respond(HttpStatusCode.OK, updated);
         var (service, _, _) = New(stub);
-        var draft = new UserDraft("Tên", "a@b.vn", UiRole.Reader, "0912345678", "MatKhau12345", false);
+        var draft = new UserDraft("  Tên Mới ", " Moi@B.vn ", UiRole.Librarian, "0912345678", null, false);
 
-        var failures = new ServiceResult[]
+        var res = Await(service.UpdateAsync("9", draft));
+        Check(res.Success && res.Value!.Id == "9" && res.Value.FullName == "Tên Mới" && res.Value.Role == UiRole.Librarian, "sửa: 200 → LibraryUser đã cập nhật");
+        Eq("Đã cập nhật Tên Mới.", res.Message, "sửa: thông báo thành công");
+        Eq("PUT /api/admin/users/9", $"{stub.Requests.Single().Method} {stub.Requests.Single().RequestUri!.AbsolutePath}", "sửa: PUT đúng route với id số");
+        using (var body = JsonDocument.Parse(stub.Bodies.Single()))
         {
-            Await(service.UpdateAsync("7", draft)),
-            Await(service.LockAsync("7", "lý do")),
-            Await(service.UnlockAsync("7"))
-        };
+            Eq("Tên Mới", body.RootElement.GetProperty("fullName").GetString(), "sửa: body.fullName đã cắt khoảng trắng");
+            Eq("Moi@B.vn", body.RootElement.GetProperty("email").GetString(), "sửa: body.email đã cắt khoảng trắng");
+            Eq("Librarian", body.RootElement.GetProperty("role").GetString(), "sửa: body.role");
+            Check(!body.RootElement.TryGetProperty("phone", out _), "sửa: không gửi số điện thoại (hợp đồng không có)");
+        }
 
-        Check(failures.All(r => !r.Success && r.Message == ApiUserService.AdminNotConnectedMessage),
-            "sửa/khóa/mở khóa: thất bại kèm hướng dẫn tắt cờ, không giả thành công");
-        Eq(0, stub.Requests.Count, "không gọi API cho các phương thức chưa có endpoint");
+        // ---- Khóa ----
+        var lockedDto = Dto(id: 9, fullName: "Tên Mới", status: ContractStatus.Locked);
+        var lockStub = Respond(HttpStatusCode.OK, lockedDto);
+        var (lockSvc, _, _) = New(lockStub);
+        var locked = Await(lockSvc.LockAsync("9", "  Vi phạm nội quy "));
+        Check(locked.Success && !locked.Value!.IsActive, "khóa: 200 → IsActive = false");
+        Eq("Đã khóa tài khoản Tên Mới.", locked.Message, "khóa: thông báo thành công");
+        Eq("PUT /api/admin/users/9/lock", $"{lockStub.Requests.Single().Method} {lockStub.Requests.Single().RequestUri!.AbsolutePath}", "khóa: PUT đúng route");
+        using (var body = JsonDocument.Parse(lockStub.Bodies.Single()))
+        {
+            Eq(true, body.RootElement.GetProperty("isLocked").GetBoolean(), "khóa: body.isLocked = true");
+            Eq("Vi phạm nội quy", body.RootElement.GetProperty("reason").GetString(), "khóa: body.reason đã cắt khoảng trắng");
+        }
+
+        var blankStub = Respond(HttpStatusCode.OK, lockedDto);
+        var (blankSvc, _, _) = New(blankStub);
+        var blank = Await(blankSvc.LockAsync("9", "   "));
+        Check(!blank.Success && blank.Message == ApiUserService.LockReasonRequiredMessage && blankStub.Requests.Count == 0, "khóa: lý do trống bị chặn, không gọi API");
+
+        // ---- Mở khóa ----
+        var unlockStub = Respond(HttpStatusCode.OK, Dto(id: 9, fullName: "Tên Mới"));
+        var (unlockSvc, _, _) = New(unlockStub);
+        var unlocked = Await(unlockSvc.UnlockAsync("9"));
+        Check(unlocked.Success && unlocked.Value!.IsActive, "mở khóa: 200 → IsActive = true");
+        Eq("Đã mở khóa tài khoản Tên Mới.", unlocked.Message, "mở khóa: thông báo thành công");
+        using (var body = JsonDocument.Parse(unlockStub.Bodies.Single()))
+        {
+            Eq(false, body.RootElement.GetProperty("isLocked").GetBoolean(), "mở khóa: body.isLocked = false");
+            Check(body.RootElement.GetProperty("reason").ValueKind == JsonValueKind.Null, "mở khóa: không gửi lý do");
+        }
+
+        // ---- Id sai: không gọi API ----
+        var badStub = Respond(HttpStatusCode.OK, updated);
+        var (badSvc, _, _) = New(badStub);
+        foreach (var bad in new[] { "", "abc", "0", "-1", "AD0001", "2147483648" })
+        {
+            Check(!Await(badSvc.UpdateAsync(bad, draft)).Success && !Await(badSvc.LockAsync(bad, "x")).Success && !Await(badSvc.UnlockAsync(bad)).Success,
+                $"id '{bad}' không hợp lệ → thất bại cả ba thao tác");
+        }
+        Eq(0, badStub.Requests.Count, "id sai: không gọi API");
+
+        // ---- Máy chủ trả người khác ----
+        var (mismatch, _, _) = New(Respond(HttpStatusCode.OK, Dto(id: 77)));
+        Check(Await(mismatch.UpdateAsync("9", draft)).Message == ApiUserService.AdminResponseMismatchMessage, "sửa: phản hồi sai người → thông báo của thao tác Admin");
+        Check(Await(mismatch.LockAsync("9", "x")).Message == ApiUserService.AdminResponseMismatchMessage, "khóa: phản hồi sai người → thông báo của thao tác Admin");
+        Check(ApiUserService.AdminResponseMismatchMessage != ApiUserService.InvalidResponseMessage && !ApiUserService.AdminResponseMismatchMessage.Contains("đăng nhập lại"),
+            "thông báo sai người của Admin không nhắc đăng nhập lại (khác của /api/me)");
+
+        AdminUpdateLockFailures(draft);
+    }
+
+    private static void AdminUpdateLockFailures(UserDraft draft)
+    {
+        Group("FE-105 · Sửa/khóa/mở khóa: 400/401/403/404/409/500/mất mạng → kết quả cho màn Quản lý người dùng");
+
+        var (role400, _, roleLog) = New(Respond(HttpStatusCode.BadRequest, Error(400, "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại các trường nhập liệu.", ApiErrorCodes.ValidationFailed,
+            new Dictionary<string, string[]> { ["Role"] = ["Độc giả còn sách đang mượn, đơn đặt giữ hoặc nợ phạt nên chưa thể đổi vai trò."] })));
+        var r400 = Await(role400.UpdateAsync("9", draft));
+        Check(!r400.Success && r400.Message!.StartsWith("Độc giả còn sách đang mượn") && r400.FieldErrors!.ContainsKey("Role"),
+            "sửa 400 FieldErrors.Role: Message là thông báo của trường, FieldErrors vẫn giữ");
+        Eq(0, roleLog.Count, "sửa 400 có FieldErrors: không toast thêm");
+
+        var (create400, _, _) = New(Respond(HttpStatusCode.BadRequest, Error(400, "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại các trường nhập liệu.", ApiErrorCodes.ValidationFailed,
+            new Dictionary<string, string[]> { ["TemporaryPassword"] = ["Mật khẩu tối thiểu 8 ký tự."] })));
+        var rCreate = Await(create400.CreateAsync(new UserDraft("Tên", "a@b.vn", UiRole.Reader, "", "MatKhauTam#1", false)));
+        Check(!rCreate.Success && rCreate.Message == "Mật khẩu tối thiểu 8 ký tự." && rCreate.FieldErrors!.ContainsKey("TemporaryPassword"),
+            "thêm 400 FieldErrors: Message là thông báo của trường (hộp thoại Thêm hiện được), FieldErrors vẫn giữ");
+
+        var (reason400, _, _) = New(Respond(HttpStatusCode.BadRequest, Error(400, "Dữ liệu không hợp lệ.", ApiErrorCodes.ValidationFailed,
+            new Dictionary<string, string[]> { ["Reason"] = ["Tối đa 255 ký tự."] })));
+        Check(Await(reason400.LockAsync("9", "x")).FieldErrors!.ContainsKey("Reason"), "khóa 400: giữ FieldErrors.Reason");
+
+        var (self, _, selfLog) = New(Respond(HttpStatusCode.Conflict, Error(409, "Không thể tự khóa tài khoản Admin đang đăng nhập.", ApiErrorCodes.CannotLockSelf)));
+        var rSelf = Await(self.LockAsync("9", "x"));
+        Check(!rSelf.Success && rSelf.ErrorCode == ApiErrorCodes.CannotLockSelf && rSelf.Message == "Không thể tự khóa tài khoản Admin đang đăng nhập.", "khóa 409 CANNOT_LOCK_SELF: giữ Code và Message");
+        Check(selfLog.Count == 1, "409: toast theo Code (xử lý chung)", string.Join("|", selfLog));
+
+        var (dup, _, _) = New(Respond(HttpStatusCode.Conflict, Error(409, "Email này đã được dùng bởi một tài khoản khác.", ApiErrorCodes.DuplicateEmail)));
+        var rDup = Await(dup.UpdateAsync("9", draft));
+        Check(!rDup.Success && rDup.ErrorCode == ApiErrorCodes.DuplicateEmail && rDup.Message!.StartsWith("Email"), "sửa 409 DUPLICATE_EMAIL: Message bắt đầu bằng 'Email' để hộp thoại gắn vào ô email");
+
+        var (nf, _, _) = New(Respond(HttpStatusCode.NotFound, Error(404, "Không tìm thấy tài khoản.")));
+        Check(!Await(nf.UnlockAsync("9")).Success && Await(nf.UpdateAsync("9", draft)).Message == "Không tìm thấy tài khoản.", "404: thất bại giữ thông báo");
+
+        var (f401, _, l401) = New(Respond(HttpStatusCode.Unauthorized, Error(401, "Phiên đăng nhập không hợp lệ hoặc đã hết hạn.")));
+        Check(!Await(f401.UpdateAsync("9", draft)).Success && l401.Contains("signed-out"), "401: thất bại và về đăng nhập");
+
+        var (f403, _, l403) = New(Respond(HttpStatusCode.Forbidden, Error(403, "Bạn không có quyền thực hiện thao tác này.")));
+        Check(!Await(f403.LockAsync("9", "x")).Success && !l403.Contains("signed-out"), "403 sai vai trò: thất bại, không đăng xuất");
+
+        var (lock403, _, lockLog) = New(Respond(HttpStatusCode.Forbidden, Error(403, "Tài khoản của bạn đã bị khóa.", ApiErrorCodes.AccountLocked)));
+        Await(lock403.UnlockAsync("9"));
+        Check(lockLog.Contains("signed-out"), "403 ACCOUNT_LOCKED: báo rồi đăng xuất");
+
+        var (f500, _, _) = New(new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError))));
+        Eq(ApiFailure.ServerMessage, Await(f500.UpdateAsync("9", draft)).Message, "500: thông báo chung");
+
+        var (net, _, _) = New(new StubHandler(_ => throw new HttpRequestException("mất mạng")));
+        Eq(ApiFailure.NetworkMessage, Await(net.LockAsync("9", "x")).Message, "mất mạng: thông báo kết nối");
+    }
+
+    private static void UserEditorDialogIntegration()
+    {
+        Group("FE-105 · UserEditorDialogViewModel (không đổi) hiện lỗi D-13/D-14/email trùng từ API đúng chỗ");
+
+        var target = new LibraryUser { Id = "9", FullName = "Độc Giả", Email = "dg@uit.edu.vn", Role = UiRole.Reader };
+
+        var (svcRole, _, _) = New(Respond(HttpStatusCode.BadRequest, Error(400, "Dữ liệu không hợp lệ. Vui lòng kiểm tra lại các trường nhập liệu.",
+            ApiErrorCodes.ValidationFailed, new Dictionary<string, string[]> { ["Role"] = ["Độc giả còn sách đang mượn, đơn đặt giữ hoặc nợ phạt nên chưa thể đổi vai trò."] })));
+        var roleDialog = new UserEditorDialogViewModel(svcRole, target, "1") { FullName = "Độc Giả", Email = "dg@uit.edu.vn" };
+        bool? closed = null; roleDialog.CloseRequested += r => closed = r;
+        roleDialog.SaveCommand.Execute(null); Phase7VmTests.WaitFor(() => roleDialog.HasFormError);
+        Check(closed == null && roleDialog.FormError.StartsWith("Độc giả còn sách đang mượn"), "D-14: thông báo của server hiện ở FormError, hộp thoại không đóng", roleDialog.FormError);
+
+        var (svcDup, _, _) = New(Respond(HttpStatusCode.Conflict, Error(409, "Email này đã được dùng bởi một tài khoản khác.", ApiErrorCodes.DuplicateEmail)));
+        var dupDialog = new UserEditorDialogViewModel(svcDup, target, "1") { FullName = "Độc Giả", Email = "trung@uit.edu.vn" };
+        dupDialog.SaveCommand.Execute(null); Phase7VmTests.WaitFor(() => dupDialog.EmailError.Length > 0);
+        Check(dupDialog.EmailError.StartsWith("Email này đã được dùng"), "email trùng: báo ở ô Email", dupDialog.EmailError);
+
+        var (svcOk, _, _) = New(Respond(HttpStatusCode.OK, Dto(id: 9, fullName: "Tên Đã Sửa")));
+        var okDialog = new UserEditorDialogViewModel(svcOk, target, "1") { FullName = "Tên Đã Sửa", Email = "dg@uit.edu.vn" };
+        bool? okClosed = null; okDialog.CloseRequested += r => okClosed = r;
+        okDialog.SaveCommand.Execute(null); Phase7VmTests.WaitFor(() => okClosed != null);
+        Check(okClosed == true && okDialog.Saved?.FullName == "Tên Đã Sửa" && okDialog.SavedMessage == "Đã cập nhật Tên Đã Sửa.", "lưu thành công: đóng hộp thoại, trả người dùng đã sửa");
     }
 
     // ---------- Màn Tài khoản (ViewModel không đổi) ----------
