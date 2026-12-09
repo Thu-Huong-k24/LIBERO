@@ -11,6 +11,7 @@ using ContractCopyCondition = LIBERO.Contracts.Books.CopyCondition;
 using ContractCopyStatus = LIBERO.Contracts.Books.CopyStatus;
 using ContractPagedBooks = LIBERO.Contracts.Common.PagedResult<LIBERO.Contracts.Books.BookSummaryDto>;
 using CreateBookRequest = LIBERO.Contracts.Books.CreateBookRequest;
+using InventoryStatsDto = LIBERO.Contracts.Books.InventoryStatsDto;
 using UiPagedBooks = LIBERO.Models.PagedResult<LIBERO.Models.Book>;
 using UpdateBookRequest = LIBERO.Contracts.Books.UpdateBookRequest;
 
@@ -19,9 +20,9 @@ namespace LIBERO.Services.Api;
 /// <summary>
 /// Adapter <see cref="IBookService"/> gọi <c>LIBERO.Api</c>.
 /// FE-201/FE-203: nối tìm kiếm/lọc phân trang (<c>GET /api/books/search</c>), thể loại (<c>GET /api/categories</c>),
-/// chi tiết (<c>GET /api/books/{id}</c>), tra cứu ISBN/Barcode (<c>GET /api/books/lookup</c>), thêm sách (<c>POST /api/books</c>)
-/// và sửa sách / nhập thêm bản sao (<c>PUT /api/books/{id}</c>). Thống kê kho (<c>BE-205</c>) và thao tác từng bản sao
-/// tạm ủy quyền cho <paramref name="fallback"/> (<see cref="MockBookService"/>).
+/// chi tiết (<c>GET /api/books/{id}</c>), tra cứu ISBN/Barcode (<c>GET /api/books/lookup</c>), thêm sách (<c>POST /api/books</c>),
+/// sửa sách / nhập thêm bản sao (<c>PUT /api/books/{id}</c>) và thống kê tồn kho (<c>GET /api/books/inventory/stats</c>).
+/// Các thao tác bản sao lẻ/nổi bật không có endpoint riêng tạm ủy quyền cho <paramref name="fallback"/> (<see cref="MockBookService"/>).
 /// </summary>
 public sealed class ApiBookService(
     ApiClient api,
@@ -106,8 +107,30 @@ public sealed class ApiBookService(
         return result.Failure.ToServiceResult<Book?>();
     }
 
-    public Task<ServiceResult<BookStockSummary>> GetStockSummaryAsync(CancellationToken cancellationToken = default)
-        => _fallback.GetStockSummaryAsync(cancellationToken);
+    /// <summary>
+    /// Thống kê tồn kho tổng hợp cho màn Quản lý sách (<c>GET /api/books/inventory/stats</c>, CONTRACT_MAPPING #50, D-07).
+    /// <see cref="InventoryStatsDto"/> không chứa tổng số đầu sách nên đọc thêm <c>TotalCount</c> từ
+    /// <c>GET /api/books/search?page=1&amp;pageSize=1</c> mà không làm thay đổi hợp đồng hay ViewModel.
+    /// </summary>
+    public async Task<ServiceResult<BookStockSummary>> GetStockSummaryAsync(CancellationToken cancellationToken = default)
+    {
+        var statsResult = await _api.GetAsync<InventoryStatsDto>("api/books/inventory/stats", cancellationToken);
+        if (!statsResult.IsSuccess)
+            return statsResult.Failure!.ToServiceResult<BookStockSummary>();
+
+        var titlesResult = await _api.GetAsync<ContractPagedBooks>("api/books/search?page=1&pageSize=1", cancellationToken);
+        if (!titlesResult.IsSuccess)
+            return titlesResult.Failure!.ToServiceResult<BookStockSummary>();
+
+        var stats = statsResult.Value!;
+        return ServiceResult<BookStockSummary>.Ok(new BookStockSummary(
+            TotalTitles: titlesResult.Value!.TotalCount,
+            TotalCopies: stats.TotalCopies,
+            AvailableCopies: stats.AvailableCopies,
+            BorrowedCopies: stats.BorrowedOrReservedCopies,
+            ReservedCopies: 0,
+            UnavailableCopies: stats.DamagedCopies + stats.LostCopies));
+    }
 
     public async Task<ServiceResult<Book?>> GetBookByCodeAsync(string code, CancellationToken cancellationToken = default)
     {

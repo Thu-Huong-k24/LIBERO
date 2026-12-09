@@ -29,6 +29,12 @@ public sealed class BooksController(ICatalogService catalog, ICurrentUser curren
     public async Task<ActionResult<BookLookupResultDto>> Lookup([FromQuery] BookLookupQuery query, CancellationToken ct)
         => Ok(await catalog.LookupBookAsync(query, ct));
 
+    /// <summary>Thống kê toàn kho theo bản sao (CONTRACT_MAPPING #50, FR-BOOK-01, BR-18, D-07, D-26).</summary>
+    [HttpGet("inventory/stats")]
+    [Authorize(Policy = Policies.LibrarianOnly)]
+    public async Task<ActionResult<InventoryStatsDto>> GetInventoryStats(CancellationToken ct)
+        => Ok(await catalog.GetInventoryStatsAsync(ct));
+
     /// <summary>Thêm đầu sách mới kèm các bản sao liên tiếp (CONTRACT_MAPPING #16, FR-BOOK-02, BR-19, BR-20, D-06, D-25).</summary>
     [HttpPost]
     [Authorize(Policy = Policies.LibrarianOnly)]
