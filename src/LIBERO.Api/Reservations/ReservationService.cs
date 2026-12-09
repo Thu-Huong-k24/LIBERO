@@ -106,22 +106,32 @@ public sealed class ReservationService(
 
     private async Task TryQueueConfirmationEmailAsync(
         ReaderRecord reader, BookRecord book, CopyRecord copy, ReservationRecord reservation, CancellationToken ct)
+        => await TryQueueEmailAsync(reader, r => BuildConfirmationEmail(r, book, copy, reservation), reservation.Code, "xác nhận", ct);
+
+    private async Task TryQueueExpiredEmailAsync(ReservationRecord reservation, BookRecord? book, CancellationToken ct)
     {
-        if (!IsValidEmailAddress(reader.Email))
+        var reader = await repository.FindReaderAsync(reservation.ReaderId, ct);
+        await TryQueueEmailAsync(reader, r => BuildExpiredEmail(r, reservation, book), reservation.Code, "hết hạn", ct);
+    }
+
+    private async Task TryQueueEmailAsync(
+        ReaderRecord? reader, Func<ReaderRecord, EmailMessage> buildEmail, string reservationCode, string actionLabel, CancellationToken ct)
+    {
+        if (reader is null || !IsValidEmailAddress(reader.Email))
         {
-            if (!string.IsNullOrWhiteSpace(reader.Email))
-                logger?.LogWarning("Email độc giả {ReaderId} không hợp lệ nên bỏ qua gửi xác nhận đơn {ReservationCode}.", reader.UserId, reservation.Code);
+            if (!string.IsNullOrWhiteSpace(reader?.Email))
+                logger?.LogWarning("Email độc giả {ReaderId} không hợp lệ nên bỏ qua gửi {Action} đơn {ReservationCode}.", reader.UserId, actionLabel, reservationCode);
             return;
         }
 
         try
         {
-            await emailSender!.QueueAsync(BuildConfirmationEmail(reader, book, copy, reservation), ct);
+            await emailSender!.QueueAsync(buildEmail(reader), ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // D-29, UC-06 [E5]: lỗi xếp hàng email không được làm hỏng giao dịch đặt giữ.
-            logger?.LogWarning(ex, "Không xếp được email xác nhận cho đơn {ReservationCode}.", reservation.Code);
+            logger?.LogWarning(ex, "Không xếp được email {Action} cho đơn {ReservationCode}.", actionLabel, reservationCode);
         }
     }
 
@@ -172,6 +182,38 @@ public sealed class ReservationService(
             body,
             reader.UserId,
             $"reservation-created:{reservation.Code}");
+    }
+
+    private static EmailMessage BuildExpiredEmail(ReaderRecord reader, ReservationRecord reservation, BookRecord? book)
+    {
+        var bookTitle = string.IsNullOrWhiteSpace(book?.Title) ? $"#{reservation.BookId}" : book.Title;
+        var subject = $"Đơn đặt giữ {reservation.Code} đã hết hạn";
+        var body =
+            $"Xin chào {reader.FullName},\n\n" +
+            $"Đơn đặt giữ {reservation.Code} cho sách \"{bookTitle}\" đã hết thời hạn giữ tại quầy nên hệ thống đã tự động hủy và hoàn trả bản sao về kho.\n" +
+            "Nếu vẫn có nhu cầu, bạn có thể đặt giữ lại trên ứng dụng LIBERO.";
+
+        return new EmailMessage(
+            reader.Email.Trim(),
+            subject,
+            body,
+            reader.UserId,
+            $"reservation-expired:{reservation.Code}");
+    }
+
+    private static NotificationContent BuildExpiredNotification(ReservationRecord reservation, BookRecord? book)
+    {
+        var bookTitle = string.IsNullOrWhiteSpace(book?.Title) ? $"#{reservation.BookId}" : book.Title;
+        var message = $"Đơn đặt giữ {reservation.Code} cho sách \"{bookTitle}\" đã quá hạn giữ nên hệ thống đã tự động hủy.";
+        if (message.Length > NotificationContent.MaxMessage)
+            message = message[..(NotificationContent.MaxMessage - 3)] + "...";
+
+        return new NotificationContent(
+            NotificationType.Warning,
+            "Đơn đặt giữ đã hết hạn",
+            message,
+            NotificationTargets.Reservations,
+            TargetRefId: reservation.Code);
     }
 
     // ===== Độc giả hủy (DELETE /api/reservations/{id}/cancel) =====
@@ -259,9 +301,11 @@ public sealed class ReservationService(
             books[bookId] = await repository.LockBookAsync(bookId, ct);
 
         var expired = 0;
+        var expiredItems = new List<(ReservationRecord Reservation, BookRecord? Book)>();
         foreach (var reservation in locked)
         {
-            var result = Release(reservation, ReservationEvent.Expire, copies[reservation.BookCopyId], books[reservation.BookId], now);
+            var book = books[reservation.BookId];
+            var result = Release(reservation, ReservationEvent.Expire, copies[reservation.BookCopyId], book, now);
             if (!result.IsSuccess)
             {
                 logger?.LogWarning(
@@ -269,10 +313,20 @@ public sealed class ReservationService(
                     reservation.ReservationId, result.Violation!.Code, result.Violation.Message);
                 continue;
             }
+
+            notifications?.Add(reservation.ReaderId, BuildExpiredNotification(reservation, book));
+            expiredItems.Add((reservation, book));
             expired++;
         }
 
         await repository.SaveChangesAsync(ct);
+
+        if (emailSender is not null)
+        {
+            foreach (var (reservation, book) in expiredItems)
+                await TryQueueExpiredEmailAsync(reservation, book, ct);
+        }
+
         return new BatchOutcome(due.Count, expired, lastId);
     }
 
