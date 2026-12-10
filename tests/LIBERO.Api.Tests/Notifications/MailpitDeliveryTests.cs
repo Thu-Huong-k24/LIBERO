@@ -94,7 +94,8 @@ public class MailpitDeliveryTests(MailpitFixture mailpit) : IClassFixture<Mailpi
 
         var ex = await Assert.ThrowsAsync<SmtpDeliveryException>(() => Mailer.SendAsync(settings, new EmailMessage(to, "Thử", "Không được gửi")));
 
-        Assert.False(ex.IsConfigurationError);
+        // Lỗi cấu hình (SSL bật nhưng máy chủ không có STARTTLS): thử lại cũng không ích gì cho tới khi Admin sửa (review PR-29 #1).
+        Assert.True(ex.IsConfigurationError);
         using var api = mailpit.Api();
         var search = await api.GetFromJsonAsync<JsonElement>($"api/v1/search?query={Uri.EscapeDataString("to:" + to)}", Web);
         Assert.Equal(0, search.GetProperty("messages").GetArrayLength());

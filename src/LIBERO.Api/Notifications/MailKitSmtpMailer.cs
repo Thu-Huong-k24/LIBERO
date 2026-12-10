@@ -18,7 +18,10 @@ public interface ISmtpMailer
 /// <summary>Lỗi gửi SMTP. Thông điệp không chứa mật khẩu hay nội dung email nên ghi được vào <c>email_outbox.last_error</c> và trả cho Admin.</summary>
 public sealed class SmtpDeliveryException(string message, Exception? inner = null) : Exception(message, inner)
 {
-    /// <summary>true: lỗi cấu hình (thiếu máy chủ/địa chỉ gửi, App Password không giải mã được), thử lại không ích gì cho tới khi Admin sửa.</summary>
+    /// <summary>
+    /// true: lỗi cấu hình (thiếu máy chủ/địa chỉ gửi, App Password không giải mã được hoặc bị từ chối, máy chủ không hỗ trợ đăng nhập/STARTTLS),
+    /// thử lại không ích gì cho tới khi Admin sửa.
+    /// </summary>
     public bool IsConfigurationError { get; init; }
 }
 
@@ -50,7 +53,7 @@ public sealed partial class MailKitSmtpMailer(ILogger<MailKitSmtpMailer> logger)
             if (!string.IsNullOrEmpty(settings.Password))
             {
                 if (client.AuthenticationMechanisms.Count == 0)
-                    throw Fail(NoAuthMessage, null, message);
+                    throw Fail(NoAuthMessage, null, message, configurationError: true);
                 await client.AuthenticateAsync(settings.SenderEmail.Trim(), settings.Password, timeout.Token);
             }
             await client.SendAsync(mime, timeout.Token);
@@ -67,12 +70,12 @@ public sealed partial class MailKitSmtpMailer(ILogger<MailKitSmtpMailer> logger)
         }
         catch (AuthenticationException ex)
         {
-            throw Fail("Máy chủ SMTP từ chối đăng nhập (sai địa chỉ gửi hoặc App Password).", ex, message);
+            throw Fail("Máy chủ SMTP từ chối đăng nhập (sai địa chỉ gửi hoặc App Password).", ex, message, configurationError: true);
         }
         catch (NotSupportedException ex)
         {
             // Bật SSL nhưng máy chủ không hỗ trợ STARTTLS (hoặc cơ chế xác thực): từ chối gửi bản rõ.
-            throw Fail("Máy chủ SMTP không hỗ trợ kết nối bảo mật (STARTTLS) theo cấu hình.", ex, message);
+            throw Fail("Máy chủ SMTP không hỗ trợ kết nối bảo mật (STARTTLS) theo cấu hình.", ex, message, configurationError: true);
         }
         catch (Exception ex) when (ex is SmtpCommandException or SmtpProtocolException or IOException
                                        or System.Net.Sockets.SocketException or SslHandshakeException or ServiceNotConnectedException)
@@ -104,10 +107,14 @@ public sealed partial class MailKitSmtpMailer(ILogger<MailKitSmtpMailer> logger)
         return mime;
     }
 
-    private SmtpDeliveryException Fail(string reason, Exception? inner, EmailMessage message)
+    /// <param name="configurationError">
+    /// true cho lỗi chỉ hết khi Admin sửa cấu hình (sai App Password, máy chủ không hỗ trợ đăng nhập/STARTTLS): worker không tốn lượt thử của email.
+    /// Lỗi mạng, hết thời gian, máy chủ từ chối lệnh là lỗi tạm thời (false).
+    /// </param>
+    private SmtpDeliveryException Fail(string reason, Exception? inner, EmailMessage message, bool configurationError = false)
     {
         LogFailed(logger, LoggingEmailSender.Mask(message.To), reason);
-        return new SmtpDeliveryException(reason, inner);
+        return new SmtpDeliveryException(reason, inner) { IsConfigurationError = configurationError };
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Đã gửi email tới {Recipient}, chủ đề \"{Subject}\".")]
