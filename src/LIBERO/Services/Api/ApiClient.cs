@@ -123,7 +123,9 @@ public sealed class ApiClient(HttpClient http, IApiFailureHandler? failureHandle
         };
 
         // Lỗi 5xx: không hiển thị nội dung máy chủ gửi (có thể là trang lỗi của proxy), chỉ dùng thông báo chung.
-        var message = kind == ApiFailureKind.Server || string.IsNullOrWhiteSpace(error?.Message)
+        // Ngoại lệ: 502 SMTP_TEST_FAILED là ApiError do API soạn (UC-15 [E2]: hiển thị lỗi kết nối SMTP), không chứa bí mật.
+        var showServerMessage = kind != ApiFailureKind.Server || error?.Code == ApiErrorCodes.SmtpTestFailed;
+        var message = !showServerMessage || string.IsNullOrWhiteSpace(error?.Message)
             ? fallbackMessage
             : error!.Message;
         return new ApiFailure(kind, status, message, error?.Code, error?.FieldErrors);

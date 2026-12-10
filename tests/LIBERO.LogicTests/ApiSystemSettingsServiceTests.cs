@@ -19,9 +19,9 @@ using UiRole = LIBERO.Models.UserRole;
 namespace LIBERO.LogicTests;
 
 /// <summary>
-/// BE-106 (nối UI): adapter <see cref="ApiSystemSettingsService"/> cho <c>GET /api/admin/config</c> (CONTRACT_MAPPING #42, UC-15, FR-CFG-01).
+/// BE-106, BE-107 (nối UI): adapter <see cref="ApiSystemSettingsService"/> cho <c>GET /api/admin/config</c> (CONTRACT_MAPPING #42, UC-15, FR-CFG-01).
 /// Kiểm: ánh xạ <c>SystemConfigDto</c> → <c>SystemSettings</c> (App Password chỉ thành ô che, NFR-05), request gửi đi, từng loại lỗi
-/// (401, 403, 403 ACCOUNT_LOCKED, 500, mất mạng, phản hồi thiếu trường), ba thao tác ghi chưa có endpoint (BE-107) báo lỗi mà không gọi mạng,
+/// (401, 403, 403 ACCOUNT_LOCKED, 500, mất mạng, phản hồi thiếu trường), lưu tham số/SMTP và gửi thử (BE-107: body gửi đi, App Password, 400 FieldErrors, 502 SMTP_TEST_FAILED),
 /// màn Cấu hình chạy với adapter không đổi ViewModel, cờ <c>Api:UseConfig</c> bật/tắt. Chỉ dùng máy chủ giả; không kiểm XAML.
 /// </summary>
 public static class ApiSystemSettingsServiceTests
@@ -33,7 +33,8 @@ public static class ApiSystemSettingsServiceTests
     {
         Mapping();
         Failures();
-        WritesNotYetAvailable();
+        Writes();
+        WriteFailures();
         ViewModelIntegration();
         FlagSelection();
     }
@@ -157,33 +158,110 @@ public static class ApiSystemSettingsServiceTests
         Eq(ApiFailure.NetworkMessage, Await(net.GetAsync()).Message, "mất mạng: thông báo kết nối");
     }
 
-    // ---------- Thao tác ghi (BE-107 chưa có) ----------
+    // ---------- Thao tác ghi (BE-107) ----------
 
-    private static void WritesNotYetAvailable()
+    private static StubHandler ConfigServer(Func<HttpRequestMessage, string, HttpResponseMessage>? onWrite = null)
+        => new(req =>
+        {
+            if (req.Method == HttpMethod.Get)
+                return Task.FromResult(Json(HttpStatusCode.OK, Dto()));
+            var body = req.Content is null ? string.Empty : req.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+            return Task.FromResult(onWrite?.Invoke(req, body)
+                ?? (req.Method == HttpMethod.Put ? Json(HttpStatusCode.OK, Dto()) : new HttpResponseMessage(HttpStatusCode.OK)));
+        });
+
+    private static void Writes()
     {
-        Group("BE-106 · Lưu/gửi thử khi bật Api:UseConfig: báo chưa hỗ trợ, không gọi mạng, không giả vờ đã lưu");
+        Group("BE-107 · SaveBusinessAsync / SaveSmtpAsync / SendTestEmailAsync → PUT /api/admin/config, POST smtp-test");
 
-        var stub = Respond(HttpStatusCode.OK, Dto());
+        var bodies = new List<string>();
+        var stub = ConfigServer((_, body) => { bodies.Add(body); return null!; });
         var (service, _) = New(stub);
-        var settings = new SystemSettings();
 
+        var settings = new SystemSettings { MaxActiveLoans = 4, LoanDays = 21, FinePerDay = 6000m, ReservationHoldHours = 48 };
         var business = Await(service.SaveBusinessAsync(settings));
-        var smtp = Await(service.SaveSmtpAsync(settings));
-        var test = Await(service.SendTestEmailAsync(settings, "admin@example.com"));
+        Check(business.Success && business.Message == ApiSystemSettingsService.BusinessSavedMessage, "lưu tham số: thành công kèm thông báo");
+        Eq(HttpMethod.Put, stub.Requests[^1].Method, "lưu tham số gửi PUT");
+        Eq("/api/admin/config", stub.Requests[^1].RequestUri!.AbsolutePath, "đúng route #43");
+        using (var doc = JsonDocument.Parse(bodies[^1]))
+        {
+            var b = doc.RootElement.GetProperty("business");
+            Check(b.GetProperty("maxBooks").GetInt32() == 4 && b.GetProperty("loanDays").GetInt32() == 21
+                  && b.GetProperty("fineRate").GetDecimal() == 6000m && b.GetProperty("reserveHours").GetInt32() == 48,
+                "body Business: MaxActiveLoans/LoanDays/FinePerDay/ReservationHoldHours → MaxBooks/LoanDays/FineRate/ReserveHours");
+            Check(!doc.RootElement.TryGetProperty("smtp", out var smtpPart) || smtpPart.ValueKind == JsonValueKind.Null, "lưu tham số không gửi nhóm Smtp");
+        }
 
-        Check(!business.Success && business.Message == ApiSystemSettingsService.WriteNotAvailableMessage, "SaveBusinessAsync: thất bại kèm lý do");
-        Check(!smtp.Success && smtp.Message == ApiSystemSettingsService.WriteNotAvailableMessage, "SaveSmtpAsync: thất bại kèm lý do");
-        Check(!test.Success && test.Message == ApiSystemSettingsService.WriteNotAvailableMessage, "SendTestEmailAsync: thất bại kèm lý do");
-        Eq(0, stub.Requests.Count, "không gửi request nào");
+        var keep = new SystemSettings { SmtpHost = " smtp.gmail.com ", SmtpPort = 587, SmtpUser = "thuvien@example.com", SmtpUseSsl = true, SmtpPassword = ApiSystemSettingsService.PasswordPlaceholder };
+        var smtp = Await(service.SaveSmtpAsync(keep));
+        Check(smtp.Success && smtp.Message == ApiSystemSettingsService.SmtpSavedMessage, "lưu SMTP: thành công kèm thông báo");
+        using (var doc = JsonDocument.Parse(bodies[^1]))
+        {
+            var m = doc.RootElement.GetProperty("smtp");
+            Check(m.GetProperty("server").GetString() == "smtp.gmail.com" && m.GetProperty("port").GetInt32() == 587
+                  && m.GetProperty("senderEmail").GetString() == "thuvien@example.com" && m.GetProperty("enableSsl").GetBoolean(),
+                "body Smtp: SmtpHost (đã cắt khoảng trắng)/SmtpPort/SmtpUser/SmtpUseSsl");
+            Check(m.GetProperty("appPassword").ValueKind == JsonValueKind.Null, "ô mật khẩu còn ******** → AppPassword = null (giữ mật khẩu cũ, D-19)");
+        }
+
+        Await(service.SaveSmtpAsync(new SystemSettings { SmtpHost = "smtp.gmail.com", SmtpUser = "a@b.vn", SmtpPassword = "" }));
+        using (var doc = JsonDocument.Parse(bodies[^1]))
+            Check(doc.RootElement.GetProperty("smtp").GetProperty("appPassword").ValueKind == JsonValueKind.Null, "ô mật khẩu rỗng → AppPassword = null");
+
+        Await(service.SaveSmtpAsync(new SystemSettings { SmtpHost = "smtp.gmail.com", SmtpUser = "a@b.vn", SmtpPassword = "abcd efgh ijkl mnop" }));
+        using (var doc = JsonDocument.Parse(bodies[^1]))
+            Eq("abcd efgh ijkl mnop", doc.RootElement.GetProperty("smtp").GetProperty("appPassword").GetString(), "nhập mật khẩu mới → gửi nguyên văn (kể cả khoảng trắng)");
+
+        var test = Await(service.SendTestEmailAsync(new SystemSettings(), "nguoi-khac@example.com"));
+        Check(test.Success && test.Message == ApiSystemSettingsService.TestEmailSentMessage, "gửi thử: thành công, thông báo nói rõ gửi tới Admin đang đăng nhập (D-15)");
+        Eq(HttpMethod.Post, stub.Requests[^1].Method, "gửi thử dùng POST");
+        Eq("/api/admin/config/smtp-test", stub.Requests[^1].RequestUri!.AbsolutePath, "đúng route #44");
+        Check(string.IsNullOrEmpty(bodies[^1]), "gửi thử không có body (không gửi địa chỉ người nhận)");
+    }
+
+    private static void WriteFailures()
+    {
+        Group("BE-107 · Lỗi khi lưu / gửi thử → kết quả cho UI");
+
+        var fields = new Dictionary<string, string[]> { ["Business.MaxBooks"] = ["Số sách mượn tối đa phải từ 1 đến 50."] };
+        var (s400, l400) = New(ConfigServer((_, _) => Json(HttpStatusCode.BadRequest,
+            new ApiError { Status = 400, Message = "Dữ liệu không hợp lệ.", Code = ApiErrorCodes.ValidationFailed, FieldErrors = fields })));
+        var r400 = Await(s400.SaveBusinessAsync(new SystemSettings { MaxActiveLoans = 51 }));
+        Check(!r400.Success && r400.Message == "Số sách mượn tối đa phải từ 1 đến 50.", "400: hiện thông báo của trường thay cho câu chung");
+        Check(r400.FieldErrors?.ContainsKey("Business.MaxBooks") == true, "400: giữ FieldErrors");
+        Eq(0, l400.Count(x => x.StartsWith("toast")), "400 có FieldErrors: không toast");
+
+        var (s403, l403) = New(ConfigServer((_, _) => Json(HttpStatusCode.Forbidden, Error(403, "Bạn không có quyền thực hiện thao tác này."))));
+        Check(!Await(s403.SaveSmtpAsync(new SystemSettings())).Success && !l403.Contains("signed-out"), "403: thất bại, không đăng xuất");
+
+        var (s401, l401) = New(ConfigServer((_, _) => Json(HttpStatusCode.Unauthorized, Error(401, "Hết phiên."))));
+        Check(!Await(s401.SaveBusinessAsync(new SystemSettings())).Success && l401.Contains("signed-out"), "401: thất bại và đăng xuất");
+
+        var (sLock, lLock) = New(ConfigServer((_, _) => Json(HttpStatusCode.Forbidden, Error(403, "Tài khoản của bạn đã bị khóa.", ApiErrorCodes.AccountLocked))));
+        var rLock = Await(sLock.SendTestEmailAsync(new SystemSettings(), ""));
+        Check(!rLock.Success && rLock.ErrorCode == ApiErrorCodes.AccountLocked && lLock.Contains("signed-out"), "403 ACCOUNT_LOCKED: báo rồi đăng xuất");
+
+        const string smtpMessage = "Gửi email thử thất bại: Máy chủ SMTP từ chối đăng nhập (sai địa chỉ gửi hoặc App Password).";
+        var (s502, _) = New(ConfigServer((_, _) => Json(HttpStatusCode.BadGateway, Error(502, smtpMessage, ApiErrorCodes.SmtpTestFailed))));
+        var r502 = Await(s502.SendTestEmailAsync(new SystemSettings(), ""));
+        Check(!r502.Success && r502.ErrorCode == ApiErrorCodes.SmtpTestFailed, "502 SMTP_TEST_FAILED: thất bại kèm mã");
+        Eq(smtpMessage, r502.Message, "502 SMTP_TEST_FAILED: hiện lỗi kết nối SMTP của máy chủ (UC-15 [E2])");
+
+        var (s500, _) = New(ConfigServer((_, _) => Json(HttpStatusCode.InternalServerError, Error(500, "stack trace bí mật"))));
+        Eq(ApiFailure.ServerMessage, Await(s500.SaveBusinessAsync(new SystemSettings())).Message, "500 khác: vẫn chỉ hiện thông báo chung");
+
+        var (net, _) = New(new StubHandler(_ => throw new HttpRequestException("mất mạng")));
+        Eq(ApiFailure.NetworkMessage, Await(net.SaveSmtpAsync(new SystemSettings())).Message, "mất mạng: thông báo kết nối");
     }
 
     // ---------- ViewModel ----------
 
     private static void ViewModelIntegration()
     {
-        Group("BE-106 · SystemConfigViewModel chạy với ApiSystemSettingsService (không đổi ViewModel)");
+        Group("BE-106/BE-107 · SystemConfigViewModel chạy với ApiSystemSettingsService (không đổi ViewModel)");
 
-        var (service, _) = New(Respond(HttpStatusCode.OK, Dto()));
+        var puts = new List<string>();
+        var (service, _) = New(ConfigServer((req, body) => { if (req.Method == HttpMethod.Put) puts.Add(body); return null!; }));
         var toasts = new Phase7VmTests.FakeToasts();
         var vm = new SystemConfigViewModel(service, new MockAuditLogService(), new Phase7VmTests.FakeDialogs(), toasts);
         Phase7VmTests.WaitIdle(() => vm.IsLoading);
@@ -199,9 +277,16 @@ public static class ApiSystemSettingsServiceTests
 
         vm.MaxLoansText = "4";
         vm.SaveBusinessCommand.Execute(null);
-        Phase7VmTests.WaitFor(() => vm.HasBusinessError);
-        Eq(ApiSystemSettingsService.WriteNotAvailableMessage, vm.BusinessError, "bấm Lưu: hiện lý do chưa hỗ trợ cạnh form, không toast thành công");
-        Check(!toasts.Shown.Any(t => t.Kind == ToastKind.Success), "không có toast 'đã lưu'");
+        Phase7VmTests.WaitFor(() => toasts.Shown.Any(t => t.Kind == ToastKind.Success));
+        Check(!vm.HasBusinessError && toasts.Shown.Any(t => t.Message == ApiSystemSettingsService.BusinessSavedMessage), "bấm Lưu tham số: PUT thành công, toast 'Đã cập nhật cấu hình'");
+        Check(puts.Count == 1 && puts[0].Contains("\"maxBooks\":4"), "VM gửi MaxBooks = 4 lên server");
+
+        vm.SmtpHost = "smtp.office365.com";
+        vm.SaveSmtpCommand.Execute(null);
+        Phase7VmTests.WaitFor(() => toasts.Shown.Any(t => t.Message == ApiSystemSettingsService.SmtpSavedMessage));
+        Check(!vm.HasSmtpError && puts.Count == 2 && puts[1].Contains("smtp.office365.com") && puts[1].Contains("\"appPassword\":null"),
+            "bấm Lưu SMTP không đổi mật khẩu: gửi AppPassword = null, không gửi ********");
+        Check(!puts[1].Contains("********"), "không bao giờ gửi chuỗi che mật khẩu lên server");
 
         var (failing, _) = New(Respond(HttpStatusCode.InternalServerError, Error(500, "boom")));
         var errorVm = new SystemConfigViewModel(failing, new MockAuditLogService(), new Phase7VmTests.FakeDialogs(), new Phase7VmTests.FakeToasts());
