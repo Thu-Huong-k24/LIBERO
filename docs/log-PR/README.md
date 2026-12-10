@@ -96,6 +96,7 @@ Dùng mã D-xx tiếp theo trong `docs/phu-luc-b-*.md`; thêm cả dòng vào Ph
 
 | PR | Loại | Tiêu đề | Ngày | Trạng thái | Log |
 | --- | --- | --- | --- | --- | --- |
+| #35 | test | [Ngày 10 Role C] Chạy lại toàn bộ test đồng thời; thêm test job nền × quầy và thu phạt × gia hạn | 11/12/2026 | Review | [PR-35.md](PR-35.md) |
 | #34 | test | [Ngày 10 Role B] Rà 401/403 từng endpoint bằng ma trận phân quyền; sửa trạng thái #37 trong CONTRACT_MAPPING | 10/12/2026 | Review | [PR-34.md](PR-34.md) |
 | #33 | feat | [BE-108] Xem Audit Log (GET /api/admin/audit-logs) và nối tab Audit log của màn Cấu hình WPF | 10/12/2026 | Review | [PR-33.md](PR-33.md) |
 | #32 | refactor | Gỡ coupling (tách Auth thành Security/Accounts, Jobs chỉ lập lịch), tăng cohesion (tách CatalogService) và gom code trùng; quầy trả dùng số liệu phạt của máy chủ | 10/12/2026 | Review | [PR-32.md](PR-32.md) |
