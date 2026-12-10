@@ -11,6 +11,7 @@ using LIBERO.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace LIBERO.Api.Tests.Notifications;
@@ -207,6 +208,101 @@ public class EmailOutboxDispatcherTests(PostgresFixture postgres, MailpitFixture
         Assert.All(await db.EmailOutbox.AsNoTracking().ToListAsync(), e => Assert.Equal(1, e.Attempts));
     }
 
+    // ---------- Review PR-29 ----------
+
+    [Fact]
+    public async Task Review_PR29_1_WrongAppPassword_DoesNotSpendAttempts_StopsBatch_AndNotifiesNobody()
+    {
+        await using var server = new FakeSmtpServer(FakeSmtpServer.Mode.RejectAuth);
+        await ConfigureSmtpAsync("127.0.0.1", server.Port, appPassword: "app-password-sai");
+        await AddUserAsync(UserRole.Admin);
+        var first = await QueueAsync(Recipient());
+        var second = await QueueAsync(Recipient(), attempts: EmailOutboxDispatcher.MaxAttempts - 1);
+
+        var result = await DispatchAsync();
+
+        Assert.True(result.NotConfigured);
+        Assert.Equal(0, result.Retried + result.Failed);
+        foreach (var (id, attempts) in new[] { (first, 0), (second, EmailOutboxDispatcher.MaxAttempts - 1) })
+        {
+            var row = await RowAsync(id);
+            Assert.Equal(EmailStatus.Pending, row.Status);
+            Assert.Equal(attempts, row.Attempts);
+            Assert.NotNull(row.Body);
+        }
+
+        await using var db = PostgresFixture.NewContext(_connectionString);
+        Assert.Empty(await db.Notifications.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Review_PR29_1_SslRequired_ServerWithoutStartTls_DoesNotSpendAttempts()
+    {
+        await ConfigureSmtpAsync(mailpit.Host, mailpit.Smtp, enableSsl: true);
+        var id = await QueueAsync(Recipient());
+
+        var result = await DispatchAsync();
+
+        Assert.True(result.NotConfigured);
+        var row = await RowAsync(id);
+        Assert.Equal(EmailStatus.Pending, row.Status);
+        Assert.Equal(0, row.Attempts);
+    }
+
+    [Fact]
+    public async Task Review_PR29_2_CancelledRightAfterSuccessfulSend_StillMarksSent_SoItIsNotResent()
+    {
+        await ConfigureSmtpAsync(mailpit.Host, mailpit.Smtp);
+        var id = await QueueAsync(Recipient());
+        using var cts = new CancellationTokenSource();
+        var mailer = new CancelAfterSendMailer(cts);
+
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var sp = scope.ServiceProvider;
+            var dispatcher = new EmailOutboxDispatcher(
+                sp.GetRequiredService<LIBERO.Api.Data.LiberoDbContext>(), sp.GetRequiredService<ISmtpSettingsProvider>(), mailer,
+                sp.GetRequiredService<INotificationService>(), TimeProvider.System, NullLogger<EmailOutboxDispatcher>.Instance);
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => dispatcher.DispatchDueAsync(5, cts.Token));
+        }
+
+        Assert.Equal(1, mailer.Calls);
+        var row = await RowAsync(id);
+        Assert.Equal(EmailStatus.Sent, row.Status);
+        Assert.Null(row.Body);
+    }
+
+    [Fact]
+    public async Task Review_PR29_RetryAfterEarlierFailure_Succeeds_MarksSent_AndClearsLastError()
+    {
+        await ConfigureSmtpAsync(mailpit.Host, mailpit.Smtp);
+        var to = Recipient();
+        var id = await QueueAsync(to, attempts: 2, lastError: "Máy chủ SMTP không phản hồi sau 15 giây.");
+
+        var result = await DispatchAsync();
+
+        Assert.Equal(new OutboxDispatchResult(1, 0, 0, false), result);
+        var row = await RowAsync(id);
+        Assert.Equal(EmailStatus.Sent, row.Status);
+        Assert.Equal(3, row.Attempts);
+        Assert.Null(row.LastError);
+        Assert.Single(await mailpit.FindByRecipientAsync(to));
+    }
+
+    /// <summary>Gửi "thành công" rồi hủy token của worker ngay sau đó, như khi API đang tắt.</summary>
+    private sealed class CancelAfterSendMailer(CancellationTokenSource cts) : ISmtpMailer
+    {
+        public int Calls { get; private set; }
+
+        public Task SendAsync(SmtpSettings settings, EmailMessage message, CancellationToken ct = default)
+        {
+            Calls++;
+            cts.Cancel();
+            return Task.CompletedTask;
+        }
+    }
+
     // ---------- Hỗ trợ ----------
 
     private static string Recipient() => $"outbox.{Guid.NewGuid():N}@example.com";
@@ -217,7 +313,7 @@ public class EmailOutboxDispatcherTests(PostgresFixture postgres, MailpitFixture
         return await scope.ServiceProvider.GetRequiredService<EmailOutboxDispatcher>().DispatchDueAsync(batchSize);
     }
 
-    private async Task ConfigureSmtpAsync(string host, int port, string? appPassword = null)
+    private async Task ConfigureSmtpAsync(string host, int port, string? appPassword = null, bool enableSsl = false)
     {
         await using var db = PostgresFixture.NewContext(_connectionString);
         await db.SystemConfigs.Where(c => c.ConfigKey.StartsWith("Smtp")).ExecuteDeleteAsync();
@@ -225,7 +321,7 @@ public class EmailOutboxDispatcherTests(PostgresFixture postgres, MailpitFixture
             new SystemConfig { ConfigKey = SystemConfigKeys.SmtpHost, ConfigValue = JsonSerializer.Serialize(host) },
             new SystemConfig { ConfigKey = SystemConfigKeys.SmtpPort, ConfigValue = port.ToString() },
             new SystemConfig { ConfigKey = SystemConfigKeys.SmtpSenderEmail, ConfigValue = "\"no-reply@libero.local\"" },
-            new SystemConfig { ConfigKey = SystemConfigKeys.SmtpEnableSsl, ConfigValue = "false" });
+            new SystemConfig { ConfigKey = SystemConfigKeys.SmtpEnableSsl, ConfigValue = enableSsl ? "true" : "false" });
         if (appPassword is not null)
         {
             var protector = new AesGcmSecretProtector(new ConfigurationBuilder()
@@ -241,10 +337,10 @@ public class EmailOutboxDispatcherTests(PostgresFixture postgres, MailpitFixture
         await db.SaveChangesAsync();
     }
 
-    private async Task<long> QueueAsync(string to, string body = "Nội dung thử", int attempts = 0)
+    private async Task<long> QueueAsync(string to, string body = "Nội dung thử", int attempts = 0, string? lastError = null)
     {
         await using var db = PostgresFixture.NewContext(_connectionString);
-        var row = new EmailOutbox { ToAddress = to, Subject = "Thông báo LIBERO", Body = body, Attempts = attempts, NextAttemptAt = DateTimeOffset.UtcNow.AddSeconds(-1) };
+        var row = new EmailOutbox { ToAddress = to, Subject = "Thông báo LIBERO", Body = body, Attempts = attempts, LastError = lastError, NextAttemptAt = DateTimeOffset.UtcNow.AddSeconds(-1) };
         db.EmailOutbox.Add(row);
         await db.SaveChangesAsync();
         return row.EmailId;

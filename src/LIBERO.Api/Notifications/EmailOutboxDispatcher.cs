@@ -9,7 +9,10 @@ namespace LIBERO.Api.Notifications;
 /// <param name="Sent">Số email gửi thành công.</param>
 /// <param name="Retried">Số email lỗi tạm thời, hẹn gửi lại.</param>
 /// <param name="Failed">Số email bỏ hẳn (hết lượt thử hoặc dữ liệu sai), đã báo Admin.</param>
-/// <param name="NotConfigured">SMTP chưa cấu hình/không giải mã được App Password: không chạm dòng nào, không tốn lượt thử.</param>
+/// <param name="NotConfigured">
+/// Lượt dừng vì lỗi cấu hình SMTP (chưa cấu hình, App Password không giải mã được hoặc bị từ chối, máy chủ không hỗ trợ đăng nhập/STARTTLS):
+/// email đang xử lý được hoàn tác, không email nào tốn lượt thử.
+/// </param>
 public sealed record OutboxDispatchResult(int Sent, int Retried, int Failed, bool NotConfigured)
 {
     public static OutboxDispatchResult Skipped { get; } = new(0, 0, 0, true);
@@ -23,7 +26,9 @@ public sealed record OutboxDispatchResult(int Sent, int Retried, int Failed, boo
 /// <item>Thành công: <c>Sent</c>, <c>sent_at</c>, xóa <c>body</c> (có thể là OTP).</item>
 /// <item>Lỗi tạm thời: tăng <c>attempts</c>, ghi <c>last_error</c>, hẹn lại sau 1 / 5 / 15 / 60 phút; tới <see cref="MaxAttempts"/> lần thì <c>Failed</c>.</item>
 /// <item><c>Failed</c> (hết lượt hoặc địa chỉ/nội dung sai): xóa <c>body</c> và báo Admin "Gửi email SMTP thất bại" trỏ tới tab Email SMTP (UC-15 [A1]).</item>
-/// <item>SMTP chưa cấu hình: bỏ qua cả lượt, không tăng <c>attempts</c>, để email chờ tới khi Admin cấu hình.</item>
+/// <item>Lỗi cấu hình (chưa cấu hình, sai App Password, máy chủ không hỗ trợ đăng nhập/STARTTLS): dừng cả lượt, không tăng <c>attempts</c>,
+/// để email chờ tới khi Admin sửa. Nếu coi đây là lỗi tạm thời, một App Password sai sẽ làm mọi email đang chờ thành <c>Failed</c>.</item>
+/// <item>Gửi xong thì kết quả được lưu kể cả khi worker đang dừng (không dùng token hủy), để không gửi lại email đã gửi.</item>
 /// </list>
 /// </summary>
 public sealed partial class EmailOutboxDispatcher(
@@ -74,21 +79,24 @@ public sealed partial class EmailOutboxDispatcher(
         for (var i = 0; i < batchSize; i++)
         {
             var outcome = await DispatchOneAsync(settings, ct);
-            if (outcome is null)
+            if (outcome == Outcome.NoneDue)
                 break;
-            switch (outcome.Value)
+            if (outcome == Outcome.ConfigurationError)
+                return new OutboxDispatchResult(sent, retried, failed, true);
+            switch (outcome)
             {
-                case EmailStatus.Sent: sent++; break;
-                case EmailStatus.Pending: retried++; break;
-                case EmailStatus.Failed: failed++; break;
+                case Outcome.Sent: sent++; break;
+                case Outcome.Retry: retried++; break;
+                case Outcome.Failed: failed++; break;
             }
         }
 
         return new OutboxDispatchResult(sent, retried, failed, false);
     }
 
-    /// <returns>Trạng thái mới của email vừa xử lý; null nếu không còn email tới hạn.</returns>
-    private async Task<EmailStatus?> DispatchOneAsync(SmtpSettings settings, CancellationToken ct)
+    private enum Outcome { NoneDue, Sent, Retry, Failed, ConfigurationError }
+
+    private async Task<Outcome> DispatchOneAsync(SmtpSettings settings, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         try
@@ -98,17 +106,20 @@ public sealed partial class EmailOutboxDispatcher(
             if (row is null)
             {
                 await tx.CommitAsync(ct);
-                return null;
+                return Outcome.NoneDue;
             }
 
+            var delivered = false;
             try
             {
                 await mailer.SendAsync(settings, new EmailMessage(row.ToAddress, row.Subject, row.Body ?? string.Empty), ct);
-                row.Status = EmailStatus.Sent;
-                row.SentAt = clock.GetUtcNow();
-                row.Attempts++;
-                row.Body = null;
-                row.LastError = null;
+                delivered = true;
+            }
+            catch (SmtpDeliveryException ex) when (ex.IsConfigurationError)
+            {
+                // Không lưu gì: transaction hoàn tác khi dispose, dòng giữ nguyên attempts/next_attempt_at.
+                LogNotConfigured(logger, ex.Message);
+                return Outcome.ConfigurationError;
             }
             catch (SmtpDeliveryException ex)
             {
@@ -127,9 +138,22 @@ public sealed partial class EmailOutboxDispatcher(
                 await MarkFailedAsync(row, ct);
             }
 
-            await db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
-            return row.Status;
+            if (!delivered)
+            {
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+                return row.Status == EmailStatus.Failed ? Outcome.Failed : Outcome.Retry;
+            }
+
+            // Đã gửi: lưu kết quả kể cả khi worker đang dừng, nếu không email sẽ bị gửi lại ở lượt sau.
+            row.Status = EmailStatus.Sent;
+            row.SentAt = clock.GetUtcNow();
+            row.Attempts++;
+            row.Body = null;
+            row.LastError = null;
+            await db.SaveChangesAsync(CancellationToken.None);
+            await tx.CommitAsync(CancellationToken.None);
+            return Outcome.Sent;
         }
         finally
         {
