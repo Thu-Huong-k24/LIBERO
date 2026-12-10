@@ -1,53 +1,58 @@
-using MailAddress = System.Net.Mail.MailAddress;
 using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
-using Microsoft.Extensions.Options;
 using MimeKit;
+using MailAddress = System.Net.Mail.MailAddress;
 
 namespace LIBERO.Api.Notifications;
 
-/// <summary>Gửi ngay một email qua SMTP. Khác <see cref="IEmailSender"/> (chỉ xếp hàng): lớp này là "đường truyền" mà worker gửi outbox dùng.</summary>
+/// <summary>Gửi ngay một email qua SMTP. Khác <see cref="IEmailSender"/> (chỉ xếp hàng): lớp này là đường truyền mà worker outbox và nút gửi thử dùng.</summary>
 public interface ISmtpMailer
 {
     /// <exception cref="ArgumentException">Email sai (lỗi lập trình ở nơi gọi).</exception>
     /// <exception cref="SmtpDeliveryException">Chưa cấu hình SMTP hoặc máy chủ lỗi; nơi gọi ghi nhận và thử lại lượt sau.</exception>
     /// <exception cref="OperationCanceledException">Nơi gọi hủy.</exception>
-    Task SendAsync(EmailMessage message, CancellationToken ct = default);
+    Task SendAsync(SmtpSettings settings, EmailMessage message, CancellationToken ct = default);
 }
 
-/// <summary>Lỗi gửi SMTP. Thông điệp không chứa mật khẩu hay nội dung email nên ghi được vào <c>email_outbox.last_error</c>.</summary>
+/// <summary>Lỗi gửi SMTP. Thông điệp không chứa mật khẩu hay nội dung email nên ghi được vào <c>email_outbox.last_error</c> và trả cho Admin.</summary>
 public sealed class SmtpDeliveryException(string message, Exception? inner = null) : Exception(message, inner)
 {
-    /// <summary>true: lỗi cấu hình (thiếu máy chủ/địa chỉ gửi), thử lại cũng không ích gì cho tới khi Admin sửa cấu hình.</summary>
+    /// <summary>true: lỗi cấu hình (thiếu máy chủ/địa chỉ gửi, App Password không giải mã được), thử lại không ích gì cho tới khi Admin sửa.</summary>
     public bool IsConfigurationError { get; init; }
 }
 
 /// <summary>
-/// BE-009 phần 1: gửi email bằng MailKit (STARTTLS khi bật SSL, FR-NTF-03). Mỗi lần gửi mở một kết nối mới rồi đóng, nên đăng ký
-/// singleton an toàn. Không ghi nội dung email (có thể chứa OTP) hay mật khẩu vào log; địa chỉ nhận được che bớt.
-/// Chưa nối vào luồng nghiệp vụ: giao dịch vẫn chỉ xếp hàng qua <see cref="IEmailSender"/> (D-29), worker gửi outbox là BE-009 phần 2.
+/// BE-009: gửi email bằng MailKit (STARTTLS khi bật SSL, FR-NTF-03). Mỗi lần gửi mở một kết nối mới rồi đóng nên đăng ký singleton an toàn.
+/// Không ghi nội dung email (có thể chứa OTP) hay mật khẩu vào log; địa chỉ nhận được che bớt.
 /// </summary>
-public sealed partial class MailKitSmtpMailer(IOptions<SmtpOptions> options, ILogger<MailKitSmtpMailer> logger) : ISmtpMailer
+public sealed partial class MailKitSmtpMailer(ILogger<MailKitSmtpMailer> logger) : ISmtpMailer
 {
     public const string NotConfiguredMessage = "Chưa cấu hình máy chủ SMTP hoặc địa chỉ gửi.";
+    public const string NoAuthMessage = "Máy chủ SMTP không hỗ trợ đăng nhập; bỏ App Password hoặc kiểm tra máy chủ/cổng.";
 
-    public async Task SendAsync(EmailMessage message, CancellationToken ct = default)
+    public async Task SendAsync(SmtpSettings settings, EmailMessage message, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(settings);
         message.Validate();
-        var settings = options.Value;
-        EnsureConfigured(settings);
+        if (!IsConfigured(settings))
+            throw new SmtpDeliveryException(NotConfiguredMessage) { IsConfigurationError = true };
 
         var mime = BuildMessage(settings, message);
+        var seconds = Math.Max(1, settings.TimeoutSeconds);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, settings.TimeoutSeconds)));
+        timeout.CancelAfter(TimeSpan.FromSeconds(seconds));
 
-        using var client = new SmtpClient { Timeout = Math.Max(1, settings.TimeoutSeconds) * 1000 };
+        using var client = new SmtpClient { Timeout = seconds * 1000 };
         try
         {
             await client.ConnectAsync(settings.Host.Trim(), settings.Port, ResolveSecurity(settings.EnableSsl, settings.Port), timeout.Token);
             if (!string.IsNullOrEmpty(settings.Password))
+            {
+                if (client.AuthenticationMechanisms.Count == 0)
+                    throw Fail(NoAuthMessage, null, message);
                 await client.AuthenticateAsync(settings.SenderEmail.Trim(), settings.Password, timeout.Token);
+            }
             await client.SendAsync(mime, timeout.Token);
             await client.DisconnectAsync(true, timeout.Token);
             LogSent(logger, LoggingEmailSender.Mask(message.To), message.Subject);
@@ -58,7 +63,7 @@ public sealed partial class MailKitSmtpMailer(IOptions<SmtpOptions> options, ILo
         }
         catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
         {
-            throw Fail($"Máy chủ SMTP không phản hồi sau {settings.TimeoutSeconds} giây.", ex, message);
+            throw Fail($"Máy chủ SMTP không phản hồi sau {seconds} giây.", ex, message);
         }
         catch (AuthenticationException ex)
         {
@@ -76,13 +81,20 @@ public sealed partial class MailKitSmtpMailer(IOptions<SmtpOptions> options, ILo
         }
     }
 
+    /// <summary>Đủ máy chủ, cổng 1–65535 và địa chỉ gửi hợp lệ.</summary>
+    public static bool IsConfigured(SmtpSettings settings)
+        => !string.IsNullOrWhiteSpace(settings.Host)
+           && settings.Port is >= 1 and <= 65535
+           && !string.IsNullOrWhiteSpace(settings.SenderEmail)
+           && MailAddress.TryCreate(settings.SenderEmail.Trim(), out _);
+
     /// <summary>Không mã hóa khi tắt SSL; cổng 465 dùng SSL ngay khi kết nối; còn lại bắt buộc STARTTLS (không lặng lẽ gửi bản rõ).</summary>
     public static SecureSocketOptions ResolveSecurity(bool enableSsl, int port)
         => !enableSsl ? SecureSocketOptions.None
             : port == 465 ? SecureSocketOptions.SslOnConnect
             : SecureSocketOptions.StartTls;
 
-    public static MimeMessage BuildMessage(SmtpOptions settings, EmailMessage message)
+    public static MimeMessage BuildMessage(SmtpSettings settings, EmailMessage message)
     {
         var mime = new MimeMessage();
         mime.From.Add(new MailboxAddress(settings.SenderName, settings.SenderEmail.Trim()));
@@ -92,18 +104,7 @@ public sealed partial class MailKitSmtpMailer(IOptions<SmtpOptions> options, ILo
         return mime;
     }
 
-    private static void EnsureConfigured(SmtpOptions settings)
-    {
-        if (string.IsNullOrWhiteSpace(settings.Host)
-            || settings.Port is < 1 or > 65535
-            || string.IsNullOrWhiteSpace(settings.SenderEmail)
-            || !MailAddress.TryCreate(settings.SenderEmail.Trim(), out _))
-        {
-            throw new SmtpDeliveryException(NotConfiguredMessage) { IsConfigurationError = true };
-        }
-    }
-
-    private SmtpDeliveryException Fail(string reason, Exception inner, EmailMessage message)
+    private SmtpDeliveryException Fail(string reason, Exception? inner, EmailMessage message)
     {
         LogFailed(logger, LoggingEmailSender.Mask(message.To), reason);
         return new SmtpDeliveryException(reason, inner);
