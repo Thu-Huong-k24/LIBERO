@@ -252,8 +252,9 @@ public class EmailSenderTests(PostgresFixture postgres) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task BR_11_DefaultRegistration_IsTheLoggingSender()
+    public async Task BR_11_D_29_DefaultRegistration_IsTheOutboxSender()
     {
+        // BE-009: đã có worker gửi email_outbox nên mặc định chuyển từ bản chỉ ghi log sang outbox (D-29).
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddScoped(_ => NewDb());
@@ -261,7 +262,7 @@ public class EmailSenderTests(PostgresFixture postgres) : IAsyncLifetime
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
 
-        Assert.IsType<LoggingEmailSender>(scope.ServiceProvider.GetRequiredService<IEmailSender>());
+        Assert.IsType<OutboxEmailSender>(scope.ServiceProvider.GetRequiredService<IEmailSender>());
         Assert.IsType<NotificationService>(scope.ServiceProvider.GetRequiredService<INotificationService>());
     }
 }
