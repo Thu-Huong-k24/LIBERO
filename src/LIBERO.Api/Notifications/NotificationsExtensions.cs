@@ -1,3 +1,4 @@
+using LIBERO.Api.Persistence;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace LIBERO.Api.Notifications;
@@ -5,17 +6,24 @@ namespace LIBERO.Api.Notifications;
 public static class NotificationsExtensions
 {
     /// <summary>
-    /// Đăng ký <see cref="INotificationService"/> và <see cref="IEmailSender"/>. Email mặc định là bản chỉ ghi log (chưa có worker gửi, BE-009);
-    /// <see cref="ISmtpMailer"/> gửi thật qua MailKit theo mục cấu hình <c>Smtp</c>. Dùng <c>TryAdd</c> nên nơi khác đăng ký <see cref="OutboxEmailSender"/> trước đó sẽ được giữ nguyên.
+    /// Đăng ký thông báo trong ứng dụng và email (BE-008, BE-009). <see cref="IEmailSender"/> mặc định là <see cref="OutboxEmailSender"/>:
+    /// giao dịch nghiệp vụ chỉ xếp email vào <c>email_outbox</c>, <see cref="EmailOutboxWorker"/> gửi sau commit qua <see cref="ISmtpMailer"/>
+    /// với cấu hình SMTP đọc từ <c>system_configs</c> (D-29). Dùng <c>TryAdd</c> nên nơi khác (ví dụ test) đăng ký trước sẽ được giữ nguyên.
     /// </summary>
     public static IServiceCollection AddLiberoNotifications(this IServiceCollection services)
     {
+        services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<INotificationService, NotificationService>();
-        services.TryAddScoped<IEmailSender, LoggingEmailSender>();
+        services.TryAddScoped<IEmailSender, OutboxEmailSender>();
 
-        // BE-009 phần 1: đường truyền SMTP (MailKit). Cấu hình mục "Smtp"; chưa có nơi nghiệp vụ nào gọi trực tiếp (worker outbox là phần 2).
-        services.AddOptions<SmtpOptions>().BindConfiguration(SmtpOptions.SectionName);
+        services.TryAddSingleton<ISecretProtector, AesGcmSecretProtector>();
+        services.TryAddScoped<SystemConfigStore>();
+        services.TryAddScoped<ISmtpSettingsProvider, DbSmtpSettingsProvider>();
         services.TryAddSingleton<ISmtpMailer, MailKitSmtpMailer>();
+
+        services.AddOptions<EmailOutboxOptions>().BindConfiguration(EmailOutboxOptions.SectionName);
+        services.TryAddScoped<EmailOutboxDispatcher>();
+        services.AddHostedService<EmailOutboxWorker>();
         return services;
     }
 }
