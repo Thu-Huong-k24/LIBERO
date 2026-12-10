@@ -397,8 +397,8 @@
 - **Căn cứ:** Gửi SMTP trong transaction làm giữ khóa hàng lâu (BR-38) và mất email nếu rollback; gửi sau commit thì mất email nếu tiến trình chết.
 - **Contract/DTO:** Không có API
 - **Tác động FE:** —
-- **Tác động BE:** Worker gửi (thuộc BE-309, chưa viết) đọc theo `ix_email_outbox_due`; OTP phải xóa `body` sau khi gửi
-- **Tác động kiểm thử:** 7 test `BE_009_*` trên PostgreSQL thật + 5 ca trong `sqlite_logic_simulation.py`; worker chưa có nên chưa test luồng gửi
+- **Tác động BE:** Worker gửi đã có ở BE-009 (`EmailOutboxWorker` + `EmailOutboxDispatcher`, khóa từng dòng `FOR UPDATE SKIP LOCKED`, thử lại 1/5/15/60 phút, tối đa 5 lần); xóa `body` sau khi gửi. `OutboxEmailSender` là `IEmailSender` mặc định. *(Bản trước ghi worker thuộc BE-309; backlog giao cho BE-009 nên đã làm ở BE-009.)*
+- **Tác động kiểm thử:** 7 test `BE_009_*` trên PostgreSQL thật + 5 ca trong `sqlite_logic_simulation.py`; luồng gửi: `EmailOutboxDispatcherTests` (PostgreSQL + Mailpit, gồm hai dispatcher chạy song song)
 
 ### D-30 — Bản ghi và đơn vị công việc dùng chung  `Decided`
 

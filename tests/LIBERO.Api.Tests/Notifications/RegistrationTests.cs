@@ -23,7 +23,10 @@ public sealed class RegistrationTests : IClassFixture<ApiFactory>
 
         Assert.IsType<AuditLogWriter>(scope.ServiceProvider.GetRequiredService<IAuditLogWriter>());
         Assert.IsType<NotificationService>(scope.ServiceProvider.GetRequiredService<INotificationService>());
-        Assert.IsType<LoggingEmailSender>(scope.ServiceProvider.GetRequiredService<IEmailSender>());
+        Assert.IsType<OutboxEmailSender>(scope.ServiceProvider.GetRequiredService<IEmailSender>()); // D-29, BE-009
+        Assert.IsType<MailKitSmtpMailer>(scope.ServiceProvider.GetRequiredService<ISmtpMailer>());
+        Assert.IsType<DbSmtpSettingsProvider>(scope.ServiceProvider.GetRequiredService<ISmtpSettingsProvider>());
+        Assert.IsType<EmailOutboxDispatcher>(scope.ServiceProvider.GetRequiredService<EmailOutboxDispatcher>());
     }
 
     [Fact]

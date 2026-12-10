@@ -96,7 +96,10 @@ Dùng mã D-xx tiếp theo trong `docs/phu-luc-b-*.md`; thêm cả dòng vào Ph
 
 | PR | Loại | Tiêu đề | Ngày | Trạng thái | Log |
 | --- | --- | --- | --- | --- | --- |
-| #27 | feat | [BE-309] Job nền lưu thông UC-20 (CirculationJobsHostedService & CirculationJobRunner) | 09/12/2026 | Draft | [PR-27.md](PR-27.md) |
+| #31 | fix | [FE-501, BE-207 sửa sau review PR #27] Thu phạt bỏ qua khoản đã thu và báo thu một phần; giữ trạng thái yêu thích khi GET lỗi | 10/12/2026 | Review | [PR-31.md](PR-31.md) |
+| #27 | feat | [BE-306, FE-501 phần thu phạt, BE-207] Thu phạt tồn đọng, Wishlist và ApiFavoriteService | 09/12/2026 | Draft | [PR-27.md](PR-27.md) |
+| #30 | fix | [BE-009 sửa sau review PR #29] Lỗi cấu hình SMTP không tốn lượt thử, không gửi trùng khi API dừng; ghim Microsoft.Bcl.Cryptography | 10/12/2026 | Review | [PR-30.md](PR-30.md) |
+| #29 | feat | [BE-107, BE-009 hoàn thành] Ghi cấu hình, gửi email thử, mã hóa App Password và worker gửi email outbox | 10/12/2026 | Review | [PR-29.md](PR-29.md) |
 | #26 | feat | [BE-106, BE-009 phần 1] GET /api/admin/config, dịch vụ email MailKit và nối màn Cấu hình WPF | 09/12/2026 | Review | [PR-26.md](PR-26.md) |
 | #25 | feat | [BE-305, BE-311 phần 2, FE-302 phần 2] Gia hạn phiếu mượn, test đồng thời và hoàn thiện ApiLoanService | 08/12/2026 | Draft | [PR-25.md](PR-25.md) |
 | #24 | feat | [BE-205, FE-203 hoàn thiện, BE-304] Thống kê kho sách, GET /api/loans/mine và GET /api/fines/mine | 08/12/2026 | Open | [PR-24.md](PR-24.md) |

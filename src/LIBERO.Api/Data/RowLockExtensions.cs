@@ -78,6 +78,12 @@ public static class RowLockExtensions
         (await LockAsync(db, db.Loans.FromSql(
             $"SELECT * FROM loans WHERE loan_id = {loanId} FOR UPDATE"), ct)).SingleOrDefault();
 
+    /// <summary>Khóa một khoản phạt và trả giá trị hiện tại; null nếu không tồn tại (BE-306, BR-38).</summary>
+    public static async Task<Fine?> LockFineAsync(
+        this LiberoDbContext db, long fineId, CancellationToken ct = default) =>
+        (await LockAsync(db, db.Fines.FromSql(
+            $"SELECT * FROM fines WHERE fine_id = {fineId} FOR UPDATE"), ct)).SingleOrDefault();
+
     /// <summary>
     /// Khóa một tài khoản và trả giá trị hiện tại; null nếu không tồn tại. Dùng cho đăng nhập (BR-28): các lần thử đồng thời
     /// vào cùng tài khoản được xếp hàng nên bộ đếm sai không mất cập nhật. Hàng <c>users</c> không nằm trong chuỗi khóa

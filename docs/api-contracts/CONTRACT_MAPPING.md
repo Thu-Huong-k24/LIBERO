@@ -37,9 +37,9 @@
 | 24 | GET | `/api/reservations` | Librarian | SDD | ReservationSearchQuery | PagedResult<ReservationDto> | 401; 403 | 1 | Đã triển khai |  |
 | 25 | PUT | `/api/reservations/{id}/confirm` | Librarian | SDD | — | ReservationDto | 401; 403; 404; 409 RESERVATION_NOT_ACTIONABLE | 1 | Đã triển khai |  |
 | 26 | PUT | `/api/reservations/{id}/reject` | Librarian | SDD | — | ReservationDto | 401; 403; 404; 409 RESERVATION_NOT_ACTIONABLE | 1 | Đã triển khai |  |
-| 27 | POST | `/api/wishlist/{bookId}` | Reader | SDD | — | 200/204 trống | 401; 404 | 2 | Chưa triển khai |  |
-| 28 | DELETE | `/api/wishlist/{bookId}` | Reader | SDD | — | 200/204 trống | 401; 404 | 2 | Chưa triển khai |  |
-| 29 | GET | `/api/wishlist` | Reader | SDD | PagedQuery | PagedResult<BookSummaryDto> | 401 | 2 | Chưa triển khai |  |
+| 27 | POST | `/api/wishlist/{bookId}` | Reader | SDD | — | 200/204 trống | 401; 404 | 2 | Đã triển khai |  |
+| 28 | DELETE | `/api/wishlist/{bookId}` | Reader | SDD | — | 200/204 trống | 401; 404 | 2 | Đã triển khai |  |
+| 29 | GET | `/api/wishlist` | Reader | SDD | PagedQuery | PagedResult<BookSummaryDto> | 401 | 2 | Đã triển khai |  |
 | 30 | GET | `/api/books/{id}/reviews` | Reader, Librarian | SDD | PagedQuery | PagedResult<ReviewDto> | 401; 404 | 2 | Chưa triển khai |  |
 | 31 | POST | `/api/books/{id}/reviews` | Reader | SDD | CreateReviewRequest | ReviewDto (201) | 400; 404; 409 REVIEW_NOT_ALLOWED | 2 | Chưa triển khai |  |
 | 32 | GET | `/api/readers/{code}/eligibility` | Librarian | SDD | — | ReaderEligibilityDto | 401; 403; 404; 409 (mã BR-07) | 1 | Đã triển khai | D-04 |
@@ -53,8 +53,8 @@
 | 40 | GET | `/api/reports/summary` | Librarian, Admin | SDD | ReportSummaryQuery | ReportSummaryDto | 401; 403 | 2 | Chưa triển khai | D-14 |
 | 41 | GET | `/api/reports/export` | Librarian, Admin | SDD | ReportExportQuery | File tải xuống | 401; 403; 500 (lỗi tạo file) | 3 | Chưa triển khai | D-14 |
 | 42 | GET | `/api/admin/config` | Admin | SDD | — | SystemConfigDto | 401; 403 | 1 (đọc) | Đã triển khai |  |
-| 43 | PUT | `/api/admin/config` | Admin | SDD | UpdateSystemConfigRequest | SystemConfigDto | 400; 403 | 3 | Chưa triển khai |  |
-| 44 | POST | `/api/admin/config/smtp-test` | Admin | SDD | — (không body) | 200 trống | 401; 403; 502 SMTP_TEST_FAILED | 3 | Chưa triển khai | D-15 |
+| 43 | PUT | `/api/admin/config` | Admin | SDD | UpdateSystemConfigRequest | SystemConfigDto | 400; 403 | 3 | Đã triển khai |  |
+| 44 | POST | `/api/admin/config/smtp-test` | Admin | SDD | — (không body) | 200 trống | 401; 403; 502 SMTP_TEST_FAILED | 3 | Đã triển khai | D-15 |
 | 45 | GET | `/api/admin/audit-logs` | Admin | SDD | PagedQuery | PagedResult<AuditLogDto> | 401; 403 | 3 | Chưa triển khai | D-16 |
 | 46 | GET | `/api/notifications` | All | SDD | NotificationQuery | NotificationListDto | 401 | 2 | Chưa triển khai | D-17 |
 | 47 | PUT | `/api/notifications/{id}/read` | All | SDD | — | 200 trống | 401; 404 | 2 | Chưa triển khai |  |
@@ -64,8 +64,8 @@
 | 51 | GET | `/api/books/{id}/loans` | Librarian | ĐỀ XUẤT | PagedQuery | PagedResult<LoanDto> | 401; 403; 404 | 2 | Chưa triển khai | D-21 |
 | 52 | POST | `/api/books/{id}/cover` | Librarian | ĐỀ XUẤT | (multipart `file`) | BookDetailDto | 400 (loại/ >5 MB); 401; 403; 404 | 2 | Chưa triển khai | D-08 |
 | 53 | GET | `/api/books/import/template` | Librarian | ĐỀ XUẤT | — | File tải xuống (.xlsx) | 401; 403 | 3 | Chưa triển khai | D-08 |
-| 54 | GET | `/api/fines` | Librarian | ĐỀ XUẤT | FineSearchQuery | PagedResult<FineDto> | 401; 403 | 1 | Chưa triển khai | D-01 |
-| 55 | PUT | `/api/fines/{id}/collect` | Librarian | ĐỀ XUẤT | — | FineDto | 401; 403; 404; 409 FINE_ALREADY_PAID | 1 | Chưa triển khai | D-01 |
+| 54 | GET | `/api/fines` | Librarian | ĐỀ XUẤT | FineSearchQuery | PagedResult<FineDto> | 401; 403 | 1 | Đã triển khai | D-01 |
+| 55 | PUT | `/api/fines/{id}/collect` | Librarian | ĐỀ XUẤT | — | FineDto | 401; 403; 404; 409 FINE_ALREADY_PAID | 1 | Đã triển khai | D-01 |
 
 ## 2. Validation và quy tắc nghiệp vụ chính theo endpoint
 

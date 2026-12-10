@@ -21,6 +21,7 @@ public sealed class EfLoanRepository(LiberoDbContext db) : EfUnitOfWork(db), ILo
     private readonly Dictionary<BookRecord, Book> _trackedBooks = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<ReservationRecord, Reservation> _trackedReservations = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<LoanRecord, Loan> _trackedLoans = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<FineRecord, Fine> _trackedFines = new(ReferenceEqualityComparer.Instance);
     private readonly List<(LoanRecord Record, Loan Entity)> _pendingLoans = [];
     private readonly List<(FineRecord Record, Fine Entity)> _pendingFines = [];
 
@@ -232,6 +233,14 @@ public sealed class EfLoanRepository(LiberoDbContext db) : EfUnitOfWork(db), ILo
             entity.DueDate = record.DueDate;
         }
 
+        foreach (var (record, entity) in _trackedFines)
+        {
+            entity.Status = record.Status;
+            entity.PaidAt = record.PaidAt;
+            entity.CollectedBy = record.CollectedBy is { } collectedBy ? IdConversion.ToDb(collectedBy) : null;
+            entity.PaymentMethod = record.PaymentMethod;
+        }
+
         await base.SaveChangesAsync(ct);
 
         foreach (var (record, entity) in _pendingLoans)
@@ -249,6 +258,7 @@ public sealed class EfLoanRepository(LiberoDbContext db) : EfUnitOfWork(db), ILo
         _trackedBooks.Clear();
         _trackedReservations.Clear();
         _trackedLoans.Clear();
+        _trackedFines.Clear();
         _pendingLoans.Clear();
         _pendingFines.Clear();
     }
@@ -414,6 +424,37 @@ public sealed class EfLoanRepository(LiberoDbContext db) : EfUnitOfWork(db), ILo
         Db.Fines.Add(entity);
         _pendingFines.Add((fine, entity));
         return Task.CompletedTask;
+    }
+
+    public async Task<FineRecord?> LockFineAsync(int fineId, CancellationToken ct = default)
+    {
+        var entity = await Db.LockFineAsync(IdConversion.ToDb(fineId), ct);
+        if (entity is null) return null;
+
+        var loanMeta = await Db.Loans
+            .AsNoTracking()
+            .Where(l => l.LoanId == entity.LoanId)
+            .Select(l => new { l.LoanCode, l.UserId })
+            .SingleAsync(ct);
+
+        var record = new FineRecord
+        {
+            FineId = IdConversion.ToContract(entity.FineId),
+            LoanId = IdConversion.ToContract(entity.LoanId),
+            LoanCode = loanMeta.LoanCode,
+            ReaderId = IdConversion.ToContract(loanMeta.UserId),
+            FineType = entity.FineType,
+            OverdueDays = entity.OverdueDays,
+            Amount = entity.Amount,
+            Reason = entity.Reason,
+            Status = entity.Status,
+            AssessedAt = entity.AssessedAt,
+            PaidAt = entity.PaidAt,
+            CollectedBy = IdConversion.ToContract(entity.CollectedBy),
+            PaymentMethod = entity.PaymentMethod
+        };
+        _trackedFines[record] = entity;
+        return record;
     }
 
     public Task<bool> HasActiveReservationByOthersAsync(int bookId, int readerId, DateTimeOffset now, CancellationToken ct = default)

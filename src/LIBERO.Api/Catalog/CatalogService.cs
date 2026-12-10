@@ -22,11 +22,14 @@ public interface ICatalogService
 {
     Task<IReadOnlyList<CategoryDto>> GetCategoriesAsync(CancellationToken ct = default);
     Task<PagedResult<BookSummaryDto>> SearchBooksAsync(BookSearchQuery query, UserRole callerRole, CancellationToken ct = default);
-    Task<BookDetailDto> GetBookByIdAsync(int bookId, UserRole callerRole, CancellationToken ct = default);
+    Task<BookDetailDto> GetBookByIdAsync(int bookId, UserRole callerRole, int? callerUserId = null, CancellationToken ct = default);
     Task<BookLookupResultDto> LookupBookAsync(BookLookupQuery query, CancellationToken ct = default);
     Task<InventoryStatsDto> GetInventoryStatsAsync(CancellationToken ct = default);
     Task<BookDetailDto> CreateBookAsync(CreateBookRequest request, CancellationToken ct = default);
     Task<BookDetailDto> UpdateBookAsync(int bookId, UpdateBookRequest request, CancellationToken ct = default);
+    Task AddToWishlistAsync(int readerId, int bookId, CancellationToken ct = default);
+    Task RemoveFromWishlistAsync(int readerId, int bookId, CancellationToken ct = default);
+    Task<PagedResult<BookSummaryDto>> GetWishlistAsync(int readerId, PagedQuery query, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -120,11 +123,121 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
             };
         }
 
+        var items = await ProjectBookSummariesAsync(
+            booksQuery
+                .OrderBy(b => b.Title)
+                .ThenBy(b => b.BookId)
+                .Skip((int)offset)
+                .Take(query.PageSize),
+            ct);
+
+        return new PagedResult<BookSummaryDto>
+        {
+            Items = items,
+            Page = query.Page,
+            PageSize = query.PageSize,
+            TotalCount = totalCount
+        };
+    }
+
+    public async Task<BookDetailDto> GetBookByIdAsync(
+        int bookId, UserRole callerRole, int? callerUserId = null, CancellationToken ct = default)
+    {
+        if (bookId <= 0)
+            throw ApiException.NotFound("Không tìm thấy đầu sách.");
+
+        long? readerDbId = callerRole == UserRole.Reader && callerUserId is > 0
+            ? IdConversion.ToDb(callerUserId.Value)
+            : null;
+
+        // BR-21: sách đã vô hiệu hóa (IsActive = false) bị ẩn với Reader.
+        return await LoadBookDetailAsync(
+            IdConversion.ToDb(bookId),
+            includeInactive: callerRole != UserRole.Reader,
+            readerDbId,
+            ct);
+    }
+
+    public async Task AddToWishlistAsync(int readerId, int bookId, CancellationToken ct = default)
+    {
+        if (bookId <= 0)
+            throw ApiException.NotFound("Không tìm thấy đầu sách.");
+
+        var dbBookId = IdConversion.ToDb(bookId);
+        var bookExists = await db.Books.AsNoTracking()
+            .AnyAsync(b => b.BookId == dbBookId && b.IsActive, ct);
+        if (!bookExists)
+            throw ApiException.NotFound("Không tìm thấy đầu sách.");
+
+        var dbUserId = IdConversion.ToDb(readerId);
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO wishlists (user_id, book_id) VALUES ({dbUserId}, {dbBookId}) ON CONFLICT (user_id, book_id) DO NOTHING",
+            ct);
+    }
+
+    public async Task RemoveFromWishlistAsync(int readerId, int bookId, CancellationToken ct = default)
+    {
+        if (bookId <= 0)
+            throw ApiException.NotFound("Không tìm thấy đầu sách.");
+
+        var dbBookId = IdConversion.ToDb(bookId);
+        var bookExists = await db.Books.AsNoTracking()
+            .AnyAsync(b => b.BookId == dbBookId, ct);
+        if (!bookExists)
+            throw ApiException.NotFound("Không tìm thấy đầu sách.");
+
+        var dbUserId = IdConversion.ToDb(readerId);
+        await db.Wishlists
+            .Where(w => w.UserId == dbUserId && w.BookId == dbBookId)
+            .ExecuteDeleteAsync(ct);
+    }
+
+    public async Task<PagedResult<BookSummaryDto>> GetWishlistAsync(int readerId, PagedQuery query, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ValidatePaging(query);
+
+        var dbUserId = IdConversion.ToDb(readerId);
+        var baseQuery =
+            from w in db.Wishlists.AsNoTracking()
+            join b in db.Books.AsNoTracking() on w.BookId equals b.BookId
+            where w.UserId == dbUserId && b.IsActive
+            select new { w.CreatedAt, Book = b };
+
+        var totalCount = await baseQuery.CountAsync(ct);
+        var offset = ((long)query.Page - 1) * query.PageSize;
+        if (offset >= totalCount || offset > int.MaxValue)
+        {
+            return new PagedResult<BookSummaryDto>
+            {
+                Items = Array.Empty<BookSummaryDto>(),
+                Page = query.Page,
+                PageSize = query.PageSize,
+                TotalCount = totalCount
+            };
+        }
+
+        var items = await ProjectBookSummariesAsync(
+            baseQuery
+                .OrderByDescending(x => x.CreatedAt)
+                .ThenBy(x => x.Book.BookId)
+                .Skip((int)offset)
+                .Take(query.PageSize)
+                .Select(x => x.Book),
+            ct);
+
+        return new PagedResult<BookSummaryDto>
+        {
+            Items = items,
+            Page = query.Page,
+            PageSize = query.PageSize,
+            TotalCount = totalCount
+        };
+    }
+
+    private async Task<BookSummaryDto[]> ProjectBookSummariesAsync(IQueryable<Book> booksQuery, CancellationToken ct)
+    {
         var items = await booksQuery
-            .OrderBy(b => b.Title)
-            .ThenBy(b => b.BookId)
-            .Skip((int)offset)
-            .Take(query.PageSize)
             .Select(b => new
             {
                 b.BookId,
@@ -144,7 +257,7 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
             })
             .ToListAsync(ct);
 
-        var dtos = items
+        return items
             .Select(b => new BookSummaryDto
             {
                 BookId = IdConversion.ToContract(b.BookId),
@@ -161,23 +274,6 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
                 RatingAverage = b.RatingAverage
             })
             .ToArray();
-
-        return new PagedResult<BookSummaryDto>
-        {
-            Items = dtos,
-            Page = query.Page,
-            PageSize = query.PageSize,
-            TotalCount = totalCount
-        };
-    }
-
-    public async Task<BookDetailDto> GetBookByIdAsync(int bookId, UserRole callerRole, CancellationToken ct = default)
-    {
-        if (bookId <= 0)
-            throw ApiException.NotFound("Không tìm thấy đầu sách.");
-
-        // BR-21: sách đã vô hiệu hóa (IsActive = false) bị ẩn với Reader.
-        return await LoadBookDetailAsync(IdConversion.ToDb(bookId), includeInactive: callerRole != UserRole.Reader, ct);
     }
 
     public async Task<BookLookupResultDto> LookupBookAsync(BookLookupQuery query, CancellationToken ct = default)
@@ -196,7 +292,7 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
                 .FirstOrDefaultAsync(ct)
                 ?? throw ApiException.NotFound("Không tìm thấy bản sao với mã vạch này.");
 
-            var detailByBarcode = await LoadBookDetailAsync(copy.BookId, includeInactive: true, ct);
+            var detailByBarcode = await LoadBookDetailAsync(copy.BookId, includeInactive: true, ct: ct);
             return new BookLookupResultDto
             {
                 Book = detailByBarcode,
@@ -217,7 +313,7 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
         var matchedBook = candidates.FirstOrDefault(b => TextNormalizer.NormalizeIsbn(b.Isbn) == normalizedIsbn)
             ?? throw ApiException.NotFound("Không tìm thấy đầu sách với ISBN này.");
 
-        var detail = await LoadBookDetailAsync(matchedBook.BookId, includeInactive: true, ct);
+        var detail = await LoadBookDetailAsync(matchedBook.BookId, includeInactive: true, ct: ct);
         if (!query.ForCheckout)
         {
             return new BookLookupResultDto
@@ -279,7 +375,8 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
             };
     }
 
-    private async Task<BookDetailDto> LoadBookDetailAsync(long dbBookId, bool includeInactive, CancellationToken ct)
+    private async Task<BookDetailDto> LoadBookDetailAsync(
+        long dbBookId, bool includeInactive, long? readerDbId = null, CancellationToken ct = default)
     {
         var booksQuery = db.Books.AsNoTracking().Where(b => b.BookId == dbBookId);
         if (!includeInactive)
@@ -313,7 +410,10 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
                 b.TotalCopies,
                 b.AvailableCopies,
                 b.RatingAverage,
-                b.IsActive
+                b.IsActive,
+                IsWishlisted = readerDbId.HasValue
+                    ? (bool?)db.Wishlists.Any(w => w.UserId == readerDbId.Value && w.BookId == b.BookId)
+                    : null
             })
             .SingleOrDefaultAsync(ct)
             ?? throw ApiException.NotFound("Không tìm thấy đầu sách.");
@@ -339,7 +439,7 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
             ShelfLocation = row.ShelfLocation,
             Description = row.Summary,
             IsActive = row.IsActive,
-            IsWishlisted = null, // Chờ BE-207 (Wishlist)
+            IsWishlisted = row.IsWishlisted,
             CanReview = null     // Chờ BE-208 (Reviews)
         };
     }
@@ -1003,11 +1103,26 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
         if (query.Status.HasValue && !Enum.IsDefined(query.Status.Value))
             errors[nameof(BookSearchQuery.Status)] = ["Trạng thái sách không hợp lệ."];
 
-        if (query.PageSize > MaxPageSize)
-            errors[nameof(BookSearchQuery.PageSize)] = [$"Số dòng mỗi trang không được vượt quá {MaxPageSize}."];
+        CollectPagingErrors(query, errors);
 
         if (errors.Count > 0)
             throw ApiException.Validation(errors);
+    }
+
+    private static void ValidatePaging(PagedQuery query)
+    {
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        CollectPagingErrors(query, errors);
+        if (errors.Count > 0)
+            throw ApiException.Validation(errors);
+    }
+
+    private static void CollectPagingErrors(PagedQuery query, Dictionary<string, string[]> errors)
+    {
+        if (query.Page < 1)
+            errors[nameof(PagedQuery.Page)] = ["Số trang phải từ 1."];
+        if (query.PageSize < 1 || query.PageSize > MaxPageSize)
+            errors[nameof(PagedQuery.PageSize)] = [$"Số dòng mỗi trang phải từ 1 đến {MaxPageSize}."];
     }
 
     private static bool IsIsbnLikeQuery(string? rawQuery)

@@ -22,6 +22,9 @@ public sealed class PostgresApiFactory(string connectionString, IReadOnlyDiction
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Jwt:Key"] = ApiFactory.TestKey,
+                ["DataEncryption:Key"] = ApiFactory.TestEncryptionKey,
+                // Worker gửi email nền tắt trong test; test tự gọi EmailOutboxDispatcher khi cần.
+                ["EmailOutbox:Enabled"] = "false",
                 ["ConnectionStrings:Default"] = connectionString,
                 ["Database:Initialization"] = "None", // DB do fixture tạo sẵn
                 ["Jobs:Enabled"] = "false",
