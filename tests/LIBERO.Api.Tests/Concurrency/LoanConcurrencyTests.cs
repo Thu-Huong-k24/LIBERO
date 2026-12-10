@@ -5,6 +5,7 @@ using LIBERO.Api.Auditing;
 using LIBERO.Api.Data;
 using LIBERO.Api.Data.Entities;
 using LIBERO.Api.Domain;
+using LIBERO.Api.Jobs;
 using LIBERO.Api.Persistence;
 using LIBERO.Api.Tests.Domain;
 using LIBERO.Api.Tests.Infrastructure;
@@ -14,6 +15,7 @@ using LIBERO.Contracts.Loans;
 using LIBERO.Contracts.Reservations;
 using LIBERO.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace LIBERO.Api.Tests.Concurrency;
@@ -427,6 +429,217 @@ public class LoanConcurrencyTests(PostgresFixture postgres) : IAsyncLifetime
         await using var db = NewDb();
         Assert.Equal(0, await db.Books.Where(b => b.BookId == book.BookId).Select(b => b.AvailableCopies).SingleAsync());
         await AssertLoanInvariantsAsync(db, book.BookId);
+    }
+
+    // ===== Ngày 10 (Role C): các cặp tranh chấp khác thao tác chưa có test (job nền × thao tác tại quầy, thu phạt × gia hạn) =====
+
+    /// <summary>Đơn Confirmed của <paramref name="readerIndex"/> đã quá hạn giữ nhưng job chưa chạy: bản sao vẫn Reserved, kho 0.</summary>
+    private async Task<(Book Book, long CopyId, long ReservationId)> AddOverdueConfirmedReservationAsync(int readerIndex)
+    {
+        await using var db = NewDb();
+        var (book, copies) = await Seed.AddBookWithCopiesAsync(db, 1);
+        copies[0].Status = CopyStatus.Reserved;
+        book.AvailableCopies = 0;
+
+        var reservation = Seed.NewReservation(_readers[readerIndex].Id, book.BookId, copies[0].BookCopyId, DateTimeOffset.UtcNow.AddDays(-3));
+        reservation.Status = ReservationStatus.Confirmed;
+        reservation.ConfirmedAt = reservation.ReservedAt.AddHours(1);
+        reservation.ExpirationDate = DateTimeOffset.UtcNow.AddHours(-1);
+        db.Reservations.Add(reservation);
+        await db.SaveChangesAsync();
+        return (book, copies[0].BookCopyId, reservation.ReservationId);
+    }
+
+    private async Task<object?> RunExpireJobAsync()
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<CirculationJobRunner>().ExpireReservationsAsync();
+    }
+
+    private async Task<object?> RunMarkOverdueJobAsync()
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<CirculationJobRunner>().MarkOverdueLoansAsync();
+    }
+
+    // ================= 10. Job hết hạn giữ song song Mượn tại quầy bản đó cho độc giả khác (BR-04, BR-09, BR-38) =================
+
+    [Fact]
+    public async Task BE_311_AC_04_BR_04_BR_09_BR_38_ExpireJobAndCounterBorrowOfExpiredReservedCopy_RepeatedFiveRounds_StockCountedOnce()
+    {
+        for (var round = 0; round < 5; round++)
+        {
+            var (book, copyId, reservationId) = await AddOverdueConfirmedReservationAsync(readerIndex: 0);
+
+            var outcomes = await Concurrent.RunTogetherAsync<object?>(
+                RunExpireJobAsync,
+                async () => await PostLoansAsync(LibrarianClient(0), _readers[1].Code, copyId));
+            var borrow = Assert.IsType<HttpResponseMessage>(outcomes[1]);
+
+            await using var db = NewDb();
+            Assert.Equal(ReservationStatus.Expired, (await db.Reservations.SingleAsync(r => r.ReservationId == reservationId)).Status);
+            var copy = await db.BookCopies.SingleAsync(c => c.BookCopyId == copyId);
+            var stock = await db.Books.Where(b => b.BookId == book.BookId).Select(b => b.AvailableCopies).SingleAsync();
+
+            if (borrow.StatusCode == HttpStatusCode.Created)
+            {
+                // Job hoàn kho trước (0 → 1), mượn tại quầy trừ lại (1 → 0): không cộng hai lần, không âm.
+                Assert.Equal(CopyStatus.Borrowed, copy.Status);
+                Assert.Equal(0, stock);
+                Assert.Null((await db.Loans.SingleAsync(l => l.BookCopyId == copyId)).ReservationId);
+            }
+            else
+            {
+                // Mượn khóa bản sao trước khi job hoàn kho: bản còn Reserved nên bị từ chối; sau đó job trả bản về kho.
+                Assert.Equal(HttpStatusCode.Conflict, borrow.StatusCode);
+                Assert.Equal(ApiErrorCodes.CopyNotAvailable, (await ReadErrorAsync(borrow)).Code);
+                Assert.Equal(CopyStatus.Available, copy.Status);
+                Assert.Equal(1, stock);
+                Assert.False(await db.Loans.AnyAsync(l => l.BookCopyId == copyId));
+            }
+
+            await AssertLoanInvariantsAsync(db, book.BookId);
+        }
+    }
+
+    // ================= 11. Job hết hạn giữ song song Chủ đơn tới quầy mượn khi đơn vừa quá hạn (BR-04, BR-13, BR-38) =================
+
+    [Fact]
+    public async Task BE_311_AC_04_BR_04_BR_13_BR_38_ExpireJobAndOwnerBorrowAfterHoldExpired_Borrow409_StockRestoredOnce()
+    {
+        var (book, copyId, reservationId) = await AddOverdueConfirmedReservationAsync(readerIndex: 0);
+
+        var outcomes = await Concurrent.RunTogetherAsync<object?>(
+            RunExpireJobAsync,
+            async () => await PostLoansAsync(LibrarianClient(0), _readers[0].Code, copyId));
+        var borrow = Assert.IsType<HttpResponseMessage>(outcomes[1]);
+
+        // Dù ai lấy khóa trước: đơn đã quá ExpiresAt nên không được hoàn tất (BR-04), mà job cũng không để bản sao "lơ lửng".
+        // Nếu job xong trước, bản về Available rồi mượn tại quầy (201) cũng hợp lệ; khi đó phiếu không gắn với đơn đã hết hạn.
+        await using var db = NewDb();
+        Assert.Equal(ReservationStatus.Expired, (await db.Reservations.SingleAsync(r => r.ReservationId == reservationId)).Status);
+        if (borrow.StatusCode == HttpStatusCode.Created)
+        {
+            Assert.Null((await db.Loans.SingleAsync(l => l.BookCopyId == copyId)).ReservationId);
+            Assert.Equal(0, await db.Books.Where(b => b.BookId == book.BookId).Select(b => b.AvailableCopies).SingleAsync());
+        }
+        else
+        {
+            Assert.Equal(HttpStatusCode.Conflict, borrow.StatusCode);
+            Assert.Equal(ApiErrorCodes.CopyNotAvailable, (await ReadErrorAsync(borrow)).Code);
+            Assert.Equal(1, await db.Books.Where(b => b.BookId == book.BookId).Select(b => b.AvailableCopies).SingleAsync());
+        }
+
+        Assert.False(await db.Loans.AnyAsync(l => l.ReservationId == reservationId));
+        await AssertLoanInvariantsAsync(db, book.BookId);
+    }
+
+    // ================= 12. Job đánh dấu quá hạn song song Gia hạn phiếu đã quá hạn (BR-03, BR-17, BR-38) =================
+
+    [Fact]
+    public async Task BE_311_BR_03_BR_17_BR_38_MarkOverdueJobAndRenewOfOverdueLoan_Renew409LoanOverdue_DueDateUnchanged()
+    {
+        var (book, copies) = await AddBookAsync(1);
+        Loan loan;
+        await using (var db = NewDb())
+        {
+            var copy = await db.BookCopies.SingleAsync(c => c.BookCopyId == copies[0].BookCopyId);
+            copy.Status = CopyStatus.Borrowed;
+            (await db.Books.SingleAsync(b => b.BookId == book.BookId)).AvailableCopies = 0;
+
+            loan = Seed.NewLoan(_readers[0].Id, copy.BookCopyId, DateTimeOffset.UtcNow.AddDays(-10));
+            loan.DueDate = DateTimeOffset.UtcNow.AddDays(-3); // quá hạn theo ngày lịch Việt Nam, job chưa chạy: vẫn Borrowed
+            db.Loans.Add(loan);
+            await db.SaveChangesAsync();
+        }
+
+        var outcomes = await Concurrent.RunTogetherAsync<object?>(
+            RunMarkOverdueJobAsync,
+            async () => await ReaderClient(0).PostAsync($"/api/loans/{loan.LoanId}/renew", null));
+        var renew = Assert.IsType<HttpResponseMessage>(outcomes[1]);
+
+        Assert.Equal(HttpStatusCode.Conflict, renew.StatusCode);
+        Assert.Equal(ApiErrorCodes.LoanOverdue, (await ReadErrorAsync(renew)).Code);
+
+        await using (var db = NewDb())
+        {
+            var saved = await db.Loans.SingleAsync(l => l.LoanId == loan.LoanId);
+            Assert.Equal(LoanStatus.Overdue, saved.Status);
+            Assert.Equal(0, saved.RenewCount);
+            Assert.Equal(loan.DueDate, saved.DueDate, TimeSpan.FromMilliseconds(1)); // timestamptz lưu tới micro giây
+            await AssertLoanInvariantsAsync(db, book.BookId);
+        }
+    }
+
+    // ================= 13. Thu phạt song song Gia hạn của chính độc giả đang nợ (BR-03, BR-16, BR-38) =================
+
+    [Fact]
+    public async Task BE_311_BR_03_BR_16_BR_38_CollectFineAndRenew_RepeatedFiveRounds_FinePaidOnce_RenewOkOr409UnpaidFines()
+    {
+        for (var round = 0; round < 5; round++)
+        {
+            var reader = round % _readers.Count;
+            var (book, copies) = await AddBookAsync(2);
+            var borrow = await PostLoansAsync(LibrarianClient(0), _readers[reader].Code, copies[0].BookCopyId);
+            Assert.Equal(HttpStatusCode.Created, borrow.StatusCode);
+            var open = (await borrow.Content.ReadFromJsonAsync<CreateLoansResponse>(Web))!.Loans.Single();
+
+            long fineId;
+            await using (var db = NewDb())
+            {
+                var now = DateTimeOffset.UtcNow;
+                var returned = Seed.NewLoan(_readers[reader].Id, copies[1].BookCopyId, now.AddDays(-12));
+                returned.DueDate = now.AddDays(-5);
+                returned.ReturnDate = now.AddDays(-2);
+                returned.ReturnCondition = ReturnCondition.Good;
+                returned.Status = LoanStatus.Returned;
+                db.Loans.Add(returned);
+                await db.SaveChangesAsync();
+
+                var fine = new Fine
+                {
+                    LoanId = returned.LoanId,
+                    FineType = FineType.Overdue,
+                    OverdueDays = 3,
+                    Amount = 15_000m,
+                    Reason = "Trả sách quá hạn 3 ngày",
+                    Status = FineStatus.Unpaid,
+                    AssessedAt = now.AddDays(-2)
+                };
+                db.Fines.Add(fine);
+                await db.SaveChangesAsync();
+                fineId = fine.FineId;
+            }
+
+            var responses = await Concurrent.SendTogetherAsync(
+                () => LibrarianClient(1).PutAsync($"/api/fines/{fineId}/collect", null),
+                () => ReaderClient(reader).PostAsync($"/api/loans/{open.LoanId}/renew", null));
+            var (collect, renew) = (responses[0], responses[1]);
+
+            Assert.Equal(HttpStatusCode.OK, collect.StatusCode);
+            await using (var db = NewDb())
+            {
+                var saved = await db.Loans.SingleAsync(l => l.LoanId == open.LoanId);
+                if (renew.StatusCode == HttpStatusCode.OK)
+                {
+                    Assert.Equal(1, saved.RenewCount);
+                    Assert.Equal(open.DueDate.AddDays(7), saved.DueDate);
+                }
+                else
+                {
+                    // Gia hạn đọc nợ trước khi khoản thu commit: bị chặn đúng BR-03 (3), phiếu không đổi.
+                    Assert.Equal(HttpStatusCode.Conflict, renew.StatusCode);
+                    Assert.Equal(ApiErrorCodes.ReaderHasUnpaidFines, (await ReadErrorAsync(renew)).Code);
+                    Assert.Equal(0, saved.RenewCount);
+                    Assert.Equal(open.DueDate, saved.DueDate);
+                }
+
+                var savedFine = await db.Fines.SingleAsync(f => f.FineId == fineId);
+                Assert.Equal(FineStatus.Paid, savedFine.Status);
+                Assert.Equal(1, await db.AuditLogs.CountAsync(a => a.Action == AuditActions.FineCollected && a.EntityId == savedFine.FineId.ToString()));
+                await AssertLoanInvariantsAsync(db, book.BookId);
+            }
+        }
     }
 }
 
