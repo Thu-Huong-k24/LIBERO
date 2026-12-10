@@ -11,13 +11,17 @@ dotnet run --project src/LIBERO.Api
 
 ## Secret (không commit)
 
-Dùng user-secrets (hoặc biến môi trường `Jwt__Key`, `ConnectionStrings__Default`):
+Dùng user-secrets (hoặc biến môi trường `Jwt__Key`, `ConnectionStrings__Default`, `DataEncryption__Key`):
 
 ```powershell
 cd src/LIBERO.Api
 dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5433;Database=libero;Username=libero;Password=libero_dev"
 dotnet user-secrets set "Jwt:Key" "<chuỗi ngẫu nhiên >= 32 ký tự>"
+# Khóa mã hóa App Password SMTP (BE-009): base64 của đúng 32 byte ngẫu nhiên.
+dotnet user-secrets set "DataEncryption:Key" ([Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)))
 ```
+
+`DataEncryption:Key` chỉ cần khi lưu/dùng App Password SMTP; thiếu khóa thì API vẫn chạy, nhưng lưu App Password trả 500 và gửi email báo "không giải mã được App Password". **Đổi hoặc mất khóa thì App Password đã lưu không dùng được nữa**: Admin nhập lại App Password ở màn Cấu hình.
 
 ## Admin khởi tạo và dữ liệu demo (BE-007, D-A5)
 
@@ -38,22 +42,28 @@ dotnet user-secrets set "Jwt:Key" "<chuỗi ngẫu nhiên >= 32 ký tự>"
 - `PUT /api/admin/users/{id}` (Admin): sửa họ tên, email, vai trò. Đổi vai trò ghi Audit "Đổi vai trò" (before/after); không tự đổi vai trò mình (D-13) và không đổi vai trò Độc giả còn phiếu chưa trả/đơn giữ mở/phạt chưa thu (D-14), cả hai là 400 kèm `FieldErrors.Role`. Email trùng → 409 `DUPLICATE_EMAIL`. Token cũ sau khi đổi vai trò bị 401 (BR-34).
 - `PUT /api/admin/users/{id}/lock` (Admin): khóa (bắt buộc `Reason` ≤ 255, BR-30) hoặc mở khóa (đặt lại bộ đếm đăng nhập sai, BR-28); tự khóa → 409 `CANNOT_LOCK_SELF`. Khóa có hiệu lực ngay ở request kế tiếp của tài khoản đó (403 `ACCOUNT_LOCKED`). Thao tác lặp lại cùng trạng thái là 200 không đổi gì. Cả hai khóa dòng `users` (`FOR UPDATE`) trong transaction và ghi Audit cùng transaction.
 
-## Cấu hình hệ thống của Admin (BE-106)
+## Cấu hình hệ thống của Admin (BE-106, BE-107)
 
-- `GET /api/admin/config` (Admin, `Admin/AdminConfigController`): trả `SystemConfigDto`. Bốn tham số nghiệp vụ đọc qua `IBusinessParametersProvider` (cùng nguồn với mượn/đặt giữ; thiếu dòng thì mặc định 5 / 14 / 5.000 / 72). SMTP đọc các khóa `SmtpHost`, `SmtpPort`, `SmtpSenderEmail`, `SmtpEnableSsl` của `system_configs` (thiếu thì máy chủ rỗng, cổng 587, SSL bật như seed).
-- **Không bao giờ trả App Password** (NFR-05): `SmtpPasswordEncrypted` chỉ dùng để suy ra `IsAppPasswordSet` (chuỗi không rỗng). Giá trị lưu sai kiểu là lỗi dữ liệu → 500, thông báo không chứa giá trị bí mật.
-- Ghi cấu hình (`PUT /admin/config`, #43) và gửi thử (`POST /admin/config/smtp-test`, #44) là BE-107 (Ngày 9).
+- `GET /api/admin/config` (#42): trả `SystemConfigDto`. Bốn tham số nghiệp vụ đọc qua `IBusinessParametersProvider` (cùng nguồn với mượn/đặt giữ; thiếu dòng thì mặc định 5 / 14 / 5.000 / 72). SMTP đọc `SmtpHost`, `SmtpPort`, `SmtpSenderEmail`, `SmtpEnableSsl` qua `Persistence/SystemConfigStore` (thiếu thì máy chủ rỗng, cổng 587, SSL bật như seed).
+- `PUT /api/admin/config` (#43): ít nhất một nhóm (`Business`, `Smtp`); nhóm null = không đổi. Khoảng hợp lệ theo SRS 4.6: MaxBooks 1–50, LoanDays 1–90, ReserveHours 1–168; FineRate > 0 (SRS ghi ≥ 0, nhưng hợp đồng và ràng buộc DB yêu cầu > 0). Sai → 400 kèm `FieldErrors` (`Business.MaxBooks`, `Smtp.Server`…). Chỉ ghi khóa có thay đổi; giá trị mới có hiệu lực cho giao dịch sau, không hồi tố (BR-35). Mỗi nhóm thay đổi ghi một Audit "Đổi cấu hình" với `{ before, after, note }` trong cùng transaction (BR-36). Hai lần lưu đồng thời xếp hàng bằng khóa tư vấn nên chuỗi before/after trong Audit luôn liền mạch.
+- **App Password** (NFR-05, D-19): `AppPassword` null/rỗng/chỉ khoảng trắng = giữ mật khẩu cũ; có giá trị thì mã hóa AES-256-GCM (`Persistence/AesGcmSecretProtector`, khóa `DataEncryption:Key`) rồi lưu vào `SmtpPasswordEncrypted`. Không bao giờ trả ra (chỉ `IsAppPasswordSet`) và không ghi vào Audit Log, kể cả bản mã.
+- `POST /api/admin/config/smtp-test` (#44, D-15): không body; gửi ngay (không qua outbox) tới email của Admin đang đăng nhập bằng cấu hình **đã lưu**. Thành công 200 trống; lỗi 502 `SMTP_TEST_FAILED` với lý do (chưa cấu hình, không kết nối được, sai đăng nhập, không hỗ trợ STARTTLS, không giải mã được App Password). Ghi Audit "Gửi email thử" (thành công/thất bại).
 
-## Gửi email bằng MailKit (BE-009 phần 1)
+## Gửi email (BE-009)
 
-- `ISmtpMailer` / `MailKitSmtpMailer` (`Notifications/`): gửi ngay một `EmailMessage` qua SMTP, mỗi lần một kết nối. Bật SSL thì bắt buộc STARTTLS (cổng 465: SSL ngay khi kết nối); máy chủ không hỗ trợ thì **lỗi, không gửi bản rõ**. Có `Password` thì đăng nhập bằng `SenderEmail` + App Password.
-- Lỗi (chưa cấu hình, không kết nối được, hết thời gian, sai đăng nhập, máy chủ từ chối) đều thành `SmtpDeliveryException`; `IsConfigurationError = true` khi thiếu máy chủ/địa chỉ gửi. Thông điệp không chứa mật khẩu hay nội dung email nên ghi được vào `email_outbox.last_error`. Nơi gọi hủy thì vẫn là `OperationCanceledException`.
-- Cấu hình mục `Smtp` (`Host`, `Port`, `SenderEmail`, `SenderName`, `EnableSsl`, `Password`, `TimeoutSeconds`). `appsettings.Development.json` trỏ Mailpit `localhost:1025`, không SSL (`docker compose --profile mail up -d`, xem thư ở http://localhost:8025). Mật khẩu thật đặt bằng user-secrets/biến môi trường `Smtp__Password`, không commit.
-- **Chưa nối vào nghiệp vụ:** giao dịch vẫn chỉ xếp hàng qua `IEmailSender`. Phần 2 (Ngày 9): đọc SMTP từ `system_configs`, mã hóa App Password, worker gửi `email_outbox` và thử lại khi lỗi.
+- **Đường đi:** nghiệp vụ gọi `IEmailSender.QueueAsync` (mặc định `OutboxEmailSender`) → dòng `Pending` trong `email_outbox`, cùng transaction (D-29) → `EmailOutboxWorker` (nền, mỗi `EmailOutbox:PollSeconds` = 30 giây) gọi `EmailOutboxDispatcher` → `MailKitSmtpMailer` với cấu hình đọc từ `system_configs` (`ISmtpSettingsProvider`, giải mã App Password khi gửi).
+- **Lỗi SMTP không làm hỏng giao dịch:** giao dịch nghiệp vụ chỉ ghi outbox. Dispatcher xử lý mỗi email trong một transaction riêng chỉ khóa dòng outbox đó (`FOR UPDATE SKIP LOCKED`), nên chạy nhiều worker không gửi trùng và SMTP chậm không giữ khóa sách/phiếu.
+- **Thử lại:** lỗi tạm thời tăng `attempts`, ghi `last_error`, hẹn lại sau 1 / 5 / 15 / 60 phút; tới 5 lần thì `Failed` và báo mọi Admin đang hoạt động "Gửi email SMTP thất bại" trỏ tới tab Email SMTP (UC-15 [A1]). Địa chỉ/nội dung sai thì `Failed` ngay. **Lỗi cấu hình** (chưa cấu hình, App Password không giải mã được hoặc bị từ chối, máy chủ không hỗ trợ đăng nhập/STARTTLS) thì dừng cả lượt và **không** tốn lượt thử của email nào, để một App Password sai không biến mọi email đang chờ thành `Failed`.
+- **Gửi ít nhất một lần:** gửi xong thì kết quả được lưu kể cả khi API đang tắt, nên tắt API không làm gửi lại. Chỉ khi chính DB lỗi đúng lúc lưu kết quả thì email có thể bị gửi lại một lần.
+- Gửi xong (hoặc `Failed`) thì xóa `body` (có thể là OTP). Không ghi nội dung email hay mật khẩu vào log; địa chỉ nhận bị che.
+- `MailKitSmtpMailer`: bật SSL thì bắt buộc STARTTLS (cổng 465: SSL ngay khi kết nối), máy chủ không hỗ trợ thì lỗi, không gửi bản rõ. Có App Password thì đăng nhập bằng địa chỉ gửi; máy chủ không hỗ trợ đăng nhập thì báo lỗi rõ.
+- **Thử với Mailpit (dev):** `docker compose --profile mail up -d`, đăng nhập Admin, lưu SMTP: máy chủ `localhost`, cổng `1025`, tắt SSL, để trống App Password; xem thư ở http://localhost:8025.
+- Cấu hình worker: `EmailOutbox:Enabled` (mặc định `true`; test đặt `false` và tự gọi dispatcher), `EmailOutbox:PollSeconds`, `EmailOutbox:BatchSize` (20).
 
 ## Gói đã kiểm tra trên net10.0 (D-A2)
 
 EF Core 10.0.15, Npgsql.EntityFrameworkCore.PostgreSQL 10.0.4, JwtBearer 10.0.15, BCrypt.Net-Next 4.2.0, MailKit 5.0.0 (BE-009).
+`Microsoft.Bcl.Cryptography` được ghim 10.0.16 vì bản 10.0.2 mà JwtBearer kéo vào có lỗ hổng GHSA-jhxf-6qff-p2jg (NuGet báo NU1903, CI dùng `-warnaserror` nên đỏ). Bỏ dòng ghim khi JwtBearer tự kéo bản đã vá.
 Gói 11.x chỉ hỗ trợ net11.0, **ghim 10.x**, đừng nâng lên 11.x khi chưa đổi TFM.
 
 ## Quy ước lỗi và JSON (BE-004)
@@ -89,11 +99,11 @@ Bật mà không khai proxy nào thì chỉ tin loopback. Địa chỉ không h�
 
 ```powershell
 docker build -t libero-api .      # từ thư mục gốc repo; image alpine, chạy bằng user không phải root, có HEALTHCHECK /health
-docker run -p 8080:8080 -e Jwt__Key="<>=32 ký tự>" -e ConnectionStrings__Default="<chuỗi kết nối>" libero-api
+docker run -p 8080:8080 -e Jwt__Key="<>=32 ký tự>" -e ConnectionStrings__Default="<chuỗi kết nối>" -e DataEncryption__Key="<base64 32 byte>" libero-api
 ```
 
-- Image không chứa secret; truyền `Jwt__Key` và `ConnectionStrings__Default` bằng biến môi trường.
-- **Chỉ chạy một instance API.** Job nền (BE-309) chưa có khóa phân tán: nhiều instance sẽ chạy job trùng (dữ liệu vẫn đúng nhờ khóa hàng và `dedupe_key`, nhưng tốn tài nguyên và rate limiter đếm riêng từng instance). Cần `pg_advisory_lock` hoặc tương đương trước khi nâng số instance.
+- Image không chứa secret; truyền `Jwt__Key`, `ConnectionStrings__Default` và `DataEncryption__Key` bằng biến môi trường. Giữ `DataEncryption__Key` cố định giữa các lần triển khai, nếu không App Password SMTP đã lưu sẽ không giải mã được.
+- **Chỉ chạy một instance API.** Worker gửi email (BE-009) đã an toàn khi chạy nhiều instance (`FOR UPDATE SKIP LOCKED`), nhưng job nền (BE-309) chưa có khóa phân tán: nhiều instance sẽ chạy job trùng (dữ liệu vẫn đúng nhờ khóa hàng và `dedupe_key`, nhưng tốn tài nguyên và rate limiter đếm riêng từng instance). Cần `pg_advisory_lock` hoặc tương đương trước khi nâng số instance.
 - **Chuyển HTTP → HTTPS (308) chưa làm**: nên để reverse proxy xử lý TLS, kèm cấu hình `ForwardedHeaders` ở trên. `restart: always` thuộc tệp compose/hệ thống triển khai, chưa có tệp compose cho API.
 - **Tham số nghiệp vụ** (`IBusinessParametersProvider`) hiện đọc lại từ DB mỗi lần dùng, chưa cache. Nếu sau này cache, phải làm mới ngay khi Admin đổi cấu hình, nếu không `FineRate`, hạn mượn… sẽ lệch so với cấu hình.
 
@@ -103,7 +113,7 @@ docker run -p 8080:8080 -e Jwt__Key="<>=32 ký tự>" -e ConnectionStrings__Defa
 
 ## Email outbox (D-29)
 
-Bảng `email_outbox` là hàng đợi gửi email: service ghi dòng `Pending` trong **cùng transaction** nghiệp vụ, worker gửi sau. **Worker chưa được viết** (thuộc BE-309); hiện chỉ có schema, entity, migration `AddEmailOutbox` và test ràng buộc. Thân email OTP phải được xóa (`body = NULL`) ngay sau khi gửi.
+Bảng `email_outbox` là hàng đợi gửi email: service ghi dòng `Pending` trong **cùng transaction** nghiệp vụ (`OutboxEmailSender`, mặc định từ BE-009), `EmailOutboxWorker` gửi sau commit. Chi tiết ở mục "Gửi email (BE-009)" bên dưới.
 
 ## Tìm kiếm không dấu (FR-CAT-01, BE-201)
 
@@ -123,8 +133,8 @@ Quy tắc dùng:
 - **Audit và thông báo chỉ thêm vào `DbContext`, không tự lưu.** Chúng được lưu khi service nghiệp vụ gọi `SaveChanges` trong cùng giao dịch, nên nghiệp vụ rollback thì log và thông báo cũng mất. Vì vậy chúng phải được gọi **trước** lần `SaveChanges` cuối của giao dịch.
 - Audit: người thực hiện lấy từ JWT của request; không có request (job nền) thì là "hệ thống" (null). Chỉ truyền `ActorUserId` khi người thực hiện khác người của request (ví dụ đăng nhập sai chưa có JWT). IP và User-Agent tự lấy từ request (User-Agent cắt còn 500 ký tự). Tên hành động phải là hằng trong `AuditActions`. `Details` là đối tượng JSON, khuyến nghị `{ before, after, note }`; khóa chứa `password`, `otp`, `token`, `secret`, `hash` (kể cả lồng nhau) bị từ chối bằng `ArgumentException`.
 - Thông báo: `TargetScreen`/`TargetTab` phải đúng `NotificationTargets` và tab phải thuộc màn hình (D-17), tiêu đề tối đa 150, nội dung tối đa 500 ký tự. `AddForRoleAsync` chỉ báo tài khoản **đang hoạt động** (ví dụ báo Admin khi tài khoản bị khóa do đăng nhập sai, BR-28).
-- Email là **hàng đợi**, không gửi đồng bộ và không bao giờ làm hỏng giao dịch vì SMTP (D-29). `DedupeKey` chống gửi trùng cho job lặp; trả `false` nếu khóa đã có. Bản mặc định `LoggingEmailSender` không gửi, không lưu và **không ghi nội dung email** vào log (có thể là OTP), địa chỉ nhận bị che. `OutboxEmailSender` ghi ngay bằng `INSERT … ON CONFLICT DO NOTHING` trong giao dịch đang mở (ngoài giao dịch thì bị từ chối), nên trùng khóa không ném lỗi và không hỏng giao dịch nghiệp vụ. Đổi sang outbox khi worker gửi email (BE-009 phần 2) sẵn sàng: nếu đăng ký trước đó thì `TryAdd` giữ nguyên; nếu không thì thay dòng đăng ký trong `NotificationsExtensions`.
-- Đọc Audit Log (endpoint Admin), đọc/đánh dấu đã đọc thông báo và worker gửi email **chưa làm**: thuộc story riêng.
+- Email là **hàng đợi**, không gửi đồng bộ và không bao giờ làm hỏng giao dịch vì SMTP (D-29). `DedupeKey` chống gửi trùng cho job lặp; trả `false` nếu khóa đã có. `LoggingEmailSender` (chỉ ghi log, không gửi, không lưu, **không ghi nội dung email**) vẫn còn cho test. Bản mặc định `OutboxEmailSender` ghi ngay bằng `INSERT … ON CONFLICT DO NOTHING` trong giao dịch đang mở (ngoài giao dịch thì bị từ chối), nên trùng khóa không ném lỗi và không hỏng giao dịch nghiệp vụ.
+- Đọc Audit Log (endpoint Admin) và đọc/đánh dấu đã đọc thông báo **chưa làm**: thuộc story riêng.
 
 ## Cơ sở dữ liệu và EF Core (BE-002)
 
@@ -185,6 +195,9 @@ Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
   - `#35` (`POST /api/loans/{id}/return`, `Loans/LoansController`): một transaction khóa bản sao → phiếu → đầu sách (BR-38); `Good` trả bản sao về `Available` (+1 tồn, BR-09), `Damaged`/`Lost` chuyển `Withdrawn` (không cộng tồn, BR-18), tạo `Fine` (`Paid`/`Unpaid` theo `CashCollected`, BR-16) và ghi Audit `FineCollected` cho từng khoản đã thu (BR-36). Vẫn cho trả đầu sách `IsActive = false` (BR-21).
   - `#37` (`POST /api/loans/{id}/renew`, `Loans/LoansController`): chỉ `Reader` (`Policies.ReaderOnly`), kiểm quyền sở hữu (BR-32), khóa theo thứ tự độc giả → bản sao → phiếu (BR-38), kiểm đủ 4 điều kiện BR-03 (`RenewCount < 1`, chưa quá hạn theo ngày lịch Việt Nam UTC+7, không nợ phạt `Unpaid`, đầu sách không có đơn đặt giữ còn hiệu lực của độc giả khác); hợp lệ thì cộng `+7` ngày `DueDate` và `RenewCount = 1`.
   - `#36` (`GET /api/loans/mine`, `Loans/LoansController`) & `#38` (`GET /api/fines/mine`, `Loans/FinesController`): chỉ `Reader` (`Policies.ReaderOnly`), lấy danh tính từ JWT (`NFR-06`), sắp mới nhất trước; `#36` hỗ trợ `OnlyActive`, tính `OverdueDays`/`FineAmount` tạm tính theo ngày lịch Việt Nam (BR-17) và `CanRenew` theo 4 điều kiện BR-03.
+  - `#54` (`GET /api/fines`) & `#55` (`PUT /api/fines/{id}/collect`, `Loans/FinesController`, `BE-306`): chỉ `Librarian` (`Policies.LibrarianOnly`, BR-32, D-01); tra cứu phân trang theo `UserCode` (không phân biệt hoa/thường) và `Status`; thu tiền mặt khóa dòng khoản phạt (`SELECT … FOR UPDATE`), chuyển `Unpaid → Paid`, ghi `PaidAt`/`CollectedBy`/`Cash` và Audit `FineCollected` (BR-16, BR-36, BR-38), thu trùng → 409 `FINE_ALREADY_PAID`.
+- **Danh mục & Yêu thích (`Catalog/`):**
+  - `#27` (`POST /api/wishlist/{bookId}`), `#28` (`DELETE /api/wishlist/{bookId}`), `#29` (`GET /api/wishlist`, `Catalog/WishlistController`, `BE-207`) & `#14` `IsWishlisted`: chỉ `Reader` (`Policies.ReaderOnly`); thêm trùng bỏ qua và xóa không tồn tại trả 204 (`ON CONFLICT DO NOTHING`), ẩn đầu sách `IsActive = false` (BR-21), `GET /api/books/{id}` điền `IsWishlisted` cho `Reader` và `null` cho vai trò khác.
 - **Thứ tự khóa:** độc giả → bản sao (BookCopyId tăng dần) → đơn đặt giữ/phiếu → đầu sách (BookId tăng dần). Khóa độc giả (`FOR NO KEY UPDATE`) là bổ sung của BE-302: khóa bản sao không chặn được hai phiếu mượn các bản *khác nhau* của cùng một độc giả cùng vượt hạn mức BR-01.
 - Mượn từ đơn đặt giữ (BR-13, D-03): bản `Reserved` chỉ mượn được khi đơn đang mở là `Confirmed`, đúng độc giả, chưa quá `ExpiresAt` (đúng `ExpiresAt` vẫn được); khi đó đơn → `Completed`, bản sao `Reserved → Borrowed`, **không** trừ tồn lần hai (BR-09). Mọi trường hợp khác là 409 `COPY_NOT_AVAILABLE`.
 - Phiếu `Borrowed` đã quá `DueDate` theo ngày lịch Việt Nam được tính là quá hạn dù job chưa đánh dấu (BR-17), nên không mượn tiếp hoặc gia hạn được.

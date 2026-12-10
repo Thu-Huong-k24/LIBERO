@@ -17,6 +17,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 {
     public FakeAccountStatusReader AccountStatus { get; } = new();
 
+    /// <summary>Khóa AES-256 (base64 32 byte) chỉ dùng cho test, không phải secret thật.</summary>
+    public const string TestEncryptionKey = "VGVzdEtleUZvckxJQkVST0RhdGFFbmNyeXB0aW9uMzI=";
+
     public const string TestKey = "test-only-signing-key-0123456789-abcdefghij-0123456789-abcdefghij-xyz";
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -25,7 +28,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Jwt:Key"] = TestKey,
-                ["Jobs:Enabled"] = "false",
+                ["DataEncryption:Key"] = ApiFactory.TestEncryptionKey,
+                // Worker gửi email nền tắt trong test; test tự gọi EmailOutboxDispatcher khi cần.
+                ["EmailOutbox:Enabled"] = "false",
                 // Host này không có DB: biến bootstrap Admin trên máy dev không được làm khởi động chạm DB.
                 ["LIBERO_BOOTSTRAP_ADMIN_EMAIL"] = "",
                 ["LIBERO_BOOTSTRAP_ADMIN_PASSWORD"] = ""

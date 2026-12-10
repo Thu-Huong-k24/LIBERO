@@ -19,6 +19,7 @@ public static class Violations
     public static RuleViolation ReservationNotFound() => new(ViolationKind.NotFound, null, "Không tìm thấy đơn đặt giữ.");
     public static RuleViolation CopyNotFound() => new(ViolationKind.NotFound, null, "Không tìm thấy bản sao sách.");
     public static RuleViolation LoanNotFound() => new(ViolationKind.NotFound, null, "Không tìm thấy phiếu mượn.");
+    public static RuleViolation FineNotFound() => new(ViolationKind.NotFound, null, "Không tìm thấy khoản phạt.");
 
     // ---- Quyền sở hữu (BR-32, BR-42) ----
     public static RuleViolation NotReservationOwner()
@@ -91,4 +92,8 @@ public static class Violations
     public static RuleViolation BookReservedByOthers()
         => new(ViolationKind.Conflict, ApiErrorCodes.BookReservedByOthers,
             "Sách đang được độc giả khác đặt giữ nên không thể gia hạn.");
+
+    public static RuleViolation FineAlreadyPaid()
+        => new(ViolationKind.Conflict, ApiErrorCodes.FineAlreadyPaid,
+            "Khoản phạt này đã được thanh toán.");
 }

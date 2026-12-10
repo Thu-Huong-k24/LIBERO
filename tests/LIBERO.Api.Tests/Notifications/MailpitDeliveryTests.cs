@@ -4,7 +4,6 @@ using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using LIBERO.Api.Notifications;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace LIBERO.Api.Tests.Notifications;
@@ -18,12 +17,33 @@ public sealed class MailpitFixture : IAsyncLifetime
     private readonly IContainer _container = new ContainerBuilder("axllent/mailpit:latest")
         .WithPortBinding(SmtpPort, true)
         .WithPortBinding(HttpPort, true)
+        // Nhận mọi tài khoản/mật khẩu (không mã hóa) để test được nhánh có App Password; Mailpit không kiểm mật khẩu.
+        .WithEnvironment("MP_SMTP_AUTH_ACCEPT_ANY", "1")
+        .WithEnvironment("MP_SMTP_AUTH_ALLOW_INSECURE", "1")
         .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(HttpPort).ForPath("/api/v1/info")))
         .Build();
 
     public string Host => _container.Hostname;
 
     public int Smtp => _container.GetMappedPublicPort(SmtpPort);
+
+    /// <summary>Tìm email theo người nhận qua API của Mailpit; chờ tối đa ~2 giây.</summary>
+    public async Task<System.Text.Json.JsonElement[]> FindByRecipientAsync(string to, int expected = 1)
+    {
+        using var api = Api();
+        System.Text.Json.JsonElement[] found = [];
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var search = await System.Net.Http.Json.HttpClientJsonExtensions.GetFromJsonAsync<System.Text.Json.JsonElement>(
+                api, $"api/v1/search?query={Uri.EscapeDataString("to:" + to)}");
+            found = search.GetProperty("messages").EnumerateArray().ToArray();
+            if (found.Length >= expected)
+                return found;
+            await Task.Delay(100);
+        }
+
+        return found;
+    }
 
     public HttpClient Api() => new() { BaseAddress = new Uri($"http://{_container.Hostname}:{_container.GetMappedPublicPort(HttpPort)}/") };
 
@@ -39,6 +59,7 @@ public sealed class MailpitFixture : IAsyncLifetime
 public class MailpitDeliveryTests(MailpitFixture mailpit) : IClassFixture<MailpitFixture>
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+    private static readonly MailKitSmtpMailer Mailer = new(NullLogger<MailKitSmtpMailer>.Instance);
 
     [Fact]
     public async Task FR_NTF_03_BE_009_Send_DeliversToMailpit_WithVietnameseSubjectAndBody()
@@ -46,12 +67,11 @@ public class MailpitDeliveryTests(MailpitFixture mailpit) : IClassFixture<Mailpi
         var to = $"doc.gia.{Guid.NewGuid():N}@example.com";
         const string subject = "Nhắc hạn trả sách: Lập trình C# căn bản";
         const string body = "Chào bạn,\nSách \"Lập trình C# căn bản\" đến hạn trả ngày 12/12/2026.\nThư viện LIBERO.";
-        var mailer = new MailKitSmtpMailer(Options.Create(new SmtpOptions
-        {
+        var settings = new SmtpSettings {
             Host = mailpit.Host, Port = mailpit.Smtp, SenderEmail = "no-reply@libero.local", SenderName = "Thư viện LIBERO", EnableSsl = false
-        }), NullLogger<MailKitSmtpMailer>.Instance);
+        };
 
-        await mailer.SendAsync(new EmailMessage(to, subject, body));
+        await Mailer.SendAsync(settings, new EmailMessage(to, subject, body));
 
         using var api = mailpit.Api();
         var summary = await FindAsync(api, to);
@@ -68,14 +88,14 @@ public class MailpitDeliveryTests(MailpitFixture mailpit) : IClassFixture<Mailpi
     {
         // Mailpit mặc định không hỗ trợ STARTTLS: bật SSL thì phải lỗi, không được lặng lẽ gửi bản rõ.
         var to = $"plaintext.{Guid.NewGuid():N}@example.com";
-        var mailer = new MailKitSmtpMailer(Options.Create(new SmtpOptions
-        {
+        var settings = new SmtpSettings {
             Host = mailpit.Host, Port = mailpit.Smtp, SenderEmail = "no-reply@libero.local", EnableSsl = true, TimeoutSeconds = 5
-        }), NullLogger<MailKitSmtpMailer>.Instance);
+        };
 
-        var ex = await Assert.ThrowsAsync<SmtpDeliveryException>(() => mailer.SendAsync(new EmailMessage(to, "Thử", "Không được gửi")));
+        var ex = await Assert.ThrowsAsync<SmtpDeliveryException>(() => Mailer.SendAsync(settings, new EmailMessage(to, "Thử", "Không được gửi")));
 
-        Assert.False(ex.IsConfigurationError);
+        // Lỗi cấu hình (SSL bật nhưng máy chủ không có STARTTLS): thử lại cũng không ích gì cho tới khi Admin sửa (review PR-29 #1).
+        Assert.True(ex.IsConfigurationError);
         using var api = mailpit.Api();
         var search = await api.GetFromJsonAsync<JsonElement>($"api/v1/search?query={Uri.EscapeDataString("to:" + to)}", Web);
         Assert.Equal(0, search.GetProperty("messages").GetArrayLength());

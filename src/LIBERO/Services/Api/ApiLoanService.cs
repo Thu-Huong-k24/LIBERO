@@ -1,5 +1,6 @@
 using System.Globalization;
 using BookLookupResultDto = LIBERO.Contracts.Books.BookLookupResultDto;
+using ApiErrorCodes = LIBERO.Contracts.Common.ApiErrorCodes;
 using LIBERO.Contracts.Loans;
 using LIBERO.Helpers;
 using LIBERO.Models;
@@ -13,13 +14,12 @@ using UiReturnCondition = LIBERO.Models.ReturnCondition;
 namespace LIBERO.Services.Api;
 
 /// <summary>
-/// Adapter <see cref="ILoanService"/> gọi <c>LIBERO.Api</c> (FE-302 phần 1 &amp; phần 2, CONTRACT_MAPPING #32–#38):
+/// Adapter <see cref="ILoanService"/> gọi <c>LIBERO.Api</c> (FE-302 phần 1 &amp; phần 2, FE-501 phần thu phạt, CONTRACT_MAPPING #32–#38, #54–#55):
 /// kiểm tra thẻ (<c>GET /api/readers/{code}/eligibility</c>), quét bản sao (<c>GET /api/books/lookup?barcode=</c>),
 /// lập phiếu (<c>POST /api/loans</c>), xem trước trả (<c>GET /api/loans/by-barcode/{barcode}</c>), xác nhận trả
 /// (<c>POST /api/loans/{id}/return</c>), phiếu và phạt của độc giả (<c>GET /api/loans/mine</c>, <c>GET /api/fines/mine</c>),
-/// và gia hạn (<c>POST /api/loans/{id}/renew</c>).
-/// Chỉ <c>CollectFinesAsync</c> (chờ BE-306 / FE-501 Ngày 9) và <c>GetSummaryAsync</c> (chờ BE-307 Stretch) tạm ủy quyền cho
-/// <paramref name="fallback"/> (<see cref="MockLoanService"/>).
+/// gia hạn (<c>POST /api/loans/{id}/renew</c>) và thu phạt tồn đọng (<c>GET /api/fines</c>, <c>PUT /api/fines/{id}/collect</c>).
+/// Chỉ <c>GetSummaryAsync</c> (chờ BE-307 Stretch) tạm ủy quyền cho <paramref name="fallback"/> (<see cref="MockLoanService"/>).
 /// </summary>
 /// <param name="books">Dịch vụ sách dùng để quét mã vạch bản sao thành <see cref="ScannedCopy"/> (<c>GET /api/books/lookup?barcode=</c>).</param>
 public sealed class ApiLoanService(ApiClient api, IBookService books, ILoanService? fallback = null) : ILoanService
@@ -286,13 +286,80 @@ public sealed class ApiLoanService(ApiClient api, IBookService books, ILoanServi
             : result.Failure!.ToServiceResult();
     }
 
-    // ===== Chưa nối API (BE-306 Ngày 9 & BE-307 Stretch) =====
+    // ===== Thu phạt tồn đọng (#54, #55, FE-501) =====
+
+    public async Task<ServiceResult<decimal>> CollectFinesAsync(string memberId, CancellationToken cancellationToken = default)
+    {
+        var userCode = memberId?.Trim() ?? string.Empty;
+        if (userCode.Length == 0)
+            return ServiceResult<decimal>.Fail("Nhập hoặc quét mã thẻ độc giả.");
+
+        var encodedCode = Uri.EscapeDataString(userCode);
+        var fetched = await FetchAllPagesAsync<FineDto>(
+            page => $"api/fines?userCode={encodedCode}&status=Unpaid&page={page}&pageSize={FetchPageSize}",
+            dto => dto.FineId,
+            $"Danh sách khoản phạt chưa thu của độc giả quá dài (hơn {MaxPages * FetchPageSize} khoản).",
+            cancellationToken);
+        if (!fetched.IsSuccess)
+            return fetched.Failure!.ToServiceResult<decimal>();
+
+        var unpaidFines = fetched.Value!;
+        if (unpaidFines.Count == 0)
+            return ServiceResult<decimal>.Fail("Độc giả không có khoản nợ phạt nào cần thu.");
+
+        // Hợp đồng chỉ có thu từng khoản (#55), nên không thu được "tất cả hoặc không gì". Review PR-27:
+        // - 409 FINE_ALREADY_PAID: khoản đã được thu (vd. ở quầy khác) — đúng trạng thái mong muốn, bỏ qua và thu tiếp.
+        // - Lỗi khác sau khi đã thu một phần: báo rõ đã thu bao nhiêu để thủ thư không thu tiền mặt hai lần; bấm thu lại sẽ chỉ thu phần còn lại.
+        var totalCollected = 0m;
+        var collectedCount = 0;
+        var alreadyPaidCount = 0;
+        foreach (var fine in unpaidFines)
+        {
+            var collected = await api.PutAsync<FineDto>(
+                $"api/fines/{fine.FineId.ToString(CultureInfo.InvariantCulture)}/collect",
+                null,
+                cancellationToken);
+            if (collected.IsSuccess)
+            {
+                totalCollected += collected.Value!.Amount;
+                collectedCount++;
+                continue;
+            }
+
+            if (collected.Failure!.Code == ApiErrorCodes.FineAlreadyPaid)
+            {
+                alreadyPaidCount++;
+                continue;
+            }
+
+            if (collectedCount == 0)
+                return collected.Failure.ToServiceResult<decimal>();
+
+            var partial = collected.Failure.ToServiceResult<decimal>();
+            return new ServiceResult<decimal>(false, totalCollected,
+                $"Đã thu {Money(totalCollected)} ({collectedCount}/{unpaidFines.Count} khoản). " +
+                $"Khoản còn lại chưa thu được: {collected.Failure.Message} Bấm thu lại để thu phần còn lại.")
+            {
+                ErrorCode = partial.ErrorCode,
+                FieldErrors = partial.FieldErrors
+            };
+        }
+
+        if (collectedCount == 0)
+            return ServiceResult<decimal>.Ok(0m, "Các khoản nợ phạt của độc giả đã được thu trước đó, không thu thêm.");
+
+        var message = $"Đã thu {Money(totalCollected)} tiền mặt, xóa nợ phạt của độc giả.";
+        if (alreadyPaidCount > 0)
+            message += $" {alreadyPaidCount} khoản đã được thu trước đó nên không thu lại.";
+        return ServiceResult<decimal>.Ok(totalCollected, message);
+    }
+
+    private static string Money(decimal amount) => string.Format(Vietnamese, "{0:N0} ₫", amount);
+
+    // ===== Chưa nối API (BE-307 Stretch) =====
 
     public Task<ServiceResult<LoanSummary>> GetSummaryAsync(CancellationToken cancellationToken = default)
         => _fallback.GetSummaryAsync(cancellationToken);
-
-    public Task<ServiceResult<decimal>> CollectFinesAsync(string memberId, CancellationToken cancellationToken = default)
-        => _fallback.CollectFinesAsync(memberId, cancellationToken);
 
     // ===== Phân trang nội bộ & Ánh xạ =====
 
