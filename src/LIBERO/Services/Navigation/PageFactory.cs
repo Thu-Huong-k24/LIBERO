@@ -10,6 +10,7 @@ using LIBERO.ViewModels.Pages;
 using LIBERO.ViewModels.Reader;
 using LIBERO.ViewModels.Reports;
 using LIBERO.ViewModels.Testing;
+using LIBERO.Services.Time;
 
 namespace LIBERO.Services.Navigation;
 
@@ -19,6 +20,7 @@ namespace LIBERO.Services.Navigation;
 /// </summary>
 public sealed class PageFactory : IPageFactory
 {
+    private readonly IClock _clock;
     private readonly ISessionContext _session;
     private readonly IToastService _toasts;
     private readonly IDialogService _dialogs;
@@ -53,8 +55,10 @@ public sealed class PageFactory : IPageFactory
         IReportExportService reportExport,
         IAuditLogService audit,
         ISystemSettingsService settings,
-        Func<INavigationService> navigation)
+        Func<INavigationService> navigation,
+        IClock? clock = null)
     {
+        _clock = clock ?? MockClock.Instance;
         _reports = reports;
         _reportExport = reportExport;
         _audit = audit;
@@ -130,8 +134,8 @@ public sealed class PageFactory : IPageFactory
     /// <summary>ViewModel thật của các màn hình Thủ thư (Giai đoạn 6); null nếu route chưa có màn hình thật cho vai trò này.</summary>
     private PageViewModelBase? CreateLibrarianPage(AppRoute route, object? parameter) => route switch
     {
-        AppRoute.Dashboard => new LibrarianDashboardViewModel(_books, _loans, _reservations, _session, _navigation()),
-        AppRoute.Desk => new DeskViewModel(_loans, _books, _reservations, _dialogs, _toasts, parameter is int tab ? tab : 0),
+        AppRoute.Dashboard => new LibrarianDashboardViewModel(_books, _loans, _reservations, _session, _navigation(), _clock),
+        AppRoute.Desk => new DeskViewModel(_loans, _books, _reservations, _dialogs, _toasts, parameter is int tab ? tab : 0, _clock),
         AppRoute.BookManagement => new ManageBooksViewModel(_books, _export, _files, _toasts, _navigation(), _dialogs),
         AppRoute.AddEditBook => new AddEditBookViewModel(_books, _files, _toasts, _navigation(), parameter as string),
         AppRoute.Reports => new ReportsViewModel(_reports, _reportExport, _files, _toasts),
@@ -151,11 +155,11 @@ public sealed class PageFactory : IPageFactory
     /// <summary>ViewModel thật của 5 màn hình Độc giả; null nếu route chưa có màn hình thật cho vai trò này.</summary>
     private PageViewModelBase? CreateReaderPage(AppRoute route, object? parameter) => route switch
     {
-        AppRoute.Dashboard => new ReaderDashboardViewModel(_books, _loans, _reservations, _session, _navigation()),
+        AppRoute.Dashboard => new ReaderDashboardViewModel(_books, _loans, _reservations, _session, _navigation(), _clock),
         AppRoute.Browse => new BrowseBooksViewModel(_books, _navigation(), parameter as string),
-        AppRoute.BookDetail => new BookDetailViewModel(_books, _reservations, _favorites, _session, _dialogs, _toasts, _navigation(), parameter),
-        AppRoute.Reservations => new ReservationsViewModel(_reservations, _session, _dialogs, _toasts, _navigation()),
-        AppRoute.MyLoans => new MyLoansViewModel(_loans, _session, _toasts, _navigation()),
+        AppRoute.BookDetail => new BookDetailViewModel(_books, _reservations, _favorites, _session, _dialogs, _toasts, _navigation(), parameter, _clock),
+        AppRoute.Reservations => new ReservationsViewModel(_reservations, _session, _dialogs, _toasts, _navigation(), _clock),
+        AppRoute.MyLoans => new MyLoansViewModel(_loans, _session, _toasts, _navigation(), _clock),
         AppRoute.Wishlist => new WishlistViewModel(_favorites, _books, _session, _toasts, _navigation()),
         AppRoute.Account => new AccountViewModel(_users, _loans, _session, _toasts),
         _ => null

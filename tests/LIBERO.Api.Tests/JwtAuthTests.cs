@@ -2,7 +2,7 @@ using Microsoft.Extensions.Configuration;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using LIBERO.Api.Auth;
+using LIBERO.Api.Security;
 using LIBERO.Api.Tests.Infrastructure;
 using LIBERO.Contracts.Common;
 using LIBERO.Contracts.Users;

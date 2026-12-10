@@ -1,7 +1,7 @@
 using System.Text;
 using Microsoft.Extensions.Options;
 
-namespace LIBERO.Api.Auth;
+namespace LIBERO.Api.Security;
 
 /// <summary>
 /// Cấu hình JWT (D-A3). <see cref="Key"/> là secret: lấy từ user-secrets hoặc biến môi trường

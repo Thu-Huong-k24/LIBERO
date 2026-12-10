@@ -1,7 +1,7 @@
 using System.Globalization;
 using LIBERO.Contracts.Users;
 
-namespace LIBERO.Api.Auth;
+namespace LIBERO.Api.Security;
 
 /// <summary>
 /// Người dùng hiện tại lấy từ JWT. Request không nhận UserId (NFR-06): service luôn dùng accessor này.

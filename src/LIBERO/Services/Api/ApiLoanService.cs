@@ -24,8 +24,6 @@ namespace LIBERO.Services.Api;
 /// <param name="books">Dịch vụ sách dùng để quét mã vạch bản sao thành <see cref="ScannedCopy"/> (<c>GET /api/books/lookup?barcode=</c>).</param>
 public sealed class ApiLoanService(ApiClient api, IBookService books, ILoanService? fallback = null) : ILoanService
 {
-    private const int FetchPageSize = 100;
-    private const int MaxPages = 50;
     private static readonly CultureInfo Vietnamese = new("vi-VN");
     private const string BookLevelMessage =
         "Đây là ISBN/mã đầu sách, không dùng để mượn hoặc trả. Hãy quét mã vạch dán trên từng bản sao (dạng LB-000123).";
@@ -295,10 +293,11 @@ public sealed class ApiLoanService(ApiClient api, IBookService books, ILoanServi
             return ServiceResult<decimal>.Fail("Nhập hoặc quét mã thẻ độc giả.");
 
         var encodedCode = Uri.EscapeDataString(userCode);
-        var fetched = await FetchAllPagesAsync<FineDto>(
-            page => $"api/fines?userCode={encodedCode}&status=Unpaid&page={page}&pageSize={FetchPageSize}",
+        var fetched = await ApiPaging.FetchAllAsync<FineDto>(
+            api,
+            page => $"api/fines?userCode={encodedCode}&status=Unpaid&page={page}&pageSize={ApiPaging.PageSize}",
             dto => dto.FineId,
-            $"Danh sách khoản phạt chưa thu của độc giả quá dài (hơn {MaxPages * FetchPageSize} khoản).",
+            $"Danh sách khoản phạt chưa thu của độc giả quá dài (hơn {ApiPaging.MaxItems} khoản).",
             cancellationToken);
         if (!fetched.IsSuccess)
             return fetched.Failure!.ToServiceResult<decimal>();
@@ -366,50 +365,21 @@ public sealed class ApiLoanService(ApiClient api, IBookService books, ILoanServi
     private Task<ApiResult<List<LoanDto>>> FetchAllLoansAsync(bool onlyActive, CancellationToken ct)
     {
         var activeQuery = onlyActive ? "&onlyActive=true" : string.Empty;
-        return FetchAllPagesAsync<LoanDto>(
-            page => $"api/loans/mine?page={page}&pageSize={FetchPageSize}{activeQuery}",
+        return ApiPaging.FetchAllAsync<LoanDto>(
+            api,
+            page => $"api/loans/mine?page={page}&pageSize={ApiPaging.PageSize}{activeQuery}",
             dto => dto.LoanId,
-            $"Danh sách phiếu mượn quá dài (hơn {MaxPages * FetchPageSize} phiếu). Vui lòng lọc theo trạng thái.",
+            $"Danh sách phiếu mượn quá dài (hơn {ApiPaging.MaxItems} phiếu). Vui lòng lọc theo trạng thái.",
             ct);
     }
 
     private Task<ApiResult<List<FineDto>>> FetchAllFinesAsync(CancellationToken ct)
-        => FetchAllPagesAsync<FineDto>(
-            page => $"api/fines/mine?page={page}&pageSize={FetchPageSize}",
+        => ApiPaging.FetchAllAsync<FineDto>(
+            api,
+            page => $"api/fines/mine?page={page}&pageSize={ApiPaging.PageSize}",
             dto => dto.FineId,
-            $"Danh sách khoản phạt quá dài (hơn {MaxPages * FetchPageSize} khoản).",
+            $"Danh sách khoản phạt quá dài (hơn {ApiPaging.MaxItems} khoản).",
             ct);
-
-    private async Task<ApiResult<List<TDto>>> FetchAllPagesAsync<TDto>(
-        Func<int, string> buildPath,
-        Func<TDto, int> getId,
-        string tooLongMessage,
-        CancellationToken ct)
-    {
-        var collected = new List<TDto>();
-        var received = 0;
-        var seen = new HashSet<int>();
-
-        for (var page = 1; page <= MaxPages; page++)
-        {
-            var result = await api.GetAsync<LIBERO.Contracts.Common.PagedResult<TDto>>(buildPath(page), ct);
-            if (!result.IsSuccess)
-                return ApiResult<List<TDto>>.Fail(result.Failure!);
-
-            var batch = result.Value!;
-            received += batch.Items.Count;
-            foreach (var item in batch.Items)
-            {
-                if (seen.Add(getId(item)))
-                    collected.Add(item);
-            }
-
-            if (batch.Items.Count == 0 || received >= batch.TotalCount)
-                return ApiResult<List<TDto>>.Ok(collected);
-        }
-
-        return ApiResult<List<TDto>>.Fail(new ApiFailure(ApiFailureKind.Unexpected, 0, tooLongMessage));
-    }
 
     private static string RenewalFailureReason(LoanDto dto)
     {
@@ -440,6 +410,7 @@ public sealed class ApiLoanService(ApiClient api, IBookService books, ILoanServi
         DueDate = dto.DueDate.LocalDateTime,
         ReturnDate = dto.ReturnDate?.LocalDateTime,
         Fine = dto.FineAmount,
+        OverdueDaysFromServer = dto.ReturnDate is null ? dto.OverdueDays : null,
         IsFinePaid = isFinePaid,
         FinePaidAt = finePaidAt,
         Status = MapStatus(dto.Status),

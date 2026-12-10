@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
-namespace LIBERO.Api.Auth;
+namespace LIBERO.Api.Security;
 
 /// <summary>Tên claim trong access token (D-A3): <c>sub</c> = UserId, <c>role</c> = <see cref="UserRole"/>, <c>jti</c>.</summary>
 public static class LiberoClaims

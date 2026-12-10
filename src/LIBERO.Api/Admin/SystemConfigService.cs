@@ -1,6 +1,6 @@
 using System.Net.Mail;
 using LIBERO.Api.Auditing;
-using LIBERO.Api.Auth;
+using LIBERO.Api.Security;
 using LIBERO.Api.Data;
 using LIBERO.Api.Domain;
 using LIBERO.Api.Middleware;
@@ -21,13 +21,10 @@ public interface ISystemConfigService
     /// <exception cref="ApiException">400 kèm <c>FieldErrors</c> khi giá trị ngoài khoảng của SRS 4.6.</exception>
     Task<SystemConfigDto> UpdateAsync(UpdateSystemConfigRequest request, CancellationToken ct = default);
 
-    /// <summary>CONTRACT_MAPPING #44, D-15: gửi email thử tới Admin đang đăng nhập bằng cấu hình <b>đã lưu</b>.</summary>
-    /// <exception cref="ApiException">502 <c>SMTP_TEST_FAILED</c> (UC-15 [E2]).</exception>
-    Task SendTestEmailAsync(CancellationToken ct = default);
 }
 
 /// <summary>
-/// BE-106, BE-107: cấu hình hệ thống của Admin. Tham số nghiệp vụ đọc qua <see cref="IBusinessParametersProvider"/> (cùng nguồn với mượn/đặt
+/// BE-106, BE-107: đọc và ghi cấu hình hệ thống của Admin (gửi email thử ở <see cref="SmtpTestService"/>). Tham số nghiệp vụ đọc qua <see cref="IBusinessParametersProvider"/> (cùng nguồn với mượn/đặt
 /// giữ, đọc mỗi giao dịch nên giá trị mới có hiệu lực cho giao dịch sau và không hồi tố, BR-35). SMTP đọc/ghi qua <see cref="SystemConfigStore"/>;
 /// App Password mã hóa bằng <see cref="ISecretProtector"/> trước khi lưu và không bao giờ trả ra hay ghi vào Audit Log (NFR-05, D-19).
 /// </summary>
@@ -36,8 +33,6 @@ public sealed class SystemConfigService(
     IBusinessParametersProvider parameters,
     SystemConfigStore store,
     ISecretProtector protector,
-    ISmtpSettingsProvider smtpSettings,
-    ISmtpMailer mailer,
     IAuditLogWriter audit,
     ICurrentUser currentUser) : ISystemConfigService
 {
@@ -46,9 +41,6 @@ public sealed class SystemConfigService(
     public const int LoanDaysMax = 90;
     public const int ReserveHoursMax = 168;
     public const int AppPasswordMaxLength = 256;
-
-    public const string TestEmailSubject = "Email thử từ hệ thống LIBERO";
-    public const string SmtpTestFailedPrefix = "Gửi email thử thất bại: ";
 
     public async Task<SystemConfigDto> GetAsync(CancellationToken ct = default)
     {
@@ -88,41 +80,6 @@ public sealed class SystemConfigService(
         }
 
         return await GetAsync(ct);
-    }
-
-    public async Task SendTestEmailAsync(CancellationToken ct = default)
-    {
-        var adminId = (long)currentUser.UserId;
-        var recipient = await db.Users.AsNoTracking().Where(u => u.UserId == adminId).Select(u => u.Email).FirstOrDefaultAsync(ct)
-                        ?? throw ApiException.Unauthorized();
-
-        string? failure = null;
-        try
-        {
-            var settings = await smtpSettings.GetAsync(ct);
-            await mailer.SendAsync(settings, new EmailMessage(recipient, TestEmailSubject,
-                "Đây là email thử do Quản trị viên gửi từ màn Cấu hình hệ thống của LIBERO.\n" +
-                "Nhận được email này nghĩa là cấu hình SMTP đã lưu hoạt động đúng.",
-                UserId: currentUser.UserId), ct);
-        }
-        catch (SmtpDeliveryException ex)
-        {
-            failure = ex.Message;
-        }
-        catch (ArgumentException)
-        {
-            failure = "Email của tài khoản Admin không hợp lệ.";
-        }
-
-        audit.Add(new AuditEntry(AuditActions.SmtpTestSent, "SystemConfig", "Smtp", new
-        {
-            result = failure is null ? "Thành công" : "Thất bại",
-            note = failure
-        }));
-        await db.SaveChangesAsync(ct);
-
-        if (failure is not null)
-            throw ApiException.BadGateway(ApiErrorCodes.SmtpTestFailed, SmtpTestFailedPrefix + failure);
     }
 
     private async Task ApplyBusinessAsync(UpdateBusinessParametersRequest request, Dictionary<string, object> changes, CancellationToken ct)
@@ -198,8 +155,7 @@ public sealed class SystemConfigService(
         if (s.Port is < 1 or > 65535)
             errors["Smtp.Port"] = ["Cổng SMTP phải từ 1 đến 65535."];
         var sender = s.SenderEmail?.Trim() ?? string.Empty;
-        if (sender.Length == 0 || sender.Length > ValidationLimits.EmailMaxLength
-            || !MailAddress.TryCreate(sender, out var parsed) || parsed.Address != sender)
+        if (!EmailAddressRules.IsValid(sender, ValidationLimits.EmailMaxLength))
             errors["Smtp.SenderEmail"] = ["Email gửi không hợp lệ."];
         if (s.AppPassword is { Length: > AppPasswordMaxLength })
             errors["Smtp.AppPassword"] = [$"App Password tối đa {AppPasswordMaxLength} ký tự."];

@@ -10,8 +10,9 @@ using LIBERO.Contracts.Common;
 using LIBERO.Contracts.Notifications;
 using LIBERO.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
+using LIBERO.Api.Security;
 
-namespace LIBERO.Api.Auth;
+namespace LIBERO.Api.Accounts;
 
 public interface ILoginService
 {

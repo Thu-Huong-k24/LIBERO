@@ -3,6 +3,7 @@ using MailKit.Net.Smtp;
 using MailKit.Security;
 using MimeKit;
 using MailAddress = System.Net.Mail.MailAddress;
+using LIBERO.Api.Domain;
 
 namespace LIBERO.Api.Notifications;
 
@@ -88,8 +89,7 @@ public sealed partial class MailKitSmtpMailer(ILogger<MailKitSmtpMailer> logger)
     public static bool IsConfigured(SmtpSettings settings)
         => !string.IsNullOrWhiteSpace(settings.Host)
            && settings.Port is >= 1 and <= 65535
-           && !string.IsNullOrWhiteSpace(settings.SenderEmail)
-           && MailAddress.TryCreate(settings.SenderEmail.Trim(), out _);
+           && EmailAddressRules.IsValid(settings.SenderEmail);
 
     /// <summary>Không mã hóa khi tắt SSL; cổng 465 dùng SSL ngay khi kết nối; còn lại bắt buộc STARTTLS (không lặng lẽ gửi bản rõ).</summary>
     public static SecureSocketOptions ResolveSecurity(bool enableSsl, int port)

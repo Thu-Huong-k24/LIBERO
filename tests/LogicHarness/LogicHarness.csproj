@@ -32,6 +32,7 @@
     <Compile Include="$(LiberoSrc)/Services/Dialogs/IDialogService.cs" />
     <Compile Include="$(LiberoSrc)/Services/Dialogs/IFileDialogService.cs" />
     <Compile Include="$(LiberoSrc)/Services/Session/*.cs" />
+    <Compile Include="$(LiberoSrc)/Services/Time/*.cs" />
     <Compile Include="$(LiberoSrc)/Services/Auth/*.cs" />
     <Compile Include="$(LiberoSrc)/Services/Api/*.cs" />
     <Compile Include="$(LiberoSrc)/ViewModels/Auth/AuthFormViewModelBase.cs" />

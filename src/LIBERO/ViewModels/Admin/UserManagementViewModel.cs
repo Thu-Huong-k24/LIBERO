@@ -17,7 +17,7 @@ namespace LIBERO.ViewModels.Admin;
 /// Quản lý người dùng (UC-18..UC-21, BR-26..BR-34): tìm kiếm, lọc vai trò / trạng thái, phân trang, thêm, sửa (gồm đổi vai trò),
 /// khóa (bắt buộc lý do, không tự khóa) và mở khóa. Luật nghiệp vụ nằm ở IUserService; ViewModel chỉ điều phối hộp thoại.
 /// </summary>
-public sealed class UserManagementViewModel : AsyncPageViewModelBase
+public sealed class UserManagementViewModel : PagedPageViewModelBase
 {
     private static readonly IReadOnlyList<FilterOption<UserRole?>> RoleFilters = new[]
     {
@@ -42,12 +42,10 @@ public sealed class UserManagementViewModel : AsyncPageViewModelBase
     private string _keyword = string.Empty;
     private FilterOption<UserRole?> _role = RoleFilters[0];
     private FilterOption<AccountStatus?> _status = StatusFilters[0];
-    private int _currentPage = 1;
-    private int _pageSize = 8;
-    private int _totalCount;
     private UserSummary _summary = new(0, 0);
 
     public UserManagementViewModel(IUserService users, IDialogService dialogs, IToastService toasts, ISessionContext session)
+        : base(pageSize: 8)
     {
         _users = users;
         _dialogs = dialogs;
@@ -88,33 +86,7 @@ public sealed class UserManagementViewModel : AsyncPageViewModelBase
         set { if (value != null && SetProperty(ref _status, value)) ResetPageAndReload(); }
     }
 
-    public int CurrentPage
-    {
-        get => _currentPage;
-        set { if (SetProperty(ref _currentPage, value)) StartLoad(); }
-    }
-
-    public int PageSize
-    {
-        get => _pageSize;
-        set
-        {
-            if (SetProperty(ref _pageSize, value))
-            {
-                _currentPage = 1;
-                OnPropertyChanged(nameof(CurrentPage));
-                StartLoad();
-            }
-        }
-    }
-
-    public int TotalCount
-    {
-        get => _totalCount;
-        private set { if (SetProperty(ref _totalCount, value)) OnPropertyChanged(nameof(ResultText)); }
-    }
-
-    public string ResultText => $"{TotalCount} người dùng";
+    public override string ResultText => $"{TotalCount} người dùng";
     public string TotalUsersText => _summary.TotalUsers.ToString("N0");
     public string LockedUsersText => _summary.LockedUsers.ToString("N0");
     public bool IsEmpty => !IsLoading && !HasError && Rows.Count == 0;
@@ -124,7 +96,7 @@ public sealed class UserManagementViewModel : AsyncPageViewModelBase
     protected override async Task LoadCoreAsync(CancellationToken cancellationToken)
     {
         var summaryTask = _users.GetSummaryAsync(cancellationToken);
-        var pageTask = _users.GetUsersAsync(new UserQuery(_keyword, _role.Value, _status.Value, _currentPage, _pageSize), cancellationToken);
+        var pageTask = _users.GetUsersAsync(new UserQuery(_keyword, _role.Value, _status.Value, CurrentPageValue, PageSizeValue), cancellationToken);
         await Task.WhenAll(summaryTask, pageTask);
         cancellationToken.ThrowIfCancellationRequested();
         _summary = summaryTask.Result.ValueOrThrow();
@@ -135,12 +107,7 @@ public sealed class UserManagementViewModel : AsyncPageViewModelBase
             Rows.Add(new UserRowViewModel(user, string.Equals(user.Id, _session.UserId, StringComparison.OrdinalIgnoreCase)));
         }
 
-        TotalCount = result.TotalCount;
-        if (_currentPage != result.Page)
-        {
-            _currentPage = result.Page;
-            OnPropertyChanged(nameof(CurrentPage));
-        }
+        ApplyPageResult(result.Page, result.TotalCount);
 
         OnPropertyChanged(nameof(TotalUsersText));
         OnPropertyChanged(nameof(LockedUsersText));
@@ -195,13 +162,6 @@ public sealed class UserManagementViewModel : AsyncPageViewModelBase
         OnPropertyChanged(nameof(Keyword));
         if (push) PushSearchText(value);
         ResetPageAndReload();
-    }
-
-    private void ResetPageAndReload()
-    {
-        _currentPage = 1;
-        OnPropertyChanged(nameof(CurrentPage));
-        StartLoad();
     }
 
     private void ClearFilters()

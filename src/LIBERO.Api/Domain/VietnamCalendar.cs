@@ -13,6 +13,10 @@ public static class VietnamCalendar
     public static DateOnly ToLocalDate(DateTimeOffset instant)
         => DateOnly.FromDateTime(instant.UtcDateTime.Add(Offset));
 
+    /// <summary>Thời điểm UTC của 00:00 giờ Việt Nam ngày <paramref name="date"/>.</summary>
+    public static DateTimeOffset StartOfDayUtc(DateOnly date)
+        => new DateTimeOffset(date.ToDateTime(TimeOnly.MinValue), Offset).ToUniversalTime();
+
     /// <summary>Số ngày lịch từ <paramref name="from"/> đến <paramref name="to"/> (âm nếu <paramref name="to"/> sớm hơn).</summary>
     public static int DaysBetween(DateTimeOffset from, DateTimeOffset to)
         => ToLocalDate(to).DayNumber - ToLocalDate(from).DayNumber;

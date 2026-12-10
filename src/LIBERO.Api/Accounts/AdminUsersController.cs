@@ -2,8 +2,9 @@ using LIBERO.Contracts.Common;
 using LIBERO.Contracts.Users;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LIBERO.Api.Security;
 
-namespace LIBERO.Api.Auth;
+namespace LIBERO.Api.Accounts;
 
 /// <summary>Quản lý người dùng của Admin (CONTRACT_MAPPING #9–#12, UC-04). BE-105: danh sách, tạo, sửa/đổi vai trò, khóa/mở khóa.</summary>
 [ApiController]

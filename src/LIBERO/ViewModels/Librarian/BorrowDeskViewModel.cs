@@ -7,6 +7,7 @@ using LIBERO.Services.Dialogs;
 using LIBERO.Services.Toasts;
 using LIBERO.ViewModels.Base;
 using LIBERO.ViewModels.Reader;
+using LIBERO.Services.Time;
 
 namespace LIBERO.ViewModels.Librarian;
 
@@ -17,6 +18,7 @@ namespace LIBERO.ViewModels.Librarian;
 /// </summary>
 public sealed class BorrowDeskViewModel : ViewModelBase
 {
+    private readonly IClock _clock;
     private readonly ILoanService _loans;
     private readonly IToastService _toasts;
     private readonly IDialogService? _dialogs;
@@ -26,8 +28,9 @@ public sealed class BorrowDeskViewModel : ViewModelBase
     private BorrowEligibility? _eligibility;
     private bool _isBusy;
 
-    public BorrowDeskViewModel(ILoanService loans, IToastService toasts, IDialogService? dialogs = null)
+    public BorrowDeskViewModel(ILoanService loans, IToastService toasts, IDialogService? dialogs = null, IClock? clock = null)
     {
+        _clock = clock ?? MockClock.Instance;
         _loans = loans;
         _toasts = toasts;
         _dialogs = dialogs;
@@ -128,7 +131,7 @@ public sealed class BorrowDeskViewModel : ViewModelBase
 
     public int CartCount => Cart.Count;
 
-    public string DueDateText => ReaderText.Date(MockDataSeed.Now.Date.AddDays(LoanPolicy.LoanDays));
+    public string DueDateText => ReaderText.Date(_clock.Now.Date.AddDays(LoanPolicy.LoanDays));
 
     public string LoanPeriodText => $"{LoanPolicy.LoanDays} ngày";
 

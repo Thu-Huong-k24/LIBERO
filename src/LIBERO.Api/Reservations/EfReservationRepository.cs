@@ -12,71 +12,14 @@ namespace LIBERO.Api.Reservations;
 /// Cài đặt PostgreSQL/EF Core cho <see cref="IReservationRepository"/> (BE-301, BR-38, BR-39).
 /// Dùng <see cref="RowLockExtensions"/> để khóa hàng theo thứ tự chuẩn: bản sao → đơn → đầu sách.
 /// </summary>
-public sealed class EfReservationRepository(LiberoDbContext db) : EfUnitOfWork(db), IReservationRepository
+public sealed class EfReservationRepository(LiberoDbContext db) : CirculationRepositoryBase(db), IReservationRepository
 {
-    private readonly Dictionary<CopyRecord, BookCopy> _trackedCopies = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<BookRecord, Book> _trackedBooks = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<ReservationRecord, Reservation> _trackedReservations = new(ReferenceEqualityComparer.Instance);
     private readonly List<(ReservationRecord Record, Reservation Entity)> _pendingReservations = [];
 
-    public async Task<ReaderRecord?> FindReaderAsync(int userId, CancellationToken ct = default)
+    public Task<ReaderRecord?> FindReaderAsync(int userId, CancellationToken ct = default)
     {
         var dbUserId = IdConversion.ToDb(userId);
-        var row = await Db.Users
-            .AsNoTracking()
-            .Where(u => u.UserId == dbUserId)
-            .Select(u => new
-            {
-                u.UserId,
-                u.UserCode,
-                u.FullName,
-                u.Email,
-                u.Status,
-                UnpaidFineAmount = Db.Fines
-                    .Where(f => f.Status == FineStatus.Unpaid && f.Loan!.UserId == u.UserId)
-                    .Sum(f => (decimal?)f.Amount) ?? 0m
-            })
-            .SingleOrDefaultAsync(ct);
-
-        if (row is null) return null;
-
-        return new ReaderRecord
-        {
-            UserId = IdConversion.ToContract(row.UserId),
-            UserCode = row.UserCode,
-            FullName = row.FullName,
-            Email = row.Email,
-            Status = row.Status,
-            UnpaidFineAmount = row.UnpaidFineAmount
-        };
-    }
-
-    public async Task<BookRecord?> FindBookAsync(int bookId, CancellationToken ct = default)
-    {
-        var dbBookId = IdConversion.ToDb(bookId);
-        var row = await Db.Books
-            .AsNoTracking()
-            .Where(b => b.BookId == dbBookId)
-            .Select(b => new
-            {
-                b.BookId,
-                b.Title,
-                b.Price,
-                b.IsActive,
-                b.TotalCopies,
-                b.AvailableCopies
-            })
-            .SingleOrDefaultAsync(ct);
-
-        return row is null ? null : new BookRecord
-        {
-            BookId = IdConversion.ToContract(row.BookId),
-            Title = row.Title,
-            Price = row.Price,
-            IsActive = row.IsActive,
-            TotalCopies = row.TotalCopies,
-            AvailableCopies = row.AvailableCopies
-        };
+        return ReadReaderAsync(Db.Users.Where(u => u.UserId == dbUserId), ct);
     }
 
     public async Task<IReadOnlyList<CopyRecord>> LockCopiesOfBookAsync(int bookId, CancellationToken ct = default)
@@ -165,108 +108,15 @@ public sealed class EfReservationRepository(LiberoDbContext db) : EfUnitOfWork(d
         return Task.CompletedTask;
     }
 
-    public override async Task SaveChangesAsync(CancellationToken ct = default)
+    protected override void AfterSaved()
     {
-        foreach (var (record, entity) in _trackedCopies)
-        {
-            entity.Status = record.Status;
-            entity.ConditionStatus = record.Condition;
-        }
-
-        foreach (var (record, entity) in _trackedBooks)
-        {
-            entity.IsActive = record.IsActive;
-            entity.TotalCopies = record.TotalCopies;
-            entity.AvailableCopies = record.AvailableCopies;
-        }
-
-        foreach (var (record, entity) in _trackedReservations)
-        {
-            entity.Status = record.Status;
-            switch (record.Status)
-            {
-                case ReservationStatus.Pending:
-                    entity.ConfirmedBy = null;
-                    entity.ConfirmedAt = null;
-                    entity.ClosedAt = null;
-                    break;
-                case ReservationStatus.Confirmed:
-                    entity.ConfirmedBy = record.ConfirmedBy is { } confirmedBy ? IdConversion.ToDb(confirmedBy) : null;
-                    entity.ConfirmedAt = record.ProcessedAt;
-                    entity.ClosedAt = null;
-                    break;
-                default:
-                    entity.ClosedAt = record.ProcessedAt;
-                    break;
-            }
-        }
-
-        await base.SaveChangesAsync(ct);
-
         foreach (var (record, entity) in _pendingReservations)
         {
             record.ReservationId = IdConversion.ToContract(entity.ReservationId);
-            _trackedReservations[record] = entity;
+            TrackReservation(record, entity);
         }
         _pendingReservations.Clear();
     }
 
-    protected override void ResetTracking()
-    {
-        _trackedCopies.Clear();
-        _trackedBooks.Clear();
-        _trackedReservations.Clear();
-        _pendingReservations.Clear();
-    }
-
-    private CopyRecord TrackCopy(BookCopy entity)
-    {
-        var record = new CopyRecord
-        {
-            BookCopyId = IdConversion.ToContract(entity.BookCopyId),
-            BookId = IdConversion.ToContract(entity.BookId),
-            Barcode = entity.Barcode,
-            Status = entity.Status,
-            Condition = entity.ConditionStatus
-        };
-        _trackedCopies[record] = entity;
-        return record;
-    }
-
-    private BookRecord TrackBook(Book entity)
-    {
-        var record = new BookRecord
-        {
-            BookId = IdConversion.ToContract(entity.BookId),
-            Title = entity.Title,
-            Price = entity.Price,
-            IsActive = entity.IsActive,
-            TotalCopies = entity.TotalCopies,
-            AvailableCopies = entity.AvailableCopies
-        };
-        _trackedBooks[record] = entity;
-        return record;
-    }
-
-    private ReservationRecord TrackReservation(Reservation entity)
-    {
-        var record = ToReservationRecord(entity);
-        _trackedReservations[record] = entity;
-        return record;
-    }
-
-    private static ReservationRecord ToReservationRecord(Reservation entity) => new()
-    {
-        ReservationId = IdConversion.ToContract(entity.ReservationId),
-        Code = entity.ReservationCode,
-        ReaderId = IdConversion.ToContract(entity.UserId),
-        BookId = IdConversion.ToContract(entity.BookId),
-        BookCopyId = entity.BookCopyId is { } copyId ? IdConversion.ToContract(copyId) : 0,
-        Status = entity.Status,
-        ReservedAt = entity.ReservedAt,
-        ExpiresAt = entity.ExpirationDate,
-        ConfirmedBy = entity.ConfirmedBy is { } confirmedBy ? IdConversion.ToContract(confirmedBy) : null,
-        ProcessedAt = entity.ClosedAt ?? entity.ConfirmedAt
-    };
+    protected override void ResetOwnTracking() => _pendingReservations.Clear();
 }
-

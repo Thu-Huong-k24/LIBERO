@@ -9,16 +9,18 @@ using LIBERO.Services.Session;
 using LIBERO.ViewModels.Base;
 using LIBERO.ViewModels.Pages;
 using LIBERO.ViewModels.Reader;
+using LIBERO.Services.Time;
 
 namespace LIBERO.ViewModels.Librarian;
 
 /// <summary>
 /// Tổng quan Thủ thư: lời chào, 4 thẻ số liệu (lượt mượn / trả hôm nay, đơn giữ chờ xác nhận, sách quá hạn), thao tác nhanh,
 /// đơn đặt giữ chờ xác nhận và sách sắp hết kho. Mọi số liệu tính từ dữ liệu mock hiện hành nên khớp với các màn hình khác
-/// và đổi theo khi thủ thư thao tác; "hôm nay" là ngày của đồng hồ mock (MockDataSeed.Now).
+/// và đổi theo khi thủ thư thao tác; "hôm nay" là ngày của đồng hồ mock (_clock.Now).
 /// </summary>
 public sealed class LibrarianDashboardViewModel : AsyncPageViewModelBase
 {
+    private readonly IClock _clock;
     private const int LowStockThreshold = 3;
 
     private readonly IBookService _books;
@@ -37,8 +39,10 @@ public sealed class LibrarianDashboardViewModel : AsyncPageViewModelBase
         ILoanService loans,
         IReservationService reservations,
         ISessionContext session,
-        INavigationService navigation)
+        INavigationService navigation,
+        IClock? clock = null)
     {
+        _clock = clock ?? MockClock.Instance;
         _books = books;
         _loans = loans;
         _reservations = reservations;
@@ -117,7 +121,7 @@ public sealed class LibrarianDashboardViewModel : AsyncPageViewModelBase
         _returnedToday = summary.ReturnedToday;
         _overdue = summary.OverdueLoans;
 
-        var now = MockDataSeed.Now;
+        var now = _clock.Now;
         var pending = reservationsTask.Result.ValueOrThrow()
             .Where(r => r.Status == ReservationStatus.Pending)
             .Select(r => new ReservationRowViewModel(r, now))
