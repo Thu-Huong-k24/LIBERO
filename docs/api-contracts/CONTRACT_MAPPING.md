@@ -55,7 +55,7 @@
 | 42 | GET | `/api/admin/config` | Admin | SDD | — | SystemConfigDto | 401; 403 | 1 (đọc) | Đã triển khai |  |
 | 43 | PUT | `/api/admin/config` | Admin | SDD | UpdateSystemConfigRequest | SystemConfigDto | 400; 403 | 3 | Đã triển khai |  |
 | 44 | POST | `/api/admin/config/smtp-test` | Admin | SDD | — (không body) | 200 trống | 401; 403; 502 SMTP_TEST_FAILED | 3 | Đã triển khai | D-15 |
-| 45 | GET | `/api/admin/audit-logs` | Admin | SDD | PagedQuery | PagedResult<AuditLogDto> | 401; 403 | 3 | Chưa triển khai | D-16 |
+| 45 | GET | `/api/admin/audit-logs` | Admin | SDD | PagedQuery | PagedResult<AuditLogDto> | 401; 403 | 3 | Đã triển khai | D-16 |
 | 46 | GET | `/api/notifications` | All | SDD | NotificationQuery | NotificationListDto | 401 | 2 | Chưa triển khai | D-17 |
 | 47 | PUT | `/api/notifications/{id}/read` | All | SDD | — | 200 trống | 401; 404 | 2 | Chưa triển khai |  |
 | 48 | PUT | `/api/notifications/read-all` | All | SDD | — | 200 trống | 401 | 2 | Chưa triển khai |  |

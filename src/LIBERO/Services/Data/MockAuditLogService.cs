@@ -4,9 +4,11 @@ using LIBERO.Models;
 
 namespace LIBERO.Services.Data;
 
-public sealed class MockAuditLogService : IAuditLogService
+public sealed class MockAuditLogService : IAuditLogService, IDataSourceInfo
 {
     private static readonly TimeSpan Latency = TimeSpan.FromMilliseconds(150);
+
+    public string? SourceNote => "Dữ liệu hiện là dữ liệu mẫu trong bộ nhớ, sẽ mất khi đóng ứng dụng.";
 
     public async Task<ServiceResult<PagedResult<AuditLogEntry>>> GetEntriesAsync(AuditQuery query, CancellationToken cancellationToken = default)
     {

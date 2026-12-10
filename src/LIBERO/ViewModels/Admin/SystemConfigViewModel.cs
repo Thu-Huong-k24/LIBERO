@@ -145,7 +145,7 @@ public sealed class SystemConfigViewModel : PagedPageViewModelBase
 
     public override string ResultText => $"{TotalCount} dòng nhật ký";
     public bool IsAuditEmpty => !IsLoading && !HasError && AuditRows.Count == 0;
-    public string AuditNotice => "Nhật ký chỉ đọc: không thể sửa hoặc xóa (BR-36). Dữ liệu hiện là dữ liệu mẫu trong bộ nhớ, sẽ mất khi đóng ứng dụng.";
+    public string AuditNotice => "Nhật ký chỉ đọc: không thể sửa hoặc xóa (BR-36)." + ((_audit as IDataSourceInfo)?.SourceNote is { } note ? " " + note : string.Empty);
 
     protected override void OnLoadingChanged() => OnPropertyChanged(nameof(IsAuditEmpty));
 

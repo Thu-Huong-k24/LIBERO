@@ -8,6 +8,7 @@ public static class AuditingExtensions
     {
         services.AddHttpContextAccessor();
         services.TryAddScoped<IAuditLogWriter, AuditLogWriter>();
+        services.TryAddScoped<IAuditLogQueries, AuditLogQueries>();
         return services;
     }
 }
