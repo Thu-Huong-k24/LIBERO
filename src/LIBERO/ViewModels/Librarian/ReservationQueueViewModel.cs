@@ -8,6 +8,7 @@ using LIBERO.Services.Toasts;
 using LIBERO.ViewModels.Base;
 using LIBERO.ViewModels.Pages;
 using LIBERO.ViewModels.Reader;
+using LIBERO.Services.Time;
 
 namespace LIBERO.ViewModels.Librarian;
 
@@ -18,6 +19,7 @@ namespace LIBERO.ViewModels.Librarian;
 /// </summary>
 public sealed class ReservationQueueViewModel : AsyncPageViewModelBase
 {
+    private readonly IClock _clock;
     private readonly IReservationService _reservations;
     private readonly IDialogService _dialogs;
     private readonly IToastService _toasts;
@@ -25,8 +27,9 @@ public sealed class ReservationQueueViewModel : AsyncPageViewModelBase
     private string _keyword = string.Empty;
     private int _pendingCount;
 
-    public ReservationQueueViewModel(IReservationService reservations, IDialogService dialogs, IToastService toasts)
+    public ReservationQueueViewModel(IReservationService reservations, IDialogService dialogs, IToastService toasts, IClock? clock = null)
     {
+        _clock = clock ?? MockClock.Instance;
         _reservations = reservations;
         _dialogs = dialogs;
         _toasts = toasts;
@@ -78,7 +81,7 @@ public sealed class ReservationQueueViewModel : AsyncPageViewModelBase
         Rows.Clear();
         foreach (var reservation in items)
         {
-            Rows.Add(new ReservationRowViewModel(reservation, MockDataSeed.Now));
+            Rows.Add(new ReservationRowViewModel(reservation, _clock.Now));
         }
 
         PendingCount = Rows.Count(r => r.CanProcess);

@@ -8,7 +8,7 @@ using LIBERO.Contracts.Users;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 
-namespace LIBERO.Api.Auth;
+namespace LIBERO.Api.Security;
 
 /// <summary>Trạng thái và vai trò hiện tại của một tài khoản, đọc từ nguồn dữ liệu thật.</summary>
 public sealed record AccountState(UserStatus Status, UserRole Role);

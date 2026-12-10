@@ -1,6 +1,6 @@
 using LIBERO.Contracts.Users;
 
-namespace LIBERO.Api.Auth;
+namespace LIBERO.Api.Security;
 
 /// <summary>
 /// Policy phân quyền theo vai trò (BR-32), khớp cột "Quyền" trong CONTRACT_MAPPING. Dùng

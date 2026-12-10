@@ -1,6 +1,6 @@
+using System.Linq.Expressions;
 using LIBERO.Api.Data;
 using LIBERO.Api.Data.Entities;
-using LIBERO.Api.Domain;
 using LIBERO.Api.Persistence;
 using LIBERO.Contracts.Books;
 using LIBERO.Contracts.Reservations;
@@ -15,47 +15,17 @@ namespace LIBERO.Api.Loans;
 /// khóa/ghi phiếu mượn (#33), xem trước và xác nhận trả sách/tính phạt (#34–#35).
 /// Thứ tự khóa (BR-38): độc giả → bản sao (tăng dần) → đơn đặt giữ/phiếu → đầu sách (tăng dần).
 /// </summary>
-public sealed class EfLoanRepository(LiberoDbContext db) : EfUnitOfWork(db), ILoanRepository
+public sealed class EfLoanRepository(LiberoDbContext db) : CirculationRepositoryBase(db), ILoanRepository
 {
-    private readonly Dictionary<CopyRecord, BookCopy> _trackedCopies = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<BookRecord, Book> _trackedBooks = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<ReservationRecord, Reservation> _trackedReservations = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<LoanRecord, Loan> _trackedLoans = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<FineRecord, Fine> _trackedFines = new(ReferenceEqualityComparer.Instance);
     private readonly List<(LoanRecord Record, Loan Entity)> _pendingLoans = [];
     private readonly List<(FineRecord Record, Fine Entity)> _pendingFines = [];
 
-    public async Task<ReaderRecord?> FindReaderByCodeAsync(string userCode, CancellationToken ct = default)
+    public Task<ReaderRecord?> FindReaderByCodeAsync(string userCode, CancellationToken ct = default)
     {
         var normalized = userCode.Trim().ToLowerInvariant();
-        var row = await Db.Users
-            .AsNoTracking()
-            .Where(u => u.Role == UserRole.Reader && u.UserCode.ToLower() == normalized)
-            .OrderBy(u => u.UserId)
-            .Select(u => new
-            {
-                u.UserId,
-                u.UserCode,
-                u.FullName,
-                u.Email,
-                u.Status,
-                UnpaidFineAmount = Db.Fines
-                    .Where(f => f.Status == FineStatus.Unpaid && f.Loan!.UserId == u.UserId)
-                    .Sum(f => (decimal?)f.Amount) ?? 0m
-            })
-            .FirstOrDefaultAsync(ct);
-
-        return row is null
-            ? null
-            : new ReaderRecord
-            {
-                UserId = IdConversion.ToContract(row.UserId),
-                UserCode = row.UserCode,
-                FullName = row.FullName,
-                Email = row.Email,
-                Status = row.Status,
-                UnpaidFineAmount = row.UnpaidFineAmount
-            };
+        return ReadReaderAsync(Db.Users.Where(u => u.Role == UserRole.Reader && u.UserCode.ToLower() == normalized), ct);
     }
 
     public async Task<IReadOnlyList<LoanRecord>> GetOpenLoansAsync(int readerId, CancellationToken ct = default)
@@ -65,38 +35,10 @@ public sealed class EfLoanRepository(LiberoDbContext db) : EfUnitOfWork(db), ILo
             .AsNoTracking()
             .Where(l => l.UserId == dbUserId && (l.Status == LoanStatus.Borrowed || l.Status == LoanStatus.Overdue))
             .OrderBy(l => l.LoanId)
-            .Select(l => new
-            {
-                l.LoanId,
-                l.LoanCode,
-                l.UserId,
-                l.BookCopyId,
-                BookId = l.BookCopy!.BookId,
-                l.ReservationId,
-                l.BorrowDate,
-                l.DueDate,
-                l.RenewCount,
-                l.Status,
-                l.ReturnDate,
-                l.ReturnCondition
-            })
+            .Select(ToRow)
             .ToListAsync(ct);
 
-        return rows.Select(l => new LoanRecord
-        {
-            LoanId = IdConversion.ToContract(l.LoanId),
-            Code = l.LoanCode,
-            ReaderId = IdConversion.ToContract(l.UserId),
-            BookCopyId = IdConversion.ToContract(l.BookCopyId),
-            BookId = IdConversion.ToContract(l.BookId),
-            ReservationId = l.ReservationId is { } resId ? IdConversion.ToContract(resId) : null,
-            BorrowDate = l.BorrowDate,
-            DueDate = l.DueDate,
-            RenewCount = l.RenewCount,
-            Status = l.Status,
-            ReturnDate = l.ReturnDate,
-            ReturnCondition = l.ReturnCondition
-        }).ToList();
+        return rows.Select(ToRecord).ToList();
     }
 
     public async Task<ReaderRecord?> LockReaderAsync(int userId, CancellationToken ct = default)
@@ -105,33 +47,7 @@ public sealed class EfLoanRepository(LiberoDbContext db) : EfUnitOfWork(db), ILo
         if (!await Db.LockReaderRowAsync(dbUserId, ct)) return null;
 
         // Đọc sau khi khóa: nợ phạt và trạng thái tài khoản phải là giá trị hiện tại (BR-12).
-        var row = await Db.Users
-            .AsNoTracking()
-            .Where(u => u.UserId == dbUserId)
-            .Select(u => new
-            {
-                u.UserId,
-                u.UserCode,
-                u.FullName,
-                u.Email,
-                u.Status,
-                UnpaidFineAmount = Db.Fines
-                    .Where(f => f.Status == FineStatus.Unpaid && f.Loan!.UserId == u.UserId)
-                    .Sum(f => (decimal?)f.Amount) ?? 0m
-            })
-            .SingleOrDefaultAsync(ct);
-
-        return row is null
-            ? null
-            : new ReaderRecord
-            {
-                UserId = IdConversion.ToContract(row.UserId),
-                UserCode = row.UserCode,
-                FullName = row.FullName,
-                Email = row.Email,
-                Status = row.Status,
-                UnpaidFineAmount = row.UnpaidFineAmount
-            };
+        return await ReadReaderAsync(Db.Users.Where(u => u.UserId == dbUserId), ct);
     }
 
     public async Task<IReadOnlyList<CopyRecord>> LockCopiesAsync(IReadOnlyCollection<int> bookCopyIds, CancellationToken ct = default)
@@ -143,23 +59,7 @@ public sealed class EfLoanRepository(LiberoDbContext db) : EfUnitOfWork(db), ILo
     public async Task<ReservationRecord?> LockOpenReservationOfCopyAsync(int bookCopyId, CancellationToken ct = default)
     {
         var entity = await Db.LockOpenReservationOfCopyAsync(IdConversion.ToDb(bookCopyId), ct);
-        if (entity is null) return null;
-
-        var record = new ReservationRecord
-        {
-            ReservationId = IdConversion.ToContract(entity.ReservationId),
-            Code = entity.ReservationCode,
-            ReaderId = IdConversion.ToContract(entity.UserId),
-            BookId = IdConversion.ToContract(entity.BookId),
-            BookCopyId = entity.BookCopyId is { } copyId ? IdConversion.ToContract(copyId) : 0,
-            Status = entity.Status,
-            ReservedAt = entity.ReservedAt,
-            ExpiresAt = entity.ExpirationDate,
-            ConfirmedBy = entity.ConfirmedBy is { } confirmedBy ? IdConversion.ToContract(confirmedBy) : null,
-            ProcessedAt = entity.ClosedAt ?? entity.ConfirmedAt
-        };
-        _trackedReservations[record] = entity;
-        return record;
+        return entity is null ? null : TrackReservation(entity);
     }
 
     public async Task<IReadOnlyList<BookRecord>> LockBooksAsync(IReadOnlyCollection<int> bookIds, CancellationToken ct = default)
@@ -195,133 +95,6 @@ public sealed class EfLoanRepository(LiberoDbContext db) : EfUnitOfWork(db), ILo
         return Task.CompletedTask;
     }
 
-    public override async Task SaveChangesAsync(CancellationToken ct = default)
-    {
-        foreach (var (record, entity) in _trackedCopies)
-        {
-            entity.Status = record.Status;
-            entity.ConditionStatus = record.Condition;
-        }
-
-        foreach (var (record, entity) in _trackedBooks)
-        {
-            entity.IsActive = record.IsActive;
-            entity.TotalCopies = record.TotalCopies;
-            entity.AvailableCopies = record.AvailableCopies;
-        }
-
-        foreach (var (record, entity) in _trackedReservations)
-        {
-            entity.Status = record.Status;
-            switch (record.Status)
-            {
-                case ReservationStatus.Pending:
-                case ReservationStatus.Confirmed:
-                    break;
-                default:
-                    entity.ClosedAt = record.ProcessedAt;
-                    break;
-            }
-        }
-
-        foreach (var (record, entity) in _trackedLoans)
-        {
-            entity.Status = record.Status;
-            entity.ReturnDate = record.ReturnDate;
-            entity.ReturnCondition = record.ReturnCondition;
-            entity.RenewCount = (short)record.RenewCount;
-            entity.DueDate = record.DueDate;
-        }
-
-        foreach (var (record, entity) in _trackedFines)
-        {
-            entity.Status = record.Status;
-            entity.PaidAt = record.PaidAt;
-            entity.CollectedBy = record.CollectedBy is { } collectedBy ? IdConversion.ToDb(collectedBy) : null;
-            entity.PaymentMethod = record.PaymentMethod;
-        }
-
-        await base.SaveChangesAsync(ct);
-
-        foreach (var (record, entity) in _pendingLoans)
-            record.LoanId = IdConversion.ToContract(entity.LoanId);
-        _pendingLoans.Clear();
-
-        foreach (var (record, entity) in _pendingFines)
-            record.FineId = IdConversion.ToContract(entity.FineId);
-        _pendingFines.Clear();
-    }
-
-    protected override void ResetTracking()
-    {
-        _trackedCopies.Clear();
-        _trackedBooks.Clear();
-        _trackedReservations.Clear();
-        _trackedLoans.Clear();
-        _trackedFines.Clear();
-        _pendingLoans.Clear();
-        _pendingFines.Clear();
-    }
-
-    private CopyRecord TrackCopy(BookCopy entity)
-    {
-        var record = new CopyRecord
-        {
-            BookCopyId = IdConversion.ToContract(entity.BookCopyId),
-            BookId = IdConversion.ToContract(entity.BookId),
-            Barcode = entity.Barcode,
-            Status = entity.Status,
-            Condition = entity.ConditionStatus
-        };
-        _trackedCopies[record] = entity;
-        return record;
-    }
-
-    private BookRecord TrackBook(Book entity)
-    {
-        var record = new BookRecord
-        {
-            BookId = IdConversion.ToContract(entity.BookId),
-            Title = entity.Title,
-            Price = entity.Price,
-            IsActive = entity.IsActive,
-            TotalCopies = entity.TotalCopies,
-            AvailableCopies = entity.AvailableCopies
-        };
-        _trackedBooks[record] = entity;
-        return record;
-    }
-
-    public async Task<BookRecord?> FindBookAsync(int bookId, CancellationToken ct = default)
-    {
-        var dbBookId = IdConversion.ToDb(bookId);
-        var row = await Db.Books
-            .AsNoTracking()
-            .Where(b => b.BookId == dbBookId)
-            .Select(b => new
-            {
-                b.BookId,
-                b.Title,
-                b.Price,
-                b.IsActive,
-                b.TotalCopies,
-                b.AvailableCopies
-            })
-            .SingleOrDefaultAsync(ct);
-
-        return row is null
-            ? null
-            : new BookRecord
-            {
-                BookId = IdConversion.ToContract(row.BookId),
-                Title = row.Title,
-                Price = row.Price,
-                IsActive = row.IsActive,
-                TotalCopies = row.TotalCopies,
-                AvailableCopies = row.AvailableCopies
-            };
-    }
-
     public async Task<LoanRecord?> FindOpenLoanByBarcodeAsync(string barcode, CancellationToken ct = default)
     {
         var normalized = barcode.Trim().ToLowerInvariant();
@@ -330,28 +103,10 @@ public sealed class EfLoanRepository(LiberoDbContext db) : EfUnitOfWork(db), ILo
             .Where(l => (l.Status == LoanStatus.Borrowed || l.Status == LoanStatus.Overdue)
                 && l.BookCopy!.Barcode.ToLower() == normalized)
             .OrderBy(l => l.LoanId)
-            .Select(l => new
-            {
-                l.LoanId,
-                l.LoanCode,
-                l.UserId,
-                l.BookCopyId,
-                BookId = l.BookCopy!.BookId,
-                l.LibrarianId,
-                l.ReservationId,
-                l.BorrowDate,
-                l.DueDate,
-                l.RenewCount,
-                l.Status,
-                l.ReturnDate,
-                l.ReturnCondition
-            })
+            .Select(ToRow)
             .FirstOrDefaultAsync(ct);
 
-        return row is null ? null : ToLoanRecord(
-            row.LoanId, row.LoanCode, row.UserId, row.BookCopyId, row.BookId,
-            row.LibrarianId, row.ReservationId, row.BorrowDate, row.DueDate,
-            row.RenewCount, row.Status, row.ReturnDate, row.ReturnCondition);
+        return row is null ? null : ToRecord(row);
     }
 
     public async Task<LoanRecord?> FindLoanAsync(int loanId, CancellationToken ct = default)
@@ -360,28 +115,10 @@ public sealed class EfLoanRepository(LiberoDbContext db) : EfUnitOfWork(db), ILo
         var row = await Db.Loans
             .AsNoTracking()
             .Where(l => l.LoanId == dbLoanId)
-            .Select(l => new
-            {
-                l.LoanId,
-                l.LoanCode,
-                l.UserId,
-                l.BookCopyId,
-                BookId = l.BookCopy!.BookId,
-                l.LibrarianId,
-                l.ReservationId,
-                l.BorrowDate,
-                l.DueDate,
-                l.RenewCount,
-                l.Status,
-                l.ReturnDate,
-                l.ReturnCondition
-            })
+            .Select(ToRow)
             .SingleOrDefaultAsync(ct);
 
-        return row is null ? null : ToLoanRecord(
-            row.LoanId, row.LoanCode, row.UserId, row.BookCopyId, row.BookId,
-            row.LibrarianId, row.ReservationId, row.BorrowDate, row.DueDate,
-            row.RenewCount, row.Status, row.ReturnDate, row.ReturnCondition);
+        return row is null ? null : ToRecord(row);
     }
 
     public async Task<LoanRecord?> LockLoanAsync(int loanId, CancellationToken ct = default)
@@ -390,7 +127,7 @@ public sealed class EfLoanRepository(LiberoDbContext db) : EfUnitOfWork(db), ILo
         if (entity is null) return null;
 
         var copyId = IdConversion.ToContract(entity.BookCopyId);
-        var trackedCopy = _trackedCopies.Keys.FirstOrDefault(c => c.BookCopyId == copyId);
+        var trackedCopy = FindTrackedCopy(copyId);
         var bookId = trackedCopy is not null
             ? trackedCopy.BookId
             : IdConversion.ToContract(await Db.BookCopies.AsNoTracking()
@@ -469,6 +206,20 @@ public sealed class EfLoanRepository(LiberoDbContext db) : EfUnitOfWork(db), ILo
                 && r.ExpirationDate >= now, ct);
     }
 
+    /// <summary>Các cột của phiếu mà mọi truy vấn đọc phiếu cần (một phép chiếu duy nhất, EF dịch sang SQL).</summary>
+    private sealed record LoanRow(
+        long LoanId, string LoanCode, long UserId, long BookCopyId, long BookId, long? LibrarianId, long? ReservationId,
+        DateTimeOffset BorrowDate, DateTimeOffset DueDate, short RenewCount, LoanStatus Status,
+        DateTimeOffset? ReturnDate, ReturnCondition? ReturnCondition);
+
+    private static readonly Expression<Func<Loan, LoanRow>> ToRow = l => new LoanRow(
+        l.LoanId, l.LoanCode, l.UserId, l.BookCopyId, l.BookCopy!.BookId, l.LibrarianId, l.ReservationId,
+        l.BorrowDate, l.DueDate, l.RenewCount, l.Status, l.ReturnDate, l.ReturnCondition);
+
+    private static LoanRecord ToRecord(LoanRow r) => ToLoanRecord(
+        r.LoanId, r.LoanCode, r.UserId, r.BookCopyId, r.BookId, r.LibrarianId, r.ReservationId,
+        r.BorrowDate, r.DueDate, r.RenewCount, r.Status, r.ReturnDate, r.ReturnCondition);
+
     private static LoanRecord ToLoanRecord(
         long loanId,
         string loanCode,
@@ -498,5 +249,43 @@ public sealed class EfLoanRepository(LiberoDbContext db) : EfUnitOfWork(db), ILo
             ReturnDate = returnDate,
             ReturnCondition = returnCondition
         };
-}
 
+    protected override void ApplyOwnChanges()
+    {
+        foreach (var (record, entity) in _trackedLoans)
+        {
+            entity.Status = record.Status;
+            entity.ReturnDate = record.ReturnDate;
+            entity.ReturnCondition = record.ReturnCondition;
+            entity.RenewCount = (short)record.RenewCount;
+            entity.DueDate = record.DueDate;
+        }
+
+        foreach (var (record, entity) in _trackedFines)
+        {
+            entity.Status = record.Status;
+            entity.PaidAt = record.PaidAt;
+            entity.CollectedBy = record.CollectedBy is { } collectedBy ? IdConversion.ToDb(collectedBy) : null;
+            entity.PaymentMethod = record.PaymentMethod;
+        }
+    }
+
+    protected override void AfterSaved()
+    {
+        foreach (var (record, entity) in _pendingLoans)
+            record.LoanId = IdConversion.ToContract(entity.LoanId);
+        _pendingLoans.Clear();
+
+        foreach (var (record, entity) in _pendingFines)
+            record.FineId = IdConversion.ToContract(entity.FineId);
+        _pendingFines.Clear();
+    }
+
+    protected override void ResetOwnTracking()
+    {
+        _trackedLoans.Clear();
+        _trackedFines.Clear();
+        _pendingLoans.Clear();
+        _pendingFines.Clear();
+    }
+}

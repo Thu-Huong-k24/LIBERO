@@ -1,4 +1,4 @@
-namespace LIBERO.Api.Auth;
+namespace LIBERO.Api.Accounts;
 
 /// <summary>
 /// Băm và kiểm mật khẩu bằng BCrypt (BR-27, NFR-05). Chỉ có một nơi quy định work factor để mọi chỗ tạo băm mới

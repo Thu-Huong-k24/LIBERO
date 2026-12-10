@@ -9,6 +9,7 @@ using LIBERO.Services.Session;
 using LIBERO.Services.Toasts;
 using LIBERO.ViewModels.Base;
 using LIBERO.ViewModels.Pages;
+using LIBERO.Services.Time;
 
 namespace LIBERO.ViewModels.Reader;
 
@@ -19,6 +20,7 @@ namespace LIBERO.ViewModels.Reader;
 /// </summary>
 public sealed class MyLoansViewModel : AsyncPageViewModelBase
 {
+    private readonly IClock _clock;
     private readonly ILoanService _loans;
     private readonly ISessionContext _session;
     private readonly IToastService _toasts;
@@ -28,8 +30,9 @@ public sealed class MyLoansViewModel : AsyncPageViewModelBase
     private string _keyword = string.Empty;
     private int _selectedTab;
 
-    public MyLoansViewModel(ILoanService loans, ISessionContext session, IToastService toasts, INavigationService navigation)
+    public MyLoansViewModel(ILoanService loans, ISessionContext session, IToastService toasts, INavigationService navigation, IClock? clock = null)
     {
+        _clock = clock ?? MockClock.Instance;
         _loans = loans;
         _session = session;
         _toasts = toasts;
@@ -145,7 +148,7 @@ public sealed class MyLoansViewModel : AsyncPageViewModelBase
 
         var checks = checksTask.Result.ValueOrThrow();
         _all = loansTask.Result.ValueOrThrow().Items
-            .Select(l => new LoanRowViewModel(l, MockDataSeed.Now, checks.TryGetValue(l.Id, out var check) ? check : null))
+            .Select(l => new LoanRowViewModel(l, _clock.Now, checks.TryGetValue(l.Id, out var check) ? check : null))
             .ToList();
         ApplyFilter();
     }

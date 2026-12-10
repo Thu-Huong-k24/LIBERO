@@ -2,7 +2,6 @@ using System.Globalization;
 using LIBERO.Contracts.Books;
 using LIBERO.Models;
 using LIBERO.Services.Data;
-using ContractPagedBooks = LIBERO.Contracts.Common.PagedResult<LIBERO.Contracts.Books.BookSummaryDto>;
 
 namespace LIBERO.Services.Api;
 
@@ -20,9 +19,6 @@ namespace LIBERO.Services.Api;
 /// </summary>
 public sealed class ApiFavoriteService(ApiClient api) : IFavoriteService
 {
-    private const int FetchPageSize = 100;
-    private const int MaxPages = 50;
-
     private readonly ApiClient _api = api ?? throw new ArgumentNullException(nameof(api));
 
     // Trạng thái yêu thích đã biết gần nhất theo id sách của API; một adapter phục vụ một phiên đăng nhập của ứng dụng.
@@ -88,33 +84,17 @@ public sealed class ApiFavoriteService(ApiClient api) : IFavoriteService
 
     public async Task<ServiceResult<IReadOnlyList<string>>> GetFavoriteBookIdsAsync(string userId, CancellationToken cancellationToken = default)
     {
-        var collected = new List<string>();
-        var received = 0;
-        var seen = new HashSet<int>();
+        var fetched = await ApiPaging.FetchAllAsync<BookSummaryDto>(
+            _api,
+            page => $"api/wishlist?page={page}&pageSize={ApiPaging.PageSize}",
+            dto => dto.BookId,
+            $"Danh sách sách yêu thích quá dài (hơn {ApiPaging.MaxItems} cuốn).",
+            cancellationToken);
+        if (!fetched.IsSuccess)
+            return fetched.Failure!.ToServiceResult<IReadOnlyList<string>>();
 
-        for (var page = 1; page <= MaxPages; page++)
-        {
-            var result = await _api.GetAsync<ContractPagedBooks>(
-                $"api/wishlist?page={page}&pageSize={FetchPageSize}", cancellationToken);
-            if (!result.IsSuccess)
-                return result.Failure!.ToServiceResult<IReadOnlyList<string>>();
-
-            var batch = result.Value!;
-            received += batch.Items.Count;
-            foreach (var item in batch.Items)
-            {
-                if (seen.Add(item.BookId))
-                {
-                    collected.Add(ApiIds.ToUi(item.BookId));
-                    Remember(item.BookId, true);
-                }
-            }
-
-            if (batch.Items.Count == 0 || received >= batch.TotalCount)
-                return ServiceResult<IReadOnlyList<string>>.Ok(collected);
-        }
-
-        return ServiceResult<IReadOnlyList<string>>.Fail(
-            $"Danh sách sách yêu thích quá dài (hơn {MaxPages * FetchPageSize} cuốn).");
+        foreach (var item in fetched.Value!)
+            Remember(item.BookId, true);
+        return ServiceResult<IReadOnlyList<string>>.Ok(fetched.Value!.Select(b => ApiIds.ToUi(b.BookId)).ToList());
     }
 }

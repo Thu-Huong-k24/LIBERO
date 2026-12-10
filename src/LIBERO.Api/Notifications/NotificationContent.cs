@@ -36,6 +36,10 @@ public sealed record NotificationContent(
     ];
 
     /// <exception cref="ArgumentException">Nội dung sai: đây là lỗi lập trình ở nơi gọi, không phải lỗi người dùng.</exception>
+    /// <summary>Cắt <paramref name="message"/> cho vừa <see cref="MaxMessage"/> ký tự, thêm "..." khi bị cắt.</summary>
+    public static string FitMessage(string message)
+        => message.Length <= MaxMessage ? message : message[..(MaxMessage - 3)] + "...";
+
     internal void Validate()
     {
         if (!Enum.IsDefined(Type))

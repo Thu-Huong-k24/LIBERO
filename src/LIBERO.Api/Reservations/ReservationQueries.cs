@@ -11,7 +11,7 @@ namespace LIBERO.Api.Reservations;
 /// <summary>Truy vấn đọc chiếu sang <see cref="ReservationDto"/> cho tầng API đặt giữ.</summary>
 public sealed class ReservationQueries(LiberoDbContext db)
 {
-    public const int MaxPageSize = 100;
+    public const int MaxPageSize = Paging.MaxPageSize;
 
     public async Task<ReservationDto?> GetByIdAsync(int reservationId, CancellationToken ct = default)
     {
@@ -36,32 +36,17 @@ public sealed class ReservationQueries(LiberoDbContext db)
             q = q.Where(r => r.Status == query.Status.Value);
 
         var totalCount = await q.CountAsync(ct);
-        var offset = ((long)query.Page - 1) * query.PageSize;
-        if (offset >= totalCount || offset > int.MaxValue)
-        {
-            return new PagedResult<ReservationDto>
-            {
-                Items = Array.Empty<ReservationDto>(),
-                Page = query.Page,
-                PageSize = query.PageSize,
-                TotalCount = totalCount
-            };
-        }
+        if (!Paging.TryGetOffset(query.Page, query.PageSize, totalCount, out var offset))
+            return Paging.Empty<ReservationDto>(query.Page, query.PageSize, totalCount);
 
         var items = await Project(q
                 .OrderByDescending(r => r.ReservedAt)
                 .ThenByDescending(r => r.ReservationId)
-                .Skip((int)offset)
+                .Skip(offset)
                 .Take(query.PageSize))
             .ToArrayAsync(ct);
 
-        return new PagedResult<ReservationDto>
-        {
-            Items = items,
-            Page = query.Page,
-            PageSize = query.PageSize,
-            TotalCount = totalCount
-        };
+        return Paging.Of<ReservationDto>(items, query.Page, query.PageSize, totalCount);
     }
 
     private static IQueryable<ReservationDto> Project(IQueryable<Reservation> query) =>
@@ -85,11 +70,7 @@ public sealed class ReservationQueries(LiberoDbContext db)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
 
-        if (query.Page <= 0)
-            errors[nameof(ReservationSearchQuery.Page)] = ["Số trang phải là số nguyên dương."];
-
-        if (query.PageSize <= 0 || query.PageSize > MaxPageSize)
-            errors[nameof(ReservationSearchQuery.PageSize)] = [$"Số dòng mỗi trang phải từ 1 đến {MaxPageSize}."];
+        Paging.CollectErrors(query.Page, query.PageSize, errors);
 
         if (query.Status.HasValue && !Enum.IsDefined(query.Status.Value))
             errors[nameof(ReservationSearchQuery.Status)] = ["Trạng thái đơn đặt giữ không hợp lệ."];

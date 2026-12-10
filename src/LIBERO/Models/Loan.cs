@@ -24,6 +24,13 @@ public sealed class Loan
     /// </summary>
     public decimal Fine { get; set; }
 
+    /// <summary>
+    /// Số ngày quá hạn do máy chủ tính theo ngày lịch Asia/Ho_Chi_Minh (D-05) cho phiếu chưa trả; null với dữ liệu mock.
+    /// Khi có giá trị, <see cref="Fine"/> là tiền phạt tạm tính của máy chủ và giao diện dùng hai số này thay vì tự tính lại
+    /// (công thức nghiệp vụ chỉ có một nguồn, CLAUDE.md §2).
+    /// </summary>
+    public int? OverdueDaysFromServer { get; set; }
+
     public LoanStatus Status { get; set; }
 
     /// <summary>Đầu sách của phiếu (để hiển thị bìa, tác giả).</summary>

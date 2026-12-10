@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using LIBERO.Api.Auth;
+using LIBERO.Api.Security;
 using LIBERO.Contracts.Users;
 using Microsoft.AspNetCore.Http;
 using Microsoft.IdentityModel.JsonWebTokens;

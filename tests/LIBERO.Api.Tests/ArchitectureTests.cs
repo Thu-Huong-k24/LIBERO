@@ -60,7 +60,7 @@ public class ArchitectureTests
     [Fact]
     public void NFR_13_Domain_IsPure_NoDependencyOnDataAccessOrFeatureFolders()
     {
-        foreach (var forbidden in new[] { "LIBERO.Api.Data", "LIBERO.Api.Persistence", "LIBERO.Api.Reservations", "LIBERO.Api.Loans", "LIBERO.Api.Auth", "LIBERO.Api.Auditing", "LIBERO.Api.Notifications", "LIBERO.Api.Catalog" })
+        foreach (var forbidden in new[] { "LIBERO.Api.Data", "LIBERO.Api.Persistence", "LIBERO.Api.Reservations", "LIBERO.Api.Loans", "LIBERO.Api.Security", "LIBERO.Api.Accounts", "LIBERO.Api.Auditing", "LIBERO.Api.Notifications", "LIBERO.Api.Catalog" })
             Assert.Empty(Violations("LIBERO.Api.Domain", forbidden));
         Assert.DoesNotContain(TypesIn("LIBERO.Api.Domain").SelectMany(DependenciesOf),
             t => t.Namespace?.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal) == true);
@@ -120,5 +120,88 @@ public class ArchitectureTests
             var dependencies = TypesIn(ns).SelectMany(DependenciesOf).ToList();
             Assert.Empty(dependencies.Intersect(implementations));
         }
+    }
+
+    // ===== Refactor coupling/cohesion: luật cho các module mới tách (Security, Accounts, Admin, Catalog, Jobs) =====
+
+    private static string? TopModule(string? ns)
+        => ns is not null && ns.StartsWith("LIBERO.Api.", StringComparison.Ordinal) ? ns.Split('.')[2] : null;
+
+    private static IEnumerable<string> ViolationsUnder(string fromModule, string forbiddenModule)
+        => Api.GetTypes()
+            .Where(t => TopModule(t.Namespace) == fromModule && !t.Name.StartsWith('<'))
+            .SelectMany(t => DependenciesOf(t).Where(d => TopModule(d.Namespace) == forbiddenModule).Select(d => $"{t.FullName} → {d.FullName}"));
+
+    [Fact]
+    public void NFR_13_TopLevelModules_HaveNoDependencyCycles()
+    {
+        var graph = Api.GetTypes()
+            .Where(t => TopModule(t.Namespace) is not null && !t.Name.StartsWith('<'))
+            .GroupBy(t => TopModule(t.Namespace)!)
+            .ToDictionary(
+                g => g.Key,
+                g => g.SelectMany(DependenciesOf).Select(d => TopModule(d.Namespace)).OfType<string>().Where(m => m != g.Key).ToHashSet());
+
+        var cycles = new List<string>();
+        foreach (var start in graph.Keys)
+        {
+            var stack = new Stack<(string Node, List<string> Path)>();
+            stack.Push((start, [start]));
+            while (stack.Count > 0)
+            {
+                var (node, path) = stack.Pop();
+                foreach (var next in graph.GetValueOrDefault(node) ?? [])
+                {
+                    if (next == start)
+                        cycles.Add(string.Join(" → ", path.Append(start)));
+                    else if (!path.Contains(next))
+                        stack.Push((next, [.. path, next]));
+                }
+            }
+        }
+
+        Assert.Empty(cycles.Distinct());
+    }
+
+    [Theory]
+    [InlineData("Accounts")]
+    [InlineData("Admin")]
+    [InlineData("Auditing")]
+    [InlineData("Catalog")]
+    [InlineData("Jobs")]
+    [InlineData("Loans")]
+    [InlineData("Notifications")]
+    [InlineData("Reservations")]
+    public void NFR_13_Security_IsInfrastructure_DoesNotDependOnFeatureModules(string feature)
+        => Assert.Empty(ViolationsUnder("Security", feature));
+
+    [Theory]
+    [InlineData("Data")]
+    [InlineData("Persistence")]
+    [InlineData("Notifications")]
+    public void NFR_13_Jobs_OnlySchedules_DoesNotTouchDataDirectly(string forbidden)
+        => Assert.Empty(ViolationsUnder("Jobs", forbidden));
+
+    [Theory]
+    [InlineData("Catalog", "Loans")]
+    [InlineData("Catalog", "Reservations")]
+    [InlineData("Admin", "Loans")]
+    [InlineData("Admin", "Reservations")]
+    [InlineData("Accounts", "Loans")]
+    [InlineData("Accounts", "Reservations")]
+    [InlineData("Accounts", "Admin")]
+    [InlineData("Admin", "Accounts")]
+    public void NFR_13_NonCirculationModules_StayIndependent(string from, string forbidden)
+        => Assert.Empty(ViolationsUnder(from, forbidden));
+
+    [Theory]
+    [InlineData("LIBERO.Api.Catalog")]
+    [InlineData("LIBERO.Api.Admin")]
+    [InlineData("LIBERO.Api.Accounts")]
+    [InlineData("LIBERO.Api.Jobs")]
+    public void NFR_13_OtherModules_DependOnAuditAndNotificationInterfacesOnly(string ns)
+    {
+        var implementations = new[] { typeof(AuditLogWriter), typeof(NotificationService), typeof(LoggingEmailSender), typeof(OutboxEmailSender) };
+        Assert.Empty(TypesIn(ns).SelectMany(DependenciesOf).Intersect(implementations));
     }
 }
