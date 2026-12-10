@@ -58,6 +58,41 @@ public sealed class LoanQueries(LiberoDbContext db, IBusinessParametersProvider 
     }
 
     /// <summary>
+    /// Danh sách khoản phạt phân trang cho thủ thư tra cứu và thu phạt (CONTRACT_MAPPING #54, BE-306, FR-DESK-07, D-01).
+    /// Lọc theo mã thẻ độc giả (<see cref="FineSearchQuery.UserCode"/>, không phân biệt hoa/thường) và trạng thái khoản phạt.
+    /// </summary>
+    public async Task<PagedResult<FineDto>> GetFinesAsync(FineSearchQuery query, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+
+        var errors = CollectPagingErrors(query);
+        var trimmedCode = query.UserCode?.Trim();
+        if (!string.IsNullOrEmpty(trimmedCode) && trimmedCode.Length > ValidationLimits.UserCodeMaxLength)
+        {
+            errors[nameof(FineSearchQuery.UserCode)] =
+                [$"Mã thẻ độc giả tối đa {ValidationLimits.UserCodeMaxLength} ký tự."];
+        }
+
+        if (query.Status.HasValue && !Enum.IsDefined(query.Status.Value))
+            errors[nameof(FineSearchQuery.Status)] = ["Trạng thái khoản phạt không hợp lệ."];
+
+        if (errors.Count > 0)
+            throw ApiException.Validation(errors);
+
+        var q = db.Fines.AsNoTracking();
+        if (!string.IsNullOrEmpty(trimmedCode))
+        {
+            var normalizedCode = trimmedCode.ToLowerInvariant();
+            q = q.Where(f => f.Loan!.User!.UserCode.ToLower() == normalizedCode);
+        }
+
+        if (query.Status.HasValue)
+            q = q.Where(f => f.Status == query.Status.Value);
+
+        return await PageFinesAsync(q, query, ct);
+    }
+
+    /// <summary>
     /// Danh sách khoản phạt phân trang của chính độc giả, mới nhất trước (CONTRACT_MAPPING #38, FR-LOAN-03, BR-16).
     /// </summary>
     public async Task<PagedResult<FineDto>> GetMyFinesAsync(int readerId, PagedQuery query, CancellationToken ct = default)
@@ -67,6 +102,11 @@ public sealed class LoanQueries(LiberoDbContext db, IBusinessParametersProvider 
         var dbReaderId = IdConversion.ToDb(readerId);
         var q = db.Fines.AsNoTracking().Where(f => f.Loan!.UserId == dbReaderId);
 
+        return await PageFinesAsync(q, query, ct);
+    }
+
+    private async Task<PagedResult<FineDto>> PageFinesAsync(IQueryable<Fine> q, PagedQuery query, CancellationToken ct)
+    {
         var totalCount = await q.CountAsync(ct);
         var offset = ((long)query.Page - 1) * query.PageSize;
         if (offset >= totalCount || offset > int.MaxValue)
@@ -100,13 +140,19 @@ public sealed class LoanQueries(LiberoDbContext db, IBusinessParametersProvider 
 
     private static void ValidatePaging(PagedQuery query)
     {
+        var errors = CollectPagingErrors(query);
+        if (errors.Count > 0)
+            throw ApiException.Validation(errors);
+    }
+
+    private static Dictionary<string, string[]> CollectPagingErrors(PagedQuery query)
+    {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         if (query.Page < 1)
             errors[nameof(PagedQuery.Page)] = ["Số trang phải từ 1."];
         if (query.PageSize < 1 || query.PageSize > MaxPageSize)
             errors[nameof(PagedQuery.PageSize)] = [$"Số dòng mỗi trang phải từ 1 đến {MaxPageSize}."];
-        if (errors.Count > 0)
-            throw ApiException.Validation(errors);
+        return errors;
     }
     /// <summary>
     /// Đọc lại các phiếu vừa lập theo đúng thứ tự <paramref name="loanIds"/>. Phiếu không còn (không xảy ra sau commit) bị bỏ qua.

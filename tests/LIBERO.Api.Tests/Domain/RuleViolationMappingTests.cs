@@ -59,7 +59,8 @@ public class RuleViolationMappingTests
             Violations.LoanLimitExceeded(5, 1, 5), Violations.DuplicateReservation(), Violations.BookUnavailable(),
             Violations.ConcurrencyConflict(), Violations.CopyNotAvailable(), Violations.ReservationNotActionable(),
             Violations.ReservationExpired(), Violations.LoanAlreadyReturned(), Violations.RenewalLimitReached(),
-            Violations.LoanOverdue(), Violations.RenewBlockedByFines(), Violations.BookReservedByOthers()
+            Violations.LoanOverdue(), Violations.RenewBlockedByFines(), Violations.BookReservedByOthers(),
+            Violations.FineNotFound(), Violations.FineAlreadyPaid()
         };
 
         Assert.All(violations, v =>
