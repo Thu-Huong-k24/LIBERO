@@ -48,6 +48,7 @@ public static class EndpointAuthorizationMatrix
     private static readonly UserRole[] Librarian = [UserRole.Librarian];
     private static readonly UserRole[] Admin = [UserRole.Admin];
     private static readonly UserRole[] ReaderOrLibrarian = [UserRole.Reader, UserRole.Librarian];
+    private static readonly UserRole[] LibrarianOrAdmin = [UserRole.Librarian, UserRole.Admin];
 
     private const string Missing = "999999";
 
@@ -108,7 +109,11 @@ public static class EndpointAuthorizationMatrix
         new(43, "PUT", "api/admin/config", "/api/admin/config", Admin),
         // Gửi email thật qua SMTP đã lưu: happy path và 502 đã có ở AdminConfigWriteEndpointTests.
         new(44, "POST", "api/admin/config/smtp-test", "/api/admin/config/smtp-test", Admin, ProbeAllowed: false),
-        new(45, "GET", "api/admin/audit-logs", "/api/admin/audit-logs", Admin)
+        new(45, "GET", "api/admin/audit-logs", "/api/admin/audit-logs", Admin),
+
+        // Dashboard và báo cáo
+        new(39, "GET", "api/dashboard", "/api/dashboard", All),
+        new(40, "GET", "api/reports/summary", "/api/reports/summary", LibrarianOrAdmin)
     ];
 
     public static IEnumerable<EndpointCase> Protected => Endpoints.Where(e => !e.IsPublic);
