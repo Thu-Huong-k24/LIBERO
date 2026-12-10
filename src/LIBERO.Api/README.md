@@ -14,6 +14,7 @@ ASP.NET Core API (`net10.0`) cho LIBERO. Hợp đồng FE↔BE là `src/LIBERO.C
 | `Catalog` | `CatalogQueries` (đọc), `BookAdminService` (thêm/sửa sách), `WishlistService` |
 | `Reservations`, `Loans` | Lưu thông; mọi chuyển trạng thái đơn/phiếu nằm trong module của nó |
 | `Admin` | Cấu hình hệ thống (`SystemConfigService`) và gửi email thử (`SmtpTestService`) |
+| `Reports` | Dashboard theo vai trò và báo cáo tóm tắt (`DashboardService`, `ReportSummaryService`): chỉ đọc |
 | `Jobs` | Chỉ lập lịch; gọi service của `Loans`/`Reservations`, không đụng `Data` |
 
 `tests/LIBERO.Api.Tests/ArchitectureTests.cs` kiểm bằng reflection: không có vòng phụ thuộc giữa các thư mục cấp một; `Security` không phụ thuộc module tính năng; `Jobs` không dùng `Data`/`Persistence`/`Notifications`; `Catalog`/`Admin`/`Accounts` không phụ thuộc lưu thông và không phụ thuộc nhau; module chỉ dùng interface của Audit/Notifications. Reflection thấy kiểu trong chữ ký (trường, tham số, kiểu trả về), không thấy biến cục bộ trong thân hàm.
@@ -232,4 +233,10 @@ Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
   - **Hằng ngày sau 01:00 VN (`MarkOverdueLoansAsync`):** theo lô 100, khóa `BookCopy → Loan` (`BR-38`), chuyển `Borrowed → Overdue` theo ngày lịch VN (`BR-17`), tạo `Notification` + email (`loan-overdue:{code}`) cho độc giả và 1 thông báo tổng hợp cho `Librarian` đang hoạt động.
   - **Hằng ngày sau 08:00 VN (`SendDueRemindersAsync`):** nhắc phiếu `Borrowed` trong cửa sổ 0..2 ngày lịch VN tới hạn (`Notification` + email `loan-due-reminder:{code}:{dueDate}`).
 - Kiểm thử: `tests/LIBERO.Api.Tests/Jobs/CirculationJobsTests.cs` (6 ca trên PostgreSQL thật, `FakeTimeProvider`, `OutboxEmailSender` và `MarkOverdue` song song `POST /api/loans/{id}/return`).
+
+## Dashboard và báo cáo tóm tắt (BE-307)
+
+- `#39 GET /api/dashboard` (`Reports/DashboardController`, `Policies.AnyRole`): trả `DashboardDto` chỉ điền đúng một nhánh (`Reader` / `Librarian` / `Admin`) theo vai trò trong JWT (`Reader`/`Librarian`/`Admin` dùng múi giờ Việt Nam UTC+7 cho mốc "hôm nay", "tháng này" và xu hướng 6 tháng; đọc lại bảng qua `LoanQueries`, `ReservationQueries`, `BookSummaryProjection`, `IAuditLogQueries`).
+- `#40 GET /api/reports/summary?range=` (`Reports/ReportsController`, `Policies.LibrarianOrAdmin`): hỗ trợ `Last3Months` / `Last6Months` / `ThisYear`; tính 3 `KpiDto` (`Borrows`, `OverdueBooks`, `FineRevenue` chỉ từ khoản phạt `Paid`) so với kỳ liền trước cùng độ dài (`D-14`), `BorrowReturnTrend`, `TopBooks` (top 5 kèm tác giả chính), `OverdueLoans` đang mở trong kỳ và `FineRevenueTrend`. Kỳ hiện tại không có dữ liệu trả KPI `Current = 0` và 4 danh sách rỗng (`UC-14 [E1]`).
+- Kiểm thử: `tests/LIBERO.Api.Tests/Domain/ReportPeriodRulesTests.cs`, `tests/LIBERO.Api.Tests/Reports/DashboardEndpointsTests.cs`, `tests/LIBERO.Api.Tests/Reports/ReportSummaryEndpointsTests.cs`.
 
