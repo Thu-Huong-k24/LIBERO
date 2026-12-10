@@ -96,6 +96,7 @@ Dùng mã D-xx tiếp theo trong `docs/phu-luc-b-*.md`; thêm cả dòng vào Ph
 
 | PR | Loại | Tiêu đề | Ngày | Trạng thái | Log |
 | --- | --- | --- | --- | --- | --- |
+| #33 | feat | [BE-108] Xem Audit Log (GET /api/admin/audit-logs) và nối tab Audit log của màn Cấu hình WPF | 10/12/2026 | Review | [PR-33.md](PR-33.md) |
 | #32 | refactor | Gỡ coupling (tách Auth thành Security/Accounts, Jobs chỉ lập lịch), tăng cohesion (tách CatalogService) và gom code trùng; quầy trả dùng số liệu phạt của máy chủ | 10/12/2026 | Review | [PR-32.md](PR-32.md) |
 | #31 | fix | [FE-501, BE-207 sửa sau review PR #27] Thu phạt bỏ qua khoản đã thu và báo thu một phần; giữ trạng thái yêu thích khi GET lỗi | 10/12/2026 | Review | [PR-31.md](PR-31.md) |
 | #27 | feat | [BE-306, FE-501 phần thu phạt, BE-207] Thu phạt tồn đọng, Wishlist và ApiFavoriteService | 09/12/2026 | Draft | [PR-27.md](PR-27.md) |
