@@ -3,7 +3,6 @@ using System.Net.Sockets;
 using LIBERO.Api.Notifications;
 using MailKit.Security;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using MimeKit;
 using Xunit;
 
@@ -14,7 +13,7 @@ public class MailKitSmtpMailerTests
 {
     private static readonly EmailMessage Sample = new("doc.gia@example.com", "Nhắc hạn trả sách", "Sách \"Lập trình C#\" đến hạn ngày 12/12/2026.");
 
-    private static MailKitSmtpMailer Mailer(SmtpOptions options) => new(Options.Create(options), NullLogger<MailKitSmtpMailer>.Instance);
+    private static readonly MailKitSmtpMailer Mailer = new(NullLogger<MailKitSmtpMailer>.Instance);
 
     [Theory]
     [InlineData(false, 1025, SecureSocketOptions.None)]
@@ -29,7 +28,7 @@ public class MailKitSmtpMailerTests
     public void FR_NTF_03_BuildMessage_MapsSenderRecipientSubjectAndUtf8Body()
     {
         var mime = MailKitSmtpMailer.BuildMessage(
-            new SmtpOptions { SenderEmail = " thuvien@example.com ", SenderName = "Thư viện LIBERO" }, Sample);
+            new SmtpSettings { SenderEmail = " thuvien@example.com ", SenderName = "Thư viện LIBERO" }, Sample);
 
         var from = Assert.Single(mime.From.Mailboxes);
         Assert.Equal("thuvien@example.com", from.Address);
@@ -50,7 +49,7 @@ public class MailKitSmtpMailerTests
     public async Task BE_009_Send_NotConfigured_ThrowsConfigurationError_WithoutConnecting(string host, int port, string sender)
     {
         var ex = await Assert.ThrowsAsync<SmtpDeliveryException>(
-            () => Mailer(new SmtpOptions { Host = host, Port = port, SenderEmail = sender, EnableSsl = false }).SendAsync(Sample));
+            () => Mailer.SendAsync(new SmtpSettings { Host = host, Port = port, SenderEmail = sender, EnableSsl = false }, Sample));
 
         Assert.True(ex.IsConfigurationError);
         Assert.Equal(MailKitSmtpMailer.NotConfiguredMessage, ex.Message);
@@ -59,22 +58,22 @@ public class MailKitSmtpMailerTests
     [Fact]
     public async Task BE_009_Send_InvalidMessage_ThrowsArgumentException()
     {
-        var mailer = Mailer(new SmtpOptions { Host = "localhost", Port = 1025, SenderEmail = "no-reply@libero.local", EnableSsl = false });
+        var settings = new SmtpSettings { Host = "localhost", Port = 1025, SenderEmail = "no-reply@libero.local", EnableSsl = false };
 
-        await Assert.ThrowsAsync<ArgumentException>(() => mailer.SendAsync(Sample with { To = "sai địa chỉ" }));
+        await Assert.ThrowsAsync<ArgumentException>(() => Mailer.SendAsync(settings, Sample with { To = "sai địa chỉ" }));
     }
 
     [Fact]
     public async Task BE_009_Send_ServerUnreachable_ThrowsDeliveryError_NotConfigurationError_AndHidesPassword()
     {
         var port = FreeTcpPort();
-        var mailer = Mailer(new SmtpOptions
+        var settings = new SmtpSettings
         {
             Host = "127.0.0.1", Port = port, SenderEmail = "no-reply@libero.local", EnableSsl = false,
             Password = "app-password-bi-mat", TimeoutSeconds = 5
-        });
+        };
 
-        var ex = await Assert.ThrowsAsync<SmtpDeliveryException>(() => mailer.SendAsync(Sample));
+        var ex = await Assert.ThrowsAsync<SmtpDeliveryException>(() => Mailer.SendAsync(settings, Sample));
 
         Assert.False(ex.IsConfigurationError);
         Assert.DoesNotContain("app-password-bi-mat", ex.Message);
@@ -88,9 +87,9 @@ public class MailKitSmtpMailerTests
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        var mailer = Mailer(new SmtpOptions { Host = "127.0.0.1", Port = port, SenderEmail = "no-reply@libero.local", EnableSsl = false, TimeoutSeconds = 1 });
+        var settings = new SmtpSettings { Host = "127.0.0.1", Port = port, SenderEmail = "no-reply@libero.local", EnableSsl = false, TimeoutSeconds = 1 };
 
-        var ex = await Assert.ThrowsAsync<SmtpDeliveryException>(() => mailer.SendAsync(Sample));
+        var ex = await Assert.ThrowsAsync<SmtpDeliveryException>(() => Mailer.SendAsync(settings, Sample));
 
         Assert.False(ex.IsConfigurationError);
     }
@@ -101,10 +100,10 @@ public class MailKitSmtpMailerTests
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        var mailer = Mailer(new SmtpOptions { Host = "127.0.0.1", Port = port, SenderEmail = "no-reply@libero.local", EnableSsl = false, TimeoutSeconds = 30 });
+        var settings = new SmtpSettings { Host = "127.0.0.1", Port = port, SenderEmail = "no-reply@libero.local", EnableSsl = false, TimeoutSeconds = 30 };
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => mailer.SendAsync(Sample, cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Mailer.SendAsync(settings, Sample, cts.Token));
     }
 
     private static int FreeTcpPort()
