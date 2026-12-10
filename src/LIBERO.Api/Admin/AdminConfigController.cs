@@ -1,4 +1,4 @@
-using LIBERO.Api.Auth;
+using LIBERO.Api.Security;
 using LIBERO.Contracts.Admin;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -9,7 +9,7 @@ namespace LIBERO.Api.Admin;
 [ApiController]
 [Route("api/admin/config")]
 [Authorize(Policy = Policies.AdminOnly)]
-public sealed class AdminConfigController(ISystemConfigService config) : ControllerBase
+public sealed class AdminConfigController(ISystemConfigService config, ISmtpTestService smtpTest) : ControllerBase
 {
     /// <summary>CONTRACT_MAPPING #42. Không trả App Password, chỉ <c>IsAppPasswordSet</c> (NFR-05).</summary>
     [HttpGet]
@@ -24,7 +24,7 @@ public sealed class AdminConfigController(ISystemConfigService config) : Control
     [HttpPost("smtp-test")]
     public async Task<IActionResult> SmtpTest(CancellationToken ct)
     {
-        await config.SendTestEmailAsync(ct);
+        await smtpTest.SendTestEmailAsync(ct);
         return Ok();
     }
 }

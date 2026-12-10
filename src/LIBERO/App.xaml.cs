@@ -12,6 +12,7 @@ using LIBERO.Services.Theming;
 using LIBERO.Services.Toasts;
 using LIBERO.ViewModels.Auth;
 using LIBERO.ViewModels.Shell;
+using LIBERO.Services.Time;
 
 namespace LIBERO;
 
@@ -55,7 +56,9 @@ public partial class App : Application
         var pageFactory = new PageFactory(
             session, toasts, dialogs, books, loans, users,
             reservations, favorites, new CsvBookExportService(), new FileDialogService(),
-            new MockReportService(), new CsvReportExportService(), new MockAuditLogService(), settings, () => navigation!);
+            new MockReportService(), new CsvReportExportService(), new MockAuditLogService(), settings, () => navigation!,
+            // Có nhóm nào nối API thật thì dùng giờ máy; toàn mock thì dùng đồng hồ của dữ liệu mẫu để số liệu mock nhất quán.
+            apiOptions.AnyEnabled ? SystemClock.Instance : MockClock.Instance);
         navigation = new NavigationService(pageFactory);
 
         var notifications = new NotificationDrawerViewModel(session, new MockNotificationService(), navigation);

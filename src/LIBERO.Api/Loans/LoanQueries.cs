@@ -12,7 +12,7 @@ namespace LIBERO.Api.Loans;
 /// <summary>Truy vấn đọc chiếu phiếu mượn sang <see cref="LoanDto"/> và khoản phạt sang <see cref="FineDto"/> (BR-03, BR-17, BE-304).</summary>
 public sealed class LoanQueries(LiberoDbContext db, IBusinessParametersProvider parametersProvider, TimeProvider clock)
 {
-    public const int MaxPageSize = 100;
+    public const int MaxPageSize = Paging.MaxPageSize;
 
     /// <summary>
     /// Danh sách phiếu mượn phân trang của chính độc giả (CONTRACT_MAPPING #36, FR-LOAN-01/02, BR-03, BR-17).
@@ -27,34 +27,19 @@ public sealed class LoanQueries(LiberoDbContext db, IBusinessParametersProvider 
             q = q.Where(l => l.Status != LoanStatus.Returned);
 
         var totalCount = await q.CountAsync(ct);
-        var offset = ((long)query.Page - 1) * query.PageSize;
-        if (offset >= totalCount || offset > int.MaxValue)
-        {
-            return new PagedResult<LoanDto>
-            {
-                Items = Array.Empty<LoanDto>(),
-                Page = query.Page,
-                PageSize = query.PageSize,
-                TotalCount = totalCount
-            };
-        }
+        if (!Paging.TryGetOffset(query.Page, query.PageSize, totalCount, out var offset))
+            return Paging.Empty<LoanDto>(query.Page, query.PageSize, totalCount);
 
         var pageIds = await q
             .OrderByDescending(l => l.BorrowDate)
             .ThenByDescending(l => l.LoanId)
-            .Skip((int)offset)
+            .Skip(offset)
             .Take(query.PageSize)
             .Select(l => l.LoanId)
             .ToListAsync(ct);
 
         var items = await GetByIdsAsync(pageIds.Select(IdConversion.ToContract).ToList(), ct);
-        return new PagedResult<LoanDto>
-        {
-            Items = items,
-            Page = query.Page,
-            PageSize = query.PageSize,
-            TotalCount = totalCount
-        };
+        return Paging.Of<LoanDto>(items, query.Page, query.PageSize, totalCount);
     }
 
     /// <summary>
@@ -65,7 +50,8 @@ public sealed class LoanQueries(LiberoDbContext db, IBusinessParametersProvider 
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        var errors = CollectPagingErrors(query);
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        Paging.CollectErrors(query, errors);
         var trimmedCode = query.UserCode?.Trim();
         if (!string.IsNullOrEmpty(trimmedCode) && trimmedCode.Length > ValidationLimits.UserCodeMaxLength)
         {
@@ -108,51 +94,27 @@ public sealed class LoanQueries(LiberoDbContext db, IBusinessParametersProvider 
     private async Task<PagedResult<FineDto>> PageFinesAsync(IQueryable<Fine> q, PagedQuery query, CancellationToken ct)
     {
         var totalCount = await q.CountAsync(ct);
-        var offset = ((long)query.Page - 1) * query.PageSize;
-        if (offset >= totalCount || offset > int.MaxValue)
-        {
-            return new PagedResult<FineDto>
-            {
-                Items = Array.Empty<FineDto>(),
-                Page = query.Page,
-                PageSize = query.PageSize,
-                TotalCount = totalCount
-            };
-        }
+        if (!Paging.TryGetOffset(query.Page, query.PageSize, totalCount, out var offset))
+            return Paging.Empty<FineDto>(query.Page, query.PageSize, totalCount);
 
         var pageFineIds = await q
             .OrderByDescending(f => f.AssessedAt)
             .ThenByDescending(f => f.FineId)
-            .Skip((int)offset)
+            .Skip(offset)
             .Take(query.PageSize)
             .Select(f => f.FineId)
             .ToListAsync(ct);
 
         var items = await GetFinesByIdsAsync(pageFineIds.Select(IdConversion.ToContract).ToList(), ct);
-        return new PagedResult<FineDto>
-        {
-            Items = items,
-            Page = query.Page,
-            PageSize = query.PageSize,
-            TotalCount = totalCount
-        };
+        return Paging.Of<FineDto>(items, query.Page, query.PageSize, totalCount);
     }
 
     private static void ValidatePaging(PagedQuery query)
     {
-        var errors = CollectPagingErrors(query);
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        Paging.CollectErrors(query, errors);
         if (errors.Count > 0)
             throw ApiException.Validation(errors);
-    }
-
-    private static Dictionary<string, string[]> CollectPagingErrors(PagedQuery query)
-    {
-        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        if (query.Page < 1)
-            errors[nameof(PagedQuery.Page)] = ["Số trang phải từ 1."];
-        if (query.PageSize < 1 || query.PageSize > MaxPageSize)
-            errors[nameof(PagedQuery.PageSize)] = [$"Số dòng mỗi trang phải từ 1 đến {MaxPageSize}."];
-        return errors;
     }
     /// <summary>
     /// Đọc lại các phiếu vừa lập theo đúng thứ tự <paramref name="loanIds"/>. Phiếu không còn (không xảy ra sau commit) bị bỏ qua.

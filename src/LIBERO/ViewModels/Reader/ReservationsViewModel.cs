@@ -9,6 +9,7 @@ using LIBERO.Services.Session;
 using LIBERO.Services.Toasts;
 using LIBERO.ViewModels.Base;
 using LIBERO.ViewModels.Pages;
+using LIBERO.Services.Time;
 
 namespace LIBERO.ViewModels.Reader;
 
@@ -18,6 +19,7 @@ namespace LIBERO.ViewModels.Reader;
 /// </summary>
 public sealed class ReservationsViewModel : AsyncPageViewModelBase
 {
+    private readonly IClock _clock;
     private readonly IReservationService _reservations;
     private readonly ISessionContext _session;
     private readonly IDialogService _dialogs;
@@ -33,8 +35,10 @@ public sealed class ReservationsViewModel : AsyncPageViewModelBase
         ISessionContext session,
         IDialogService dialogs,
         IToastService toasts,
-        INavigationService navigation)
+        INavigationService navigation,
+        IClock? clock = null)
     {
+        _clock = clock ?? MockClock.Instance;
         _reservations = reservations;
         _session = session;
         _dialogs = dialogs;
@@ -110,7 +114,7 @@ public sealed class ReservationsViewModel : AsyncPageViewModelBase
         var items = (await _reservations.GetReservationsAsync(_session.UserId, new ReservationQuery(_keyword), cancellationToken)).ValueOrThrow();
         cancellationToken.ThrowIfCancellationRequested();
 
-        _all = items.Select(r => new ReservationRowViewModel(r, MockDataSeed.Now)).ToList();
+        _all = items.Select(r => new ReservationRowViewModel(r, _clock.Now)).ToList();
         ApplyTab();
     }
 

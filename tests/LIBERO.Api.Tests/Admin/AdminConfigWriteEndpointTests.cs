@@ -335,7 +335,7 @@ public class AdminConfigWriteEndpointTests(PostgresFixture postgres, MailpitFixt
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(string.Empty, await response.Content.ReadAsStringAsync());
         var received = Assert.Single(await mailpit.FindByRecipientAsync(_admin.Email));
-        Assert.Equal(SystemConfigService.TestEmailSubject, received.GetProperty("Subject").GetString());
+        Assert.Equal(SmtpTestService.TestEmailSubject, received.GetProperty("Subject").GetString());
         Assert.Equal("no-reply@libero.local", received.GetProperty("From").GetProperty("Address").GetString());
         var log = Assert.Single(await AuditAsync(AuditActions.SmtpTestSent));
         Assert.Contains("Thành công", log.Details);
@@ -350,7 +350,7 @@ public class AdminConfigWriteEndpointTests(PostgresFixture postgres, MailpitFixt
         var error = await ReadErrorAsync(await AdminClient().PostAsync(TestRoute, null), HttpStatusCode.BadGateway);
 
         Assert.Equal(ApiErrorCodes.SmtpTestFailed, error.Code);
-        Assert.StartsWith(SystemConfigService.SmtpTestFailedPrefix, error.Message);
+        Assert.StartsWith(SmtpTestService.SmtpTestFailedPrefix, error.Message);
         Assert.Empty(await mailpit.FindByRecipientAsync(_admin.Email, expected: 0));
     }
 

@@ -1,4 +1,4 @@
-using LIBERO.Api.Auth;
+using LIBERO.Api.Security;
 using LIBERO.Api.Middleware;
 using LIBERO.Contracts.Common;
 using LIBERO.Contracts.Reservations;

@@ -11,10 +11,10 @@ namespace LIBERO.Api.Persistence;
 /// </summary>
 public sealed class DbBusinessParametersProvider(LiberoDbContext db) : IBusinessParametersProvider
 {
-    private const string MaxBooksKey = "MaxBooks";
-    private const string LoanDaysKey = "LoanDays";
-    private const string FineRateKey = "FineRate";
-    private const string ReserveHoursKey = "ReserveHours";
+    private const string MaxBooksKey = SystemConfigKeys.MaxBooks;
+    private const string LoanDaysKey = SystemConfigKeys.LoanDays;
+    private const string FineRateKey = SystemConfigKeys.FineRate;
+    private const string ReserveHoursKey = SystemConfigKeys.ReserveHours;
 
     private static readonly string[] Keys = [MaxBooksKey, LoanDaysKey, FineRateKey, ReserveHoursKey];
 

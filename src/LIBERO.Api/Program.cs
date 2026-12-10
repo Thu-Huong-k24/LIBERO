@@ -1,6 +1,6 @@
 using LIBERO.Api.Admin;
+using LIBERO.Api.Accounts;
 using LIBERO.Api.Auditing;
-using LIBERO.Api.Auth;
 using LIBERO.Api.Catalog;
 using LIBERO.Api.Data;
 using LIBERO.Api.Jobs;
@@ -8,12 +8,14 @@ using LIBERO.Api.Loans;
 using LIBERO.Api.Middleware;
 using LIBERO.Api.Notifications;
 using LIBERO.Api.Reservations;
+using LIBERO.Api.Security;
 using LIBERO.Contracts.Common;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddLiberoControllers();
-builder.Services.AddLiberoAuth(builder.Configuration);
+builder.Services.AddLiberoSecurity(builder.Configuration);
+builder.Services.AddLiberoAccounts();
 builder.Services.AddLiberoDatabase(builder.Configuration);
 builder.Services.AddLiberoAuditing();
 builder.Services.AddLiberoNotifications();

@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using LIBERO.Api.Auditing;
-using LIBERO.Api.Auth;
 using LIBERO.Api.Data.Entities;
 using LIBERO.Api.Notifications;
 using LIBERO.Api.Tests.Infrastructure;

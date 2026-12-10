@@ -9,8 +9,9 @@ using LIBERO.Contracts.Common;
 using LIBERO.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using LIBERO.Api.Security;
 
-namespace LIBERO.Api.Auth;
+namespace LIBERO.Api.Accounts;
 
 /// <summary>
 /// Hồ sơ cá nhân và đổi mật khẩu của chính người đang đăng nhập (UC-18, FR-ACC-01/02). Danh tính luôn lấy từ JWT

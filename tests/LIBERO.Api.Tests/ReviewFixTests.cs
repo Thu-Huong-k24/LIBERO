@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
-using LIBERO.Api.Auth;
+using LIBERO.Api.Security;
 using LIBERO.Api.Middleware;
 using LIBERO.Contracts.Common;
 using LIBERO.Contracts.Users;

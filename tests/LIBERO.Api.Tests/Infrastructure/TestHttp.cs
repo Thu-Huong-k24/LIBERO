@@ -1,6 +1,6 @@
 using System.Net;
 using System.Security.Claims;
-using LIBERO.Api.Auth;
+using LIBERO.Api.Security;
 using LIBERO.Contracts.Users;
 using Microsoft.AspNetCore.Http;
 

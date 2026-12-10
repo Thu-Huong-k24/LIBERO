@@ -9,8 +9,9 @@ using LIBERO.Contracts.Loans;
 using LIBERO.Contracts.Reservations;
 using LIBERO.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
+using LIBERO.Api.Security;
 
-namespace LIBERO.Api.Auth;
+namespace LIBERO.Api.Accounts;
 
 public interface IAdminUserService
 {
@@ -44,7 +45,7 @@ public interface IAdminUserService
 
 public static class AdminUserRules
 {
-    public const int MaxPageSize = 100;
+    public const int MaxPageSize = Paging.MaxPageSize;
     public const int QueryMaxLength = 100;
 
     public const string CannotLockSelfMessage = "Không thể tự khóa tài khoản Admin đang đăng nhập.";
@@ -88,21 +89,12 @@ public sealed class AdminUserService(
 
         var totalCount = await users.CountAsync(ct);
 
-        var offset = ((long)query.Page - 1) * query.PageSize;
-        if (offset >= totalCount || offset > int.MaxValue)
-        {
-            return new PagedResult<AdminUserDto>
-            {
-                Items = Array.Empty<AdminUserDto>(),
-                Page = query.Page,
-                PageSize = query.PageSize,
-                TotalCount = totalCount
-            };
-        }
+        if (!Paging.TryGetOffset(query.Page, query.PageSize, totalCount, out var offset))
+            return Paging.Empty<AdminUserDto>(query.Page, query.PageSize, totalCount);
 
         var page = await users
             .OrderBy(u => u.UserId)
-            .Skip((int)offset)
+            .Skip(offset)
             .Take(query.PageSize)
             .ToListAsync(ct);
 
@@ -126,28 +118,8 @@ public sealed class AdminUserService(
         if (await db.Users.AnyAsync(u => u.Email == emailAddress, ct))
             throw AccountRules.DuplicateEmail();
 
-        var now = time.GetUtcNow();
-        var user = new User
-        {
-            UserCode = userCode,
-            FullName = fullName,
-            Email = emailAddress,
-            PasswordHash = PasswordHashing.Hash(password),
-            Role = request.Role,
-            Status = UserStatus.Active,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
-        db.Users.Add(user);
-
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException ex) when (AccountRules.IsUniqueViolation(ex, AccountRules.EmailConstraint))
-        {
-            throw AccountRules.DuplicateEmail();
-        }
+        var user = AccountRules.NewActiveUser(userCode, fullName, emailAddress, password, request.Role, time.GetUtcNow());
+        await AccountRules.InsertUserAsync(db, user, ct);
 
         audit.Add(new AuditEntry(
             AuditActions.AccountCreated,
@@ -334,12 +306,7 @@ public sealed class AdminUserService(
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
 
-        if (query.Page < 1)
-            errors[nameof(UserSearchQuery.Page)] = ["Số trang phải từ 1."];
-        if (query.PageSize < 1)
-            errors[nameof(UserSearchQuery.PageSize)] = ["Số dòng mỗi trang phải từ 1."];
-        else if (query.PageSize > AdminUserRules.MaxPageSize)
-            errors[nameof(UserSearchQuery.PageSize)] = [$"Số dòng mỗi trang không được vượt quá {AdminUserRules.MaxPageSize}."];
+        Paging.CollectErrors(query.Page, query.PageSize, errors);
         if (query.Role.HasValue && !Enum.IsDefined(query.Role.Value))
             errors[nameof(UserSearchQuery.Role)] = ["Vai trò không hợp lệ."];
         if (query.Status.HasValue && !Enum.IsDefined(query.Status.Value))

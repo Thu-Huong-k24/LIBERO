@@ -96,6 +96,7 @@ Dùng mã D-xx tiếp theo trong `docs/phu-luc-b-*.md`; thêm cả dòng vào Ph
 
 | PR | Loại | Tiêu đề | Ngày | Trạng thái | Log |
 | --- | --- | --- | --- | --- | --- |
+| #32 | refactor | Gỡ coupling (tách Auth thành Security/Accounts, Jobs chỉ lập lịch), tăng cohesion (tách CatalogService) và gom code trùng; quầy trả dùng số liệu phạt của máy chủ | 10/12/2026 | Review | [PR-32.md](PR-32.md) |
 | #31 | fix | [FE-501, BE-207 sửa sau review PR #27] Thu phạt bỏ qua khoản đã thu và báo thu một phần; giữ trạng thái yêu thích khi GET lỗi | 10/12/2026 | Review | [PR-31.md](PR-31.md) |
 | #27 | feat | [BE-306, FE-501 phần thu phạt, BE-207] Thu phạt tồn đọng, Wishlist và ApiFavoriteService | 09/12/2026 | Draft | [PR-27.md](PR-27.md) |
 | #30 | fix | [BE-009 sửa sau review PR #29] Lỗi cấu hình SMTP không tốn lượt thử, không gửi trùng khi API dừng; ghim Microsoft.Bcl.Cryptography | 10/12/2026 | Review | [PR-30.md](PR-30.md) |
