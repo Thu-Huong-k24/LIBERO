@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using LIBERO.Api.Notifications;
+using LIBERO.Api.Tests.Infrastructure;
 using MailKit.Security;
 using Microsoft.Extensions.Logging.Abstractions;
 using MimeKit;
@@ -104,6 +105,40 @@ public class MailKitSmtpMailerTests
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Mailer.SendAsync(settings, Sample, cts.Token));
+    }
+
+    // Review PR-29 #1: sai App Password hoặc máy chủ không hỗ trợ đăng nhập là lỗi cấu hình, không phải lỗi tạm thời.
+
+    [Fact]
+    public async Task BE_009_Send_WrongAppPassword_IsConfigurationError_AndHidesPassword()
+    {
+        await using var server = new FakeSmtpServer(FakeSmtpServer.Mode.RejectAuth);
+        var settings = new SmtpSettings
+        {
+            Host = "127.0.0.1", Port = server.Port, SenderEmail = "no-reply@libero.local", EnableSsl = false,
+            Password = "app-password-sai", TimeoutSeconds = 5
+        };
+
+        var ex = await Assert.ThrowsAsync<SmtpDeliveryException>(() => Mailer.SendAsync(settings, Sample));
+
+        Assert.True(ex.IsConfigurationError);
+        Assert.DoesNotContain("app-password-sai", ex.Message);
+    }
+
+    [Fact]
+    public async Task BE_009_Send_PasswordSet_ButServerHasNoAuth_IsConfigurationError()
+    {
+        await using var server = new FakeSmtpServer(FakeSmtpServer.Mode.NoAuth);
+        var settings = new SmtpSettings
+        {
+            Host = "127.0.0.1", Port = server.Port, SenderEmail = "no-reply@libero.local", EnableSsl = false,
+            Password = "abcd efgh", TimeoutSeconds = 5
+        };
+
+        var ex = await Assert.ThrowsAsync<SmtpDeliveryException>(() => Mailer.SendAsync(settings, Sample));
+
+        Assert.True(ex.IsConfigurationError);
+        Assert.Equal(MailKitSmtpMailer.NoAuthMessage, ex.Message);
     }
 
     private static int FreeTcpPort()
