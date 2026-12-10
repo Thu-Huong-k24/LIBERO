@@ -336,14 +336,20 @@ public sealed class CatalogService(LiberoDbContext db, IAuditLogWriter audit, Ti
 
     public async Task<InventoryStatsDto> GetInventoryStatsAsync(CancellationToken ct = default)
     {
-        // Đếm toàn kho trên book_copies (D-07, D-26, BR-18): không lọc theo IsActive hay bộ lọc tìm kiếm.
+        // Đếm toàn kho trên book_copies (D-07, D-26, BR-18); riêng AvailableCopies loại trừ đầu sách IsActive = false (BR-21).
         var stats = await db.BookCopies
             .AsNoTracking()
+            .Select(c => new
+            {
+                c.Status,
+                c.ConditionStatus,
+                BookIsActive = c.Book!.IsActive
+            })
             .GroupBy(_ => 1)
             .Select(g => new
             {
                 TotalCopies = g.Count(),
-                AvailableCopies = g.Count(c => c.Status == CopyStatus.Available),
+                AvailableCopies = g.Count(c => c.Status == CopyStatus.Available && c.BookIsActive),
                 BorrowedOrReservedCopies = g.Count(c => c.Status == CopyStatus.Borrowed || c.Status == CopyStatus.Reserved),
                 DamagedCopies = g.Count(c => c.ConditionStatus == CopyCondition.Damaged),
                 LostCopies = g.Count(c => c.ConditionStatus == CopyCondition.Lost)
