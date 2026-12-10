@@ -3,6 +3,7 @@ using LIBERO.Api.Auditing;
 using LIBERO.Api.Auth;
 using LIBERO.Api.Catalog;
 using LIBERO.Api.Data;
+using LIBERO.Api.Jobs;
 using LIBERO.Api.Loans;
 using LIBERO.Api.Middleware;
 using LIBERO.Api.Notifications;
@@ -20,6 +21,7 @@ builder.Services.AddLiberoAdmin();
 builder.Services.AddLiberoCatalog();
 builder.Services.AddLiberoReservations();
 builder.Services.AddLiberoLoans();
+builder.Services.AddLiberoJobs(builder.Configuration);
 builder.Services.AddLiberoForwardedHeaders(builder.Configuration);
 builder.Services.AddLiberoRateLimiting(builder.Configuration);
 

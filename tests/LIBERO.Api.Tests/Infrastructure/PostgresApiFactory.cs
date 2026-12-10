@@ -27,6 +27,7 @@ public sealed class PostgresApiFactory(string connectionString, IReadOnlyDiction
                 ["EmailOutbox:Enabled"] = "false",
                 ["ConnectionStrings:Default"] = connectionString,
                 ["Database:Initialization"] = "None", // DB do fixture tạo sẵn
+                ["Jobs:Enabled"] = "false",
                 // Biến môi trường của máy dev không được làm test tạo Admin ngoài ý muốn; test bootstrap tự đặt lại hai khóa này.
                 ["LIBERO_BOOTSTRAP_ADMIN_EMAIL"] = "",
                 ["LIBERO_BOOTSTRAP_ADMIN_PASSWORD"] = ""
