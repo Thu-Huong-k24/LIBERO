@@ -787,12 +787,49 @@ public static class ApiLoanServiceTests
         Check(ok.Message!.Contains("60.000"), "thông báo có tổng tiền định dạng vi-VN");
         Eq(4, multiStub.Requests.Count, "2 GET + 2 PUT collect");
 
-        // 409 FINE_ALREADY_PAID
-        var (conflictSvc, _, _) = Create(req => req.Method == HttpMethod.Get
+        // Review PR-27: 409 FINE_ALREADY_PAID nghĩa là khoản đó đã được thu (vd. ở quầy khác) — đúng trạng thái mong muốn,
+        // nên bỏ qua khoản đó và thu tiếp, không dừng cả lượt. (Trước đây test này khẳng định trả Fail; đổi đặc tả.)
+        var paidCollect = Json(HttpStatusCode.OK, new FineDto
+        {
+            FineId = 11, LoanCode = "TX-2402", ReaderUserCode = "RD0001", ReaderName = "An",
+            FineType = ContractFineType.Damaged, Amount = 50_000m,
+            Reason = "Hỏng sách", Status = ContractFineStatus.Paid, CreatedAt = now, PaidAt = now
+        });
+        HttpResponseMessage TwoFines(HttpRequestMessage req, Func<HttpResponseMessage> first, Func<HttpResponseMessage> second)
+        {
+            if (req.Method == HttpMethod.Get)
+                return Json(HttpStatusCode.OK, new ContractPagedFines { Items = [fine1, fine2], Page = 1, PageSize = 100, TotalCount = 2 });
+            return req.RequestUri!.AbsolutePath == "/api/fines/10/collect" ? first() : second();
+        }
+
+        var (conflictSvc, conflictStub, _) = Create(req => TwoFines(req,
+            () => Err(HttpStatusCode.Conflict, ApiErrorCodes.FineAlreadyPaid, "Khoản phạt này đã được thanh toán."),
+            () => paidCollect));
+        var conflict = Await(conflictSvc.CollectFinesAsync("RD0001"));
+        Check(conflict.Success && conflict.Value == 50_000m, "Review PR-27: 409 ở khoản 1 → bỏ qua, vẫn thu khoản 2 (50.000)");
+        Eq(3, conflictStub.Requests.Count, "1 GET + 2 PUT (không dừng sau 409)");
+        Check(conflict.Message!.Contains("50.000") && conflict.Message.Contains("đã được thu trước"), "thông báo nêu số tiền thu được và khoản đã thu trước đó");
+
+        var (allPaidSvc, _, _) = Create(req => req.Method == HttpMethod.Get
             ? Json(HttpStatusCode.OK, new ContractPagedFines { Items = [fine1], Page = 1, PageSize = 100, TotalCount = 1 })
             : Err(HttpStatusCode.Conflict, ApiErrorCodes.FineAlreadyPaid, "Khoản phạt này đã được thanh toán."));
-        var conflict = Await(conflictSvc.CollectFinesAsync("RD0001"));
-        Check(!conflict.Success && conflict.ErrorCode == ApiErrorCodes.FineAlreadyPaid, "409 FINE_ALREADY_PAID giữ nguyên ErrorCode");
+        var allPaid = Await(allPaidSvc.CollectFinesAsync("RD0001"));
+        Check(allPaid.Success && allPaid.Value == 0m, "Review PR-27: mọi khoản đã được thu trước đó → thành công, thu 0 ₫ (màn hình tải lại điều kiện mượn)");
+
+        // Review PR-27: lỗi giữa chừng sau khi đã thu một phần → báo rõ đã thu bao nhiêu, không báo chung "không thu được".
+        var (partialSvc, _, _) = Create(req => TwoFines(req,
+            () => Json(HttpStatusCode.OK, new FineDto
+            {
+                FineId = 10, LoanCode = "TX-2401", ReaderUserCode = "RD0001", ReaderName = "An",
+                FineType = ContractFineType.Overdue, OverdueDays = 2, Amount = 10_000m,
+                Reason = "Quá hạn", Status = ContractFineStatus.Paid, CreatedAt = now, PaidAt = now
+            }),
+            () => new HttpResponseMessage(HttpStatusCode.InternalServerError)));
+        var partial = Await(partialSvc.CollectFinesAsync("RD0001"));
+        Check(!partial.Success, "lỗi ở khoản 2 → Fail");
+        Check(partial.Message!.Contains("10.000") && partial.Message.Contains("1/2"),
+            "Review PR-27: thông báo nêu đã thu 10.000 ₫ (1/2 khoản)", partial.Message);
+        Check(partial.Message.Contains("thu lại"), "thông báo hướng dẫn bấm thu lại phần còn lại");
 
         // 401, 403, 500, mất mạng
         var (unauth, _, f401) = Create(_ => Err(HttpStatusCode.Unauthorized, null, "401"));
