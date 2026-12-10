@@ -13,6 +13,8 @@
     <Content Include="..\..\database\scripts\0001_init_schema.sql" Link="Schema\0001_init_schema.sql" CopyToOutputDirectory="PreserveNewest" />
     <!-- Dữ liệu demo cho dev (BE-007): DevSeedTests chạy script này bằng psql thật. -->
     <Content Include="..\..\database\dev-seed\0001_dev_seed.sql" Link="DevSeed\0001_dev_seed.sql" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Bảng endpoint (quyền, trạng thái BE): EndpointAuthorizationMatrixTests đối chiếu ma trận 401/403 với tài liệu này. -->
+    <Content Include="..\..\docs\api-contracts\CONTRACT_MAPPING.md" Link="Contracts\CONTRACT_MAPPING.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

@@ -47,7 +47,7 @@
 | 34 | GET | `/api/loans/by-barcode/{barcode}` | Librarian | SDD | — | LoanReturnPreviewDto | 401; 403; 404 | 1 | Đã triển khai |  |
 | 35 | POST | `/api/loans/{id}/return` | Librarian | SDD | ReturnLoanRequest | ReturnLoanResponse | 400; 404; 409 LOAN_ALREADY_RETURNED | 1 | Đã triển khai | D-01 |
 | 36 | GET | `/api/loans/mine` | Reader | SDD | MyLoansQuery | PagedResult<LoanDto> | 401 | 1 | Đã triển khai |  |
-| 37 | POST | `/api/loans/{id}/renew` | Reader | SDD | — | LoanDto | 401; 403; 404; 409 RENEWAL_LIMIT_REACHED / LOAN_OVERDUE / READER_HAS_UNPAID_FINES / BOOK_RESERVED_BY_OTHERS | 1 | Chưa triển khai |  |
+| 37 | POST | `/api/loans/{id}/renew` | Reader | SDD | — | LoanDto | 401; 403; 404; 409 RENEWAL_LIMIT_REACHED / LOAN_OVERDUE / READER_HAS_UNPAID_FINES / BOOK_RESERVED_BY_OTHERS | 1 | Đã triển khai |  |
 | 38 | GET | `/api/fines/mine` | Reader | SDD | PagedQuery | PagedResult<FineDto> | 401 | 1 | Đã triển khai |  |
 | 39 | GET | `/api/dashboard` | All | SDD | — | DashboardDto | 401 | 2 | Chưa triển khai |  |
 | 40 | GET | `/api/reports/summary` | Librarian, Admin | SDD | ReportSummaryQuery | ReportSummaryDto | 401; 403 | 2 | Chưa triển khai | D-14 |

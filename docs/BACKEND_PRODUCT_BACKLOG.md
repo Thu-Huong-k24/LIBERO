@@ -117,7 +117,7 @@ Chặn người khác: **BE-002** (DbContext) chặn mọi story có truy cập 
 | Người | Việc | Cần xong trước | Đầu ra cuối ngày |
 |---|---|---|---|
 | A | **BE-105** (phần 2) sửa người dùng và đổi vai trò (Audit), khóa/mở khóa kèm lý do, chặn tự khóa. **FE-105** `ApiUserService` (danh sách, tạo, sửa, khóa/mở khóa) | BE-105 (phần 1), FE-001 | 4 endpoint admin users đạt tiêu chí; **màn Quản lý người dùng chạy trên API thật** |
-| B | **BE-203** hoàn thành + **BE-204** `GET /books/lookup` (theo ISBN hoặc barcode, `ForCheckout` chọn bản sao). **FE-203** `ApiBookService` phần quản lý (thêm/sửa, lookup, thống kê; hoàn thành Ngày 8 cùng BE-205) | BE-203, FE-201 | Lookup dùng được cho quầy mượn; **màn Thêm/sửa sách chạy trên API thật** |
+| B | **BE-203** hoàn thành + **BE-204** `GET /books/lookup` (theo ISBN hoặc barcode, `ForCheckout` chọn bản sao). **FE-203** `ApiBookService` phphvn quản lý (thêm/sửa, lookup, thống kê; hoàn thành Ngày 8 cùng BE-205) | BE-203, FE-201 | Lookup dùng được cho quầy mượn; **màn Thêm/sửa sách chạy trên API thật** |
 | C | **BE-303** (phần DB) `GET /loans/by-barcode/{barcode}` và bắt đầu `POST /loans/{id}/return` | BE-302 | Xem phiếu theo barcode, phạt tạm tính đúng |
 
 ### Ngày 8 — Thứ Sáu 11/12: Mốc M3 và M4
