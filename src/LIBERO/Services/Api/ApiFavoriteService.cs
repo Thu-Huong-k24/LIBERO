@@ -11,6 +11,12 @@ namespace LIBERO.Services.Api;
 /// kiểm tra trạng thái yêu thích từ <c>GET /api/books/{id}</c> (<see cref="BookDetailDto.IsWishlisted"/>),
 /// thêm/bỏ qua <c>POST / DELETE /api/wishlist/{bookId}</c> và liệt kê <c>GET /api/wishlist</c>.
 /// Tham số <c>userId</c> của interface UI được bỏ qua vì máy chủ lấy danh tính từ JWT (NFR-06).
+/// <para>
+/// <see cref="ToggleFavoriteAsync"/> chỉ trả <c>bool</c> (trạng thái sau khi đổi), không báo được lỗi. Khi lỗi, adapter trả trạng thái
+/// <b>đã biết gần nhất</b> (từ <see cref="IsFavoriteAsync"/>, <see cref="GetFavoriteBookIdsAsync"/> hoặc lần đổi trước) để nút không đổi sai;
+/// lỗi được báo qua bộ xử lý lỗi chung. Giới hạn: ViewModel vẫn hiện toast "Đã thêm/Đã bỏ…" sau đó vì interface không có kênh báo lỗi
+/// (review PR-27; muốn hết phải đổi interface sang <c>ServiceResult&lt;bool&gt;</c>).
+/// </para>
 /// </summary>
 public sealed class ApiFavoriteService(ApiClient api) : IFavoriteService
 {
@@ -18,6 +24,20 @@ public sealed class ApiFavoriteService(ApiClient api) : IFavoriteService
     private const int MaxPages = 50;
 
     private readonly ApiClient _api = api ?? throw new ArgumentNullException(nameof(api));
+
+    // Trạng thái yêu thích đã biết gần nhất theo id sách của API; một adapter phục vụ một phiên đăng nhập của ứng dụng.
+    private readonly Dictionary<int, bool> _known = new();
+    private readonly object _knownLock = new();
+
+    private void Remember(int bookId, bool isFavorite)
+    {
+        lock (_knownLock) _known[bookId] = isFavorite;
+    }
+
+    private bool LastKnown(int bookId)
+    {
+        lock (_knownLock) return _known.TryGetValue(bookId, out var value) && value;
+    }
 
     public async Task<ServiceResult<bool>> IsFavoriteAsync(string userId, string bookId, CancellationToken cancellationToken = default)
     {
@@ -27,7 +47,11 @@ public sealed class ApiFavoriteService(ApiClient api) : IFavoriteService
         var result = await _api.GetAsync<BookDetailDto>(
             $"api/books/{id.ToString(CultureInfo.InvariantCulture)}", cancellationToken);
         if (result.IsSuccess)
-            return ServiceResult<bool>.Ok(result.Value!.IsWishlisted == true);
+        {
+            var isFavorite = result.Value!.IsWishlisted == true;
+            Remember(id, isFavorite);
+            return ServiceResult<bool>.Ok(isFavorite);
+        }
 
         if (result.Failure!.Kind == ApiFailureKind.NotFound)
             return ServiceResult<bool>.Ok(false);
@@ -43,17 +67,23 @@ public sealed class ApiFavoriteService(ApiClient api) : IFavoriteService
         var idText = id.ToString(CultureInfo.InvariantCulture);
         var current = await _api.GetAsync<BookDetailDto>($"api/books/{idText}", cancellationToken);
         if (!current.IsSuccess)
-            return false;
+            return LastKnown(id); // không biết trạng thái hiện tại: giữ trạng thái đã biết, không gửi POST/DELETE
 
         var isCurrentlyFavorite = current.Value!.IsWishlisted == true;
+        bool after;
         if (isCurrentlyFavorite)
         {
             var removed = await _api.DeleteAsync($"api/wishlist/{idText}", cancellationToken);
-            return !removed.IsSuccess;
+            after = !removed.IsSuccess;
+        }
+        else
+        {
+            var added = await _api.PostAsync($"api/wishlist/{idText}", body: null, cancellationToken);
+            after = added.IsSuccess;
         }
 
-        var added = await _api.PostAsync($"api/wishlist/{idText}", body: null, cancellationToken);
-        return added.IsSuccess;
+        Remember(id, after);
+        return after;
     }
 
     public async Task<ServiceResult<IReadOnlyList<string>>> GetFavoriteBookIdsAsync(string userId, CancellationToken cancellationToken = default)
@@ -74,7 +104,10 @@ public sealed class ApiFavoriteService(ApiClient api) : IFavoriteService
             foreach (var item in batch.Items)
             {
                 if (seen.Add(item.BookId))
+                {
                     collected.Add(ApiIds.ToUi(item.BookId));
+                    Remember(item.BookId, true);
+                }
             }
 
             if (batch.Items.Count == 0 || received >= batch.TotalCount)

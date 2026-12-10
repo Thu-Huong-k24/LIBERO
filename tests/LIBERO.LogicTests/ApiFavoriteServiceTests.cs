@@ -169,6 +169,29 @@ public static class ApiFavoriteServiceTests
                 ? JsonResponse(HttpStatusCode.OK, SampleDetail(7, false))
                 : ErrorResponse(HttpStatusCode.Forbidden, ApiErrorCodes.AccountLocked, "Khóa"));
         Check(!Await(postFail.ToggleFavoriteAsync("u1", "7")), "POST lỗi 403 → giữ false");
+
+        // Review PR-27: GET lấy trạng thái hiện tại lỗi thì không được trả false cho sách đang được yêu thích
+        // (nút sẽ chuyển sai sang "chưa thích" dù không có gì thay đổi). Dùng trạng thái đã biết gần nhất.
+        var getFails = false;
+        var (getFail, _, getStub, _) = Create(req =>
+        {
+            if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/api/books/7")
+                return getFails ? new HttpResponseMessage(HttpStatusCode.InternalServerError) : JsonResponse(HttpStatusCode.OK, SampleDetail(7, true));
+            if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/api/wishlist")
+                return JsonResponse(HttpStatusCode.OK, new ContractPagedBooks { Items = [SampleSummary(9, "Refactoring")], Page = 1, PageSize = 100, TotalCount = 1 });
+            return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+        });
+        Check(Await(getFail.IsFavoriteAsync("u1", "7")).Value, "nạp trạng thái: sách 7 đang được yêu thích");
+        getFails = true;
+        var before = getStub.Requests.Count;
+        Check(Await(getFail.ToggleFavoriteAsync("u1", "7")), "Review PR-27: GET lỗi → giữ trạng thái đã biết (true), không trả false");
+        Eq(before + 1, getStub.Requests.Count, "GET lỗi thì không gửi POST/DELETE");
+
+        Await(getFail.GetFavoriteBookIdsAsync("u1"));
+        Check(Await(getFail.ToggleFavoriteAsync("u1", "9")), "Review PR-27: sách có trong danh sách yêu thích đã tải, GET lỗi → giữ true");
+
+        var (unknown, _, _, _) = Create(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        Check(!Await(unknown.ToggleFavoriteAsync("u1", "7")), "chưa biết trạng thái và GET lỗi → false (không gọi thêm gì)");
     }
 
     private static void GetFavoriteIdsPagingAndErrors()
