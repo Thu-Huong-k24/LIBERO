@@ -53,7 +53,8 @@ dotnet user-secrets set "DataEncryption:Key" ([Convert]::ToBase64String([Securit
 
 - **Đường đi:** nghiệp vụ gọi `IEmailSender.QueueAsync` (mặc định `OutboxEmailSender`) → dòng `Pending` trong `email_outbox`, cùng transaction (D-29) → `EmailOutboxWorker` (nền, mỗi `EmailOutbox:PollSeconds` = 30 giây) gọi `EmailOutboxDispatcher` → `MailKitSmtpMailer` với cấu hình đọc từ `system_configs` (`ISmtpSettingsProvider`, giải mã App Password khi gửi).
 - **Lỗi SMTP không làm hỏng giao dịch:** giao dịch nghiệp vụ chỉ ghi outbox. Dispatcher xử lý mỗi email trong một transaction riêng chỉ khóa dòng outbox đó (`FOR UPDATE SKIP LOCKED`), nên chạy nhiều worker không gửi trùng và SMTP chậm không giữ khóa sách/phiếu.
-- **Thử lại:** lỗi tạm thời tăng `attempts`, ghi `last_error`, hẹn lại sau 1 / 5 / 15 / 60 phút; tới 5 lần thì `Failed` và báo mọi Admin đang hoạt động "Gửi email SMTP thất bại" trỏ tới tab Email SMTP (UC-15 [A1]). Địa chỉ/nội dung sai thì `Failed` ngay. SMTP chưa cấu hình hoặc không giải mã được App Password thì bỏ qua cả lượt, **không** tốn lượt thử.
+- **Thử lại:** lỗi tạm thời tăng `attempts`, ghi `last_error`, hẹn lại sau 1 / 5 / 15 / 60 phút; tới 5 lần thì `Failed` và báo mọi Admin đang hoạt động "Gửi email SMTP thất bại" trỏ tới tab Email SMTP (UC-15 [A1]). Địa chỉ/nội dung sai thì `Failed` ngay. **Lỗi cấu hình** (chưa cấu hình, App Password không giải mã được hoặc bị từ chối, máy chủ không hỗ trợ đăng nhập/STARTTLS) thì dừng cả lượt và **không** tốn lượt thử của email nào, để một App Password sai không biến mọi email đang chờ thành `Failed`.
+- **Gửi ít nhất một lần:** gửi xong thì kết quả được lưu kể cả khi API đang tắt, nên tắt API không làm gửi lại. Chỉ khi chính DB lỗi đúng lúc lưu kết quả thì email có thể bị gửi lại một lần.
 - Gửi xong (hoặc `Failed`) thì xóa `body` (có thể là OTP). Không ghi nội dung email hay mật khẩu vào log; địa chỉ nhận bị che.
 - `MailKitSmtpMailer`: bật SSL thì bắt buộc STARTTLS (cổng 465: SSL ngay khi kết nối), máy chủ không hỗ trợ thì lỗi, không gửi bản rõ. Có App Password thì đăng nhập bằng địa chỉ gửi; máy chủ không hỗ trợ đăng nhập thì báo lỗi rõ.
 - **Thử với Mailpit (dev):** `docker compose --profile mail up -d`, đăng nhập Admin, lưu SMTP: máy chủ `localhost`, cổng `1025`, tắt SSL, để trống App Password; xem thư ở http://localhost:8025.
@@ -62,6 +63,7 @@ dotnet user-secrets set "DataEncryption:Key" ([Convert]::ToBase64String([Securit
 ## Gói đã kiểm tra trên net10.0 (D-A2)
 
 EF Core 10.0.15, Npgsql.EntityFrameworkCore.PostgreSQL 10.0.4, JwtBearer 10.0.15, BCrypt.Net-Next 4.2.0, MailKit 5.0.0 (BE-009).
+`Microsoft.Bcl.Cryptography` được ghim 10.0.16 vì bản 10.0.2 mà JwtBearer kéo vào có lỗ hổng GHSA-jhxf-6qff-p2jg (NuGet báo NU1903, CI dùng `-warnaserror` nên đỏ). Bỏ dòng ghim khi JwtBearer tự kéo bản đã vá.
 Gói 11.x chỉ hỗ trợ net11.0, **ghim 10.x**, đừng nâng lên 11.x khi chưa đổi TFM.
 
 ## Quy ước lỗi và JSON (BE-004)
