@@ -1,5 +1,6 @@
 using System.Globalization;
 using BookLookupResultDto = LIBERO.Contracts.Books.BookLookupResultDto;
+using ApiErrorCodes = LIBERO.Contracts.Common.ApiErrorCodes;
 using LIBERO.Contracts.Loans;
 using LIBERO.Helpers;
 using LIBERO.Models;
@@ -306,23 +307,54 @@ public sealed class ApiLoanService(ApiClient api, IBookService books, ILoanServi
         if (unpaidFines.Count == 0)
             return ServiceResult<decimal>.Fail("Độc giả không có khoản nợ phạt nào cần thu.");
 
+        // Hợp đồng chỉ có thu từng khoản (#55), nên không thu được "tất cả hoặc không gì". Review PR-27:
+        // - 409 FINE_ALREADY_PAID: khoản đã được thu (vd. ở quầy khác) — đúng trạng thái mong muốn, bỏ qua và thu tiếp.
+        // - Lỗi khác sau khi đã thu một phần: báo rõ đã thu bao nhiêu để thủ thư không thu tiền mặt hai lần; bấm thu lại sẽ chỉ thu phần còn lại.
         var totalCollected = 0m;
+        var collectedCount = 0;
+        var alreadyPaidCount = 0;
         foreach (var fine in unpaidFines)
         {
             var collected = await api.PutAsync<FineDto>(
                 $"api/fines/{fine.FineId.ToString(CultureInfo.InvariantCulture)}/collect",
                 null,
                 cancellationToken);
-            if (!collected.IsSuccess)
-                return collected.Failure!.ToServiceResult<decimal>();
+            if (collected.IsSuccess)
+            {
+                totalCollected += collected.Value!.Amount;
+                collectedCount++;
+                continue;
+            }
 
-            totalCollected += collected.Value!.Amount;
+            if (collected.Failure!.Code == ApiErrorCodes.FineAlreadyPaid)
+            {
+                alreadyPaidCount++;
+                continue;
+            }
+
+            if (collectedCount == 0)
+                return collected.Failure.ToServiceResult<decimal>();
+
+            var partial = collected.Failure.ToServiceResult<decimal>();
+            return new ServiceResult<decimal>(false, totalCollected,
+                $"Đã thu {Money(totalCollected)} ({collectedCount}/{unpaidFines.Count} khoản). " +
+                $"Khoản còn lại chưa thu được: {collected.Failure.Message} Bấm thu lại để thu phần còn lại.")
+            {
+                ErrorCode = partial.ErrorCode,
+                FieldErrors = partial.FieldErrors
+            };
         }
 
-        return ServiceResult<decimal>.Ok(
-            totalCollected,
-            $"Đã thu {string.Format(Vietnamese, "{0:N0}", totalCollected)} ₫ tiền mặt, xóa nợ phạt của độc giả.");
+        if (collectedCount == 0)
+            return ServiceResult<decimal>.Ok(0m, "Các khoản nợ phạt của độc giả đã được thu trước đó, không thu thêm.");
+
+        var message = $"Đã thu {Money(totalCollected)} tiền mặt, xóa nợ phạt của độc giả.";
+        if (alreadyPaidCount > 0)
+            message += $" {alreadyPaidCount} khoản đã được thu trước đó nên không thu lại.";
+        return ServiceResult<decimal>.Ok(totalCollected, message);
     }
+
+    private static string Money(decimal amount) => string.Format(Vietnamese, "{0:N0} ₫", amount);
 
     // ===== Chưa nối API (BE-307 Stretch) =====
 
