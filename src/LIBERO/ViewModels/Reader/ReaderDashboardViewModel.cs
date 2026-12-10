@@ -8,6 +8,7 @@ using LIBERO.Services.Navigation;
 using LIBERO.Services.Session;
 using LIBERO.ViewModels.Base;
 using LIBERO.ViewModels.Pages;
+using LIBERO.Services.Time;
 
 namespace LIBERO.ViewModels.Reader;
 
@@ -18,6 +19,7 @@ namespace LIBERO.ViewModels.Reader;
 /// </summary>
 public sealed class ReaderDashboardViewModel : AsyncPageViewModelBase
 {
+    private readonly IClock _clock;
     private readonly IBookService _books;
     private readonly ILoanService _loans;
     private readonly IReservationService _reservations;
@@ -35,8 +37,10 @@ public sealed class ReaderDashboardViewModel : AsyncPageViewModelBase
         ILoanService loans,
         IReservationService reservations,
         ISessionContext session,
-        INavigationService navigation)
+        INavigationService navigation,
+        IClock? clock = null)
     {
+        _clock = clock ?? MockClock.Instance;
         _books = books;
         _loans = loans;
         _reservations = reservations;
@@ -122,7 +126,7 @@ public sealed class ReaderDashboardViewModel : AsyncPageViewModelBase
         await Task.WhenAll(loansTask, reservationsTask, featuredTask);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var now = MockDataSeed.Now;
+        var now = _clock.Now;
         var rows = loansTask.Result.ValueOrThrow().Items
             .Where(l => l.Status != LoanStatus.Returned)
             .Select(l => new LoanRowViewModel(l, now, null))

@@ -1,4 +1,5 @@
 using System.Net.Mail;
+using LIBERO.Api.Domain;
 
 namespace LIBERO.Api.Notifications;
 
@@ -17,7 +18,7 @@ public sealed record EmailMessage(string To, string Subject, string Body, int? U
     /// <exception cref="ArgumentException">Email sai: lỗi lập trình ở nơi gọi.</exception>
     internal void Validate()
     {
-        if (string.IsNullOrWhiteSpace(To) || To.Length > MaxAddress || !MailAddress.TryCreate(To, out var parsed) || parsed.Address != To.Trim())
+        if (!EmailAddressRules.IsValid(To, MaxAddress))
             throw new ArgumentException("Địa chỉ người nhận không hợp lệ.", nameof(To));
         if (string.IsNullOrWhiteSpace(Subject) || Subject.Length > MaxSubject || Subject.Contains('\r') || Subject.Contains('\n'))
             throw new ArgumentException($"Subject bắt buộc, một dòng, tối đa {MaxSubject} ký tự.", nameof(Subject));

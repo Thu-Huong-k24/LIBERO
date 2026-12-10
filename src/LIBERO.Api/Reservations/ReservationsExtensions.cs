@@ -13,6 +13,7 @@ public static class ReservationsExtensions
         services.AddScoped<IReservationRepository, EfReservationRepository>();
         services.AddScoped<ReservationService>();
         services.AddScoped<ReservationQueries>();
+        services.AddScoped<ReservationReminderService>();
         return services;
     }
 }

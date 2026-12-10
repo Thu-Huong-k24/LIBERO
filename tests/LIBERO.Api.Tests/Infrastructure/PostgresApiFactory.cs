@@ -1,4 +1,4 @@
-using LIBERO.Api.Auth;
+using LIBERO.Api.Security;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;

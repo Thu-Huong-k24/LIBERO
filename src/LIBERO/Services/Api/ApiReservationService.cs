@@ -13,8 +13,6 @@ namespace LIBERO.Services.Api;
 /// </summary>
 public sealed class ApiReservationService(ApiClient api) : IReservationService
 {
-    private const int FetchPageSize = 100;
-    private const int MaxPages = 50;
     private static readonly ContractStatus[] ActiveStatuses = [ContractStatus.Pending, ContractStatus.Confirmed];
 
     public async Task<ServiceResult<IReadOnlyList<Reservation>>> GetReservationsAsync(
@@ -119,36 +117,16 @@ public sealed class ApiReservationService(ApiClient api) : IReservationService
             : result.Failure!.ToServiceResult();
     }
 
-    private async Task<ApiResult<List<ReservationDto>>> FetchAllAsync(
+    private Task<ApiResult<List<ReservationDto>>> FetchAllAsync(
         string basePath, CancellationToken ct, ContractStatus? status = null)
     {
         var statusQuery = status is { } st ? $"&status={st}" : string.Empty;
-        var collected = new List<ReservationDto>();
-        var received = 0;
-        var seen = new HashSet<int>(); // phân trang theo offset: đơn mới giữa hai lần gọi làm dòng trôi sang trang sau → loại trùng
-        for (var page = 1; page <= MaxPages; page++)
-        {
-            var result = await api.GetAsync<LIBERO.Contracts.Common.PagedResult<ReservationDto>>(
-                $"{basePath}?page={page}&pageSize={FetchPageSize}{statusQuery}", ct);
-            if (!result.IsSuccess)
-                return ApiResult<List<ReservationDto>>.Fail(result.Failure!);
-
-            var batch = result.Value!;
-            received += batch.Items.Count;
-            foreach (var item in batch.Items)
-            {
-                if (seen.Add(item.ReservationId))
-                    collected.Add(item);
-            }
-
-            if (batch.Items.Count == 0 || received >= batch.TotalCount)
-                return ApiResult<List<ReservationDto>>.Ok(collected);
-        }
-
-        // Còn dữ liệu ngoài giới hạn trang: báo lỗi thay vì trả danh sách cụt như thể đã đủ.
-        return ApiResult<List<ReservationDto>>.Fail(new ApiFailure(
-            ApiFailureKind.Unexpected, 0,
-            $"Danh sách đặt giữ quá dài (hơn {MaxPages * FetchPageSize} đơn). Vui lòng lọc theo từ khóa hoặc liên hệ quản trị."));
+        return ApiPaging.FetchAllAsync<ReservationDto>(
+            api,
+            page => $"{basePath}?page={page}&pageSize={ApiPaging.PageSize}{statusQuery}",
+            dto => dto.ReservationId,
+            $"Danh sách đặt giữ quá dài (hơn {ApiPaging.MaxItems} đơn). Vui lòng lọc theo từ khóa hoặc liên hệ quản trị.",
+            ct);
     }
 
     private static bool MatchesKeyword(ReservationDto dto, string? keyword, bool includeReader)

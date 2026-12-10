@@ -2,7 +2,7 @@ using LIBERO.Api.Data;
 using LIBERO.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
 
-namespace LIBERO.Api.Auth;
+namespace LIBERO.Api.Accounts;
 
 /// <summary>
 /// Sinh mã người dùng (BR-26, BR-33, D-15): Độc giả "22" + 6 chữ số, Thủ thư "NV" + 4 chữ số, Admin "AD" + 4 chữ số.

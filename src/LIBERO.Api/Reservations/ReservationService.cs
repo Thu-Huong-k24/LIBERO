@@ -9,6 +9,7 @@ using LIBERO.Contracts.Notifications;
 using LIBERO.Contracts.Reservations;
 using LIBERO.Contracts.Users;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace LIBERO.Api.Reservations;
 
@@ -117,31 +118,9 @@ public sealed class ReservationService(
     private async Task TryQueueEmailAsync(
         ReaderRecord? reader, Func<ReaderRecord, EmailMessage> buildEmail, string reservationCode, string actionLabel, CancellationToken ct)
     {
-        if (reader is null || !IsValidEmailAddress(reader.Email))
-        {
-            if (!string.IsNullOrWhiteSpace(reader?.Email))
-                logger?.LogWarning("Email độc giả {ReaderId} không hợp lệ nên bỏ qua gửi {Action} đơn {ReservationCode}.", reader.UserId, actionLabel, reservationCode);
-            return;
-        }
-
-        try
-        {
-            await emailSender!.QueueAsync(buildEmail(reader), ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            // D-29, UC-06 [E5]: lỗi xếp hàng email không được làm hỏng giao dịch đặt giữ.
-            logger?.LogWarning(ex, "Không xếp được email {Action} cho đơn {ReservationCode}.", actionLabel, reservationCode);
-        }
-    }
-
-    private static bool IsValidEmailAddress(string? email)
-    {
-        if (string.IsNullOrWhiteSpace(email)) return false;
-        var trimmed = email.Trim();
-        return trimmed.Length <= 255
-            && MailAddress.TryCreate(trimmed, out var parsed)
-            && parsed.Address == trimmed;
+        // D-29, UC-06 [E5]: địa chỉ sai hoặc lỗi xếp hàng chỉ ghi log, không làm hỏng giao dịch đặt giữ.
+        if (reader is not null)
+            await emailSender!.TryQueueAsync(reader.Email, _ => buildEmail(reader), (ILogger?)logger ?? NullLogger.Instance, ct);
     }
 
     private static NotificationContent BuildCreatedNotification(ReaderRecord reader, BookRecord book, ReservationRecord reservation)
@@ -149,8 +128,7 @@ public sealed class ReservationService(
         var readerLabel = string.IsNullOrWhiteSpace(reader.UserCode) ? reader.FullName : $"{reader.FullName} ({reader.UserCode})";
         var bookTitle = string.IsNullOrWhiteSpace(book.Title) ? $"#{book.BookId}" : book.Title;
         var message = $"Độc giả {readerLabel} vừa đặt giữ sách \"{bookTitle}\" (mã đơn {reservation.Code}).";
-        if (message.Length > NotificationContent.MaxMessage)
-            message = message[..(NotificationContent.MaxMessage - 3)] + "...";
+        message = NotificationContent.FitMessage(message);
 
         return new NotificationContent(
             NotificationType.Info,
@@ -205,8 +183,7 @@ public sealed class ReservationService(
     {
         var bookTitle = string.IsNullOrWhiteSpace(book?.Title) ? $"#{reservation.BookId}" : book.Title;
         var message = $"Đơn đặt giữ {reservation.Code} cho sách \"{bookTitle}\" đã quá hạn giữ nên hệ thống đã tự động hủy.";
-        if (message.Length > NotificationContent.MaxMessage)
-            message = message[..(NotificationContent.MaxMessage - 3)] + "...";
+        message = NotificationContent.FitMessage(message);
 
         return new NotificationContent(
             NotificationType.Warning,

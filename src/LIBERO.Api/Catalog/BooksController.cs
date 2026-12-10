@@ -1,4 +1,4 @@
-using LIBERO.Api.Auth;
+using LIBERO.Api.Security;
 using LIBERO.Contracts.Books;
 using LIBERO.Contracts.Common;
 using Microsoft.AspNetCore.Authorization;
@@ -9,7 +9,7 @@ namespace LIBERO.Api.Catalog;
 [ApiController]
 [Route("api/books")]
 [Authorize]
-public sealed class BooksController(ICatalogService catalog, ICurrentUser currentUser) : ControllerBase
+public sealed class BooksController(ICatalogQueries catalog, IBookAdminService books, ICurrentUser currentUser) : ControllerBase
 {
     /// <summary>Tìm kiếm và lọc danh mục sách có phân trang (CONTRACT_MAPPING #13, FR-CAT-01/02/03/05, BR-08).</summary>
     [HttpGet("search")]
@@ -40,7 +40,7 @@ public sealed class BooksController(ICatalogService catalog, ICurrentUser curren
     [Authorize(Policy = Policies.LibrarianOnly)]
     public async Task<ActionResult<BookDetailDto>> Create([FromBody] CreateBookRequest request, CancellationToken ct)
     {
-        var created = await catalog.CreateBookAsync(request, ct);
+        var created = await books.CreateBookAsync(request, ct);
         return CreatedAtAction(nameof(GetById), new { id = created.BookId }, created);
     }
 
@@ -48,5 +48,5 @@ public sealed class BooksController(ICatalogService catalog, ICurrentUser curren
     [HttpPut("{id:int}")]
     [Authorize(Policy = Policies.LibrarianOnly)]
     public async Task<ActionResult<BookDetailDto>> Update(int id, [FromBody] UpdateBookRequest request, CancellationToken ct)
-        => Ok(await catalog.UpdateBookAsync(id, request, ct));
+        => Ok(await books.UpdateBookAsync(id, request, ct));
 }

@@ -2,6 +2,22 @@
 
 ASP.NET Core API (`net10.0`) cho LIBERO. Hợp đồng FE↔BE là `src/LIBERO.Contracts` (không tự đổi DTO/route/mã lỗi).
 
+## Cấu trúc module và luật phụ thuộc
+
+| Thư mục | Vai trò |
+|---|---|
+| `Data`, `Domain` | Lõi: entity/DbContext, quy tắc nghiệp vụ thuần (không phụ thuộc module nào) |
+| `Persistence` | Dùng chung cho các module: `Paging`, `SystemConfigStore`, `AesGcmSecretProtector`, `CirculationRepositoryBase` (phần chung của hai repository lưu thông), record dùng chung |
+| `Security` | Hạ tầng xác thực: JWT, `Policies`, `ICurrentUser`, `AccountStatusGuard` (`AddLiberoSecurity`). Không phụ thuộc module tính năng nào |
+| `Middleware`, `Auditing`, `Notifications` | Hạ tầng dùng chung: lỗi/JSON, Audit Log, thông báo + email (`EmailSenderExtensions.TryQueueAsync`) |
+| `Accounts` | Đăng nhập, đăng ký, hồ sơ, quản trị người dùng, bootstrap Admin (`AddLiberoAccounts`) |
+| `Catalog` | `CatalogQueries` (đọc), `BookAdminService` (thêm/sửa sách), `WishlistService` |
+| `Reservations`, `Loans` | Lưu thông; mọi chuyển trạng thái đơn/phiếu nằm trong module của nó |
+| `Admin` | Cấu hình hệ thống (`SystemConfigService`) và gửi email thử (`SmtpTestService`) |
+| `Jobs` | Chỉ lập lịch; gọi service của `Loans`/`Reservations`, không đụng `Data` |
+
+`tests/LIBERO.Api.Tests/ArchitectureTests.cs` kiểm bằng reflection: không có vòng phụ thuộc giữa các thư mục cấp một; `Security` không phụ thuộc module tính năng; `Jobs` không dùng `Data`/`Persistence`/`Notifications`; `Catalog`/`Admin`/`Accounts` không phụ thuộc lưu thông và không phụ thuộc nhau; module chỉ dùng interface của Audit/Notifications. Reflection thấy kiểu trong chữ ký (trường, tham số, kiểu trả về), không thấy biến cục bộ trong thân hàm.
+
 ## Chạy cục bộ
 
 ```powershell
@@ -80,8 +96,8 @@ Gói 11.x chỉ hỗ trợ net11.0, **ghim 10.x**, đừng nâng lên 11.x khi c
 - HS256, claim `sub` (UserId), `role` (`Reader|Librarian|Admin`), `jti`; thời hạn `Jwt:AccessTokenMinutes` (mặc định 480), `Jwt:ClockSkewSeconds` mặc định 5. Chỉ chấp nhận HS256; kiểm issuer, audience, hạn, chữ ký.
 - `Jwt:Key` bắt buộc, tối thiểu 32 byte; thiếu hoặc quá ngắn thì ứng dụng **không khởi động** (có thông báo hướng dẫn user-secrets).
 - Mặc định mọi endpoint cần JWT (fallback policy): endpoint công khai phải ghi `[AllowAnonymous]`. Hệ quả: route không tồn tại mà **không có token** trả 401 (không lộ danh sách route), có token trả 404.
-- Policy: `ReaderOnly`, `LibrarianOnly`, `AdminOnly`, `ReaderOrLibrarian`, `LibrarianOrAdmin`, `AnyRole` (`Auth/Policies.cs`). Danh tính lấy qua `ICurrentUser`, request không nhận `UserId`.
-- **Kiểm `UserStatus` mỗi request (BE-003 phần 2, D-27):** hook `OnTokenValidated` (`Auth/AccountStatusGuard.cs`) đọc `users.status` và `users.role` qua `IAccountStatusReader` cho **mọi** request mang token hợp lệ, không cache, nên khóa tài khoản có hiệu lực ở request kế tiếp (BR-28). Tài khoản `Locked` → 403 `ACCOUNT_LOCKED`; tài khoản không còn → 401; lỗi khi đọc DB → 500 (đóng, không cho qua khi không kiểm chứng được). Endpoint `[AllowAnonymous]` không bị ảnh hưởng; token sai chữ ký/hết hạn bị loại trước đó và không chạm DB. Test thay `IAccountStatusReader` bằng `FakeAccountStatusReader` để không cần DB.
+- Policy: `ReaderOnly`, `LibrarianOnly`, `AdminOnly`, `ReaderOrLibrarian`, `LibrarianOrAdmin`, `AnyRole` (`Security/Policies.cs`). Danh tính lấy qua `ICurrentUser`, request không nhận `UserId`.
+- **Kiểm `UserStatus` mỗi request (BE-003 phần 2, D-27):** hook `OnTokenValidated` (`Security/AccountStatusGuard.cs`) đọc `users.status` và `users.role` qua `IAccountStatusReader` cho **mọi** request mang token hợp lệ, không cache, nên khóa tài khoản có hiệu lực ở request kế tiếp (BR-28). Tài khoản `Locked` → 403 `ACCOUNT_LOCKED`; tài khoản không còn → 401; lỗi khi đọc DB → 500 (đóng, không cho qua khi không kiểm chứng được). Endpoint `[AllowAnonymous]` không bị ảnh hưởng; token sai chữ ký/hết hạn bị loại trước đó và không chạm DB. Test thay `IAccountStatusReader` bằng `FakeAccountStatusReader` để không cần DB.
 - **Vai trò trong token phải khớp `users.role` (BR-34):** cùng hook đó so claim `role` với `users.role` (cùng một truy vấn, lấy thêm cột). Khác nhau (nâng hay hạ quyền đều vậy) → 401, không có mã lỗi riêng; client đăng nhập lại để nhận token đúng vai trò. Khóa tài khoản được xét trước vai trò (403 `ACCOUNT_LOCKED`). Hệ quả: token có claim `role` ngoài enum cũng bị 401 thay vì 403 như trước.
 
 ## Giới hạn tần suất và reverse proxy (D-31)
@@ -209,7 +225,7 @@ Assert.Single(responses, r => r.StatusCode == HttpStatusCode.Conflict);
 ## Job nền lưu thông (BE-309, UC-20 / SRS §9.6)
 
 - Đăng ký ở `JobsExtensions.AddLiberoJobs` và `Program.cs`; bật qua `Jobs:Enabled` (mặc định `true`; các factory test đặt `false`).
-- `Jobs/CirculationJobsHostedService` (`BackgroundService`) gọi `Jobs/CirculationJobRunner` theo lịch SRS §9.6 (`D-15`, giờ Việt Nam UTC+7, chạy một instance theo `D-32`):
+- `Jobs/CirculationJobsHostedService` (`BackgroundService`) gọi `Jobs/CirculationJobRunner` theo lịch SRS §9.6. Runner chỉ điều phối; logic nằm ở module sở hữu dữ liệu: `Reservations/ReservationService.ExpireDueAsync`, `Reservations/ReservationReminderService`, `Loans/LoanMaintenanceService` (chuyển `Borrowed → Overdue` qua `LoanStateMachine`). Lịch (`D-15`, giờ Việt Nam UTC+7, chạy một instance theo `D-32`):
   - **Mỗi 10 phút (`ExpireReservationsAsync`):** gọi `ReservationService.ExpireDueAsync` hủy đơn `Pending`/`Confirmed` quá hạn, hoàn bản sao về `Available`, `+1` tồn kho, tạo `Notification` và xếp email (`reservation-expired:{code}`).
   - **Mỗi 60 phút (`SendReservationExpiryRemindersAsync`):** nhắc đơn `Pending`/`Confirmed` còn ≤ 12 giờ (`Notification` + email `reservation-expiring:{code}`).
   - **Hằng ngày sau 01:00 VN (`MarkOverdueLoansAsync`):** theo lô 100, khóa `BookCopy → Loan` (`BR-38`), chuyển `Borrowed → Overdue` theo ngày lịch VN (`BR-17`), tạo `Notification` + email (`loan-overdue:{code}`) cho độc giả và 1 thông báo tổng hợp cho `Librarian` đang hoạt động.

@@ -13,6 +13,7 @@ public static class LoansExtensions
         services.AddScoped<ILoanRepository, EfLoanRepository>();
         services.AddScoped<LoanService>();
         services.AddScoped<LoanQueries>();
+        services.AddScoped<LoanMaintenanceService>();
         return services;
     }
 }

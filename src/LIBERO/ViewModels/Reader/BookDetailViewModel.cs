@@ -8,6 +8,7 @@ using LIBERO.Services.Session;
 using LIBERO.Services.Toasts;
 using LIBERO.ViewModels.Base;
 using LIBERO.ViewModels.Pages;
+using LIBERO.Services.Time;
 
 namespace LIBERO.ViewModels.Reader;
 
@@ -17,6 +18,7 @@ namespace LIBERO.ViewModels.Reader;
 /// </summary>
 public sealed class BookDetailViewModel : AsyncPageViewModelBase
 {
+    private readonly IClock _clock;
     private readonly IBookService _books;
     private readonly IReservationService _reservations;
     private readonly IFavoriteService _favorites;
@@ -39,8 +41,10 @@ public sealed class BookDetailViewModel : AsyncPageViewModelBase
         IDialogService dialogs,
         IToastService toasts,
         INavigationService navigation,
-        object? parameter)
+        object? parameter,
+        IClock? clock = null)
     {
+        _clock = clock ?? MockClock.Instance;
         _books = books;
         _reservations = reservations;
         _favorites = favorites;
@@ -137,7 +141,7 @@ public sealed class BookDetailViewModel : AsyncPageViewModelBase
 
     public string ReservationBanner => _activeReservation == null
         ? string.Empty
-        : $"Bạn đã đặt giữ cuốn này (mã {_activeReservation.Id}), còn {ReaderText.Remaining(_activeReservation.ExpiresAt - MockDataSeed.Now)} để đến nhận tại quầy.";
+        : $"Bạn đã đặt giữ cuốn này (mã {_activeReservation.Id}), còn {ReaderText.Remaining(_activeReservation.ExpiresAt - _clock.Now)} để đến nhận tại quầy.";
 
     protected override async Task LoadCoreAsync(CancellationToken cancellationToken)
     {

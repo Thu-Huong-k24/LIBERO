@@ -1,4 +1,4 @@
-using LIBERO.Api.Auth;
+using LIBERO.Api.Accounts;
 using LIBERO.Contracts.Common;
 using LIBERO.Contracts.Users;
 using Xunit;

@@ -17,6 +17,7 @@ public static class AdminExtensions
         services.TryAddScoped<ISmtpSettingsProvider, DbSmtpSettingsProvider>();
         services.TryAddSingleton<ISmtpMailer, MailKitSmtpMailer>();
         services.TryAddScoped<ISystemConfigService, SystemConfigService>();
+        services.TryAddScoped<ISmtpTestService, SmtpTestService>();
         return services;
     }
 }

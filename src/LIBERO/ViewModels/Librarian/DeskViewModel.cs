@@ -3,6 +3,7 @@ using LIBERO.Services.Data;
 using LIBERO.Services.Dialogs;
 using LIBERO.Services.Toasts;
 using LIBERO.ViewModels.Pages;
+using LIBERO.Services.Time;
 
 namespace LIBERO.ViewModels.Librarian;
 
@@ -12,6 +13,7 @@ namespace LIBERO.ViewModels.Librarian;
 /// </summary>
 public sealed class DeskViewModel : PageViewModelBase
 {
+    private readonly IClock _clock;
     private int _selectedTab;
 
     public DeskViewModel(
@@ -20,11 +22,13 @@ public sealed class DeskViewModel : PageViewModelBase
         IReservationService reservations,
         IDialogService dialogs,
         IToastService toasts,
-        int initialTab)
+        int initialTab,
+        IClock? clock = null)
     {
-        Borrow = new BorrowDeskViewModel(loans, toasts, dialogs);
-        Return = new ReturnDeskViewModel(loans, dialogs, toasts);
-        Queue = new ReservationQueueViewModel(reservations, dialogs, toasts);
+        _clock = clock ?? MockClock.Instance;
+        Borrow = new BorrowDeskViewModel(loans, toasts, dialogs, _clock);
+        Return = new ReturnDeskViewModel(loans, dialogs, toasts, _clock);
+        Queue = new ReservationQueueViewModel(reservations, dialogs, toasts, _clock);
         Queue.PropertyChanged += OnQueueChanged;
         _selectedTab = Math.Clamp(initialTab, 0, 2);
     }

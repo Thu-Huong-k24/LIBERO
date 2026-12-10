@@ -7,7 +7,7 @@ using LIBERO.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
-namespace LIBERO.Api.Auth;
+namespace LIBERO.Api.Accounts;
 
 /// <summary>
 /// Tên biến môi trường và hằng số của Admin khởi tạo (D-A5, BE-007). Cấu hình đọc qua <see cref="IConfiguration"/> nên
@@ -75,18 +75,8 @@ public sealed class AdminBootstrapper(
                 $"{BootstrapAdmin.EmailKey} trùng email của một tài khoản không phải Admin. Chọn email khác hoặc nâng quyền tài khoản đó bằng tay.");
         }
 
-        var now = time.GetUtcNow();
-        db.Users.Add(new User
-        {
-            UserCode = BootstrapAdmin.UserCode,
-            FullName = BootstrapAdmin.FullName,
-            Email = normalizedEmail,
-            PasswordHash = PasswordHashing.Hash(password!),
-            Role = UserRole.Admin,
-            Status = UserStatus.Active,
-            CreatedAt = now,
-            UpdatedAt = now
-        });
+        db.Users.Add(AccountRules.NewActiveUser(
+            BootstrapAdmin.UserCode, BootstrapAdmin.FullName, normalizedEmail, password!, UserRole.Admin, time.GetUtcNow()));
 
         // BR-36: người thực hiện là "hệ thống" (không có request), nên ActorUserId để trống.
         audit.Add(new AuditEntry(

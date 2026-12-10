@@ -8,6 +8,7 @@ using LIBERO.Contracts.Loans;
 using LIBERO.Models;
 using LIBERO.Services.Api;
 using LIBERO.Services.Data;
+using LIBERO.Services.Time;
 using LIBERO.ViewModels.Librarian;
 using static LIBERO.LogicTests.T;
 using BookAvailabilityStatus = LIBERO.Contracts.Books.BookAvailabilityStatus;
@@ -55,6 +56,7 @@ public static class ApiLoanServiceTests
         UnwiredMethodsStayOnMock();
         FeatureFlagSelection();
         ManageBooksInUseCopiesUsesBorrowedAndReservedOnly();
+        ScreensUseServerValuesAndInjectedClock();
     }
 
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
@@ -355,6 +357,61 @@ public static class ApiLoanServiceTests
 
         var (empty, _, _) = Create(Server(_ => Json(HttpStatusCode.Created, new CreateLoansResponse { Loans = [] })));
         Check(!Await(empty.CreateLoansAsync("RD0001", ["LB-1"])).Success, "201 nhưng không có phiếu nào → Fail, không báo thành công");
+    }
+
+    // ===== Refactor: màn hình dùng số liệu của máy chủ và đồng hồ inject, không đọc MockDataSeed.Now =====
+
+    private sealed class FixedClock(DateTime now) : IClock
+    {
+        public DateTime Now { get; } = now;
+    }
+
+    private static void ScreensUseServerValuesAndInjectedClock()
+    {
+        Group("Refactor · Quầy trả dùng số ngày trễ / phạt tạm tính của máy chủ; quầy mượn tính hạn trả theo đồng hồ inject");
+
+        var preview = new LoanReturnPreviewDto
+        {
+            Loan = new LoanDto
+            {
+                LoanId = 77, LoanCode = "TX-0077", ReaderUserCode = "RD0001", ReaderName = "Nguyễn Văn An",
+                BookCopyId = 101, Barcode = "LB-000101", BookId = 42, BookTitle = "Lập trình C#", Isbn = "9786040001011",
+                BorrowDate = new DateTimeOffset(2026, 11, 20, 2, 0, 0, TimeSpan.Zero),
+                DueDate = new DateTimeOffset(2026, 12, 4, 2, 0, 0, TimeSpan.Zero),
+                RenewCount = 0, Status = ContractLoanStatus.Overdue, OverdueDays = 6, FineAmount = 42_000m, CanRenew = false
+            },
+            BookPrice = 150_000m,
+            CompensationAmount = 170_000m
+        };
+        var (svc, _, _) = Create(_ => Json(HttpStatusCode.OK, preview));
+
+        var mapped = Await(svc.FindActiveLoanAsync("LB-000101")).Value!;
+        Eq(6, mapped.OverdueDaysFromServer, "phiếu chưa trả từ API mang số ngày trễ của máy chủ");
+
+        // Đồng hồ giả trước hạn trả: nếu màn hình tự tính theo đồng hồ thì sẽ ra 0 ngày, 0 ₫.
+        var vm = new ReturnDeskViewModel(svc, new V.FakeDialogs(), new V.FakeToasts(), new FixedClock(new DateTime(2026, 10, 18, 9, 0, 0)));
+        vm.ScanCode = "LB-000101";
+        vm.ScanCommand.Execute(null);
+        V.WaitFor(() => vm.HasSelection);
+        Check(vm.LateLabel.Contains("6 ngày"), "Refactor: số ngày trễ lấy từ máy chủ (6), không tính theo đồng hồ của máy", vm.LateLabel);
+        Check(vm.LateFineText.Contains("42.000") || vm.LateFineText.Contains("42,000"), "Refactor: phạt tạm tính lấy từ máy chủ (42.000 ₫)", vm.LateFineText);
+        Check(vm.LateLabel.Contains("7.000") || vm.LateLabel.Contains("7,000"), "đơn giá hiển thị = phạt máy chủ / số ngày (7.000 ₫/ngày, FineRate hiện hành)", vm.LateLabel);
+
+        var returned = ApiLoanService.Map(new LoanDto
+        {
+            LoanId = 77, LoanCode = "TX-0077", ReaderUserCode = "RD0001", ReaderName = "Nguyễn Văn An",
+            BookCopyId = 101, Barcode = "LB-000101", BookId = 42, BookTitle = "Lập trình C#", Isbn = "9786040001011",
+            BorrowDate = preview.Loan.BorrowDate, DueDate = preview.Loan.DueDate, ReturnDate = preview.Loan.DueDate.AddDays(6),
+            RenewCount = 0, Status = ContractLoanStatus.Returned, OverdueDays = 6, FineAmount = 42_000m, CanRenew = false
+        });
+        Check(returned.OverdueDaysFromServer is null, "phiếu đã trả: không gắn số ngày trễ tạm tính (Fine là khoản đã ghi nhận)");
+
+        var borrow = new BorrowDeskViewModel(new MockLoanService(), new V.FakeToasts(), new V.FakeDialogs(), new FixedClock(new DateTime(2026, 12, 10, 9, 0, 0)));
+        Eq(new DateTime(2026, 12, 10).AddDays(LoanPolicy.LoanDays).ToString("dd/MM/yyyy"), borrow.DueDateText, "Refactor: hạn trả dự kiến = ngày của đồng hồ inject + LoanDays");
+
+        var mockDefault = new BorrowDeskViewModel(new MockLoanService(), new V.FakeToasts(), new V.FakeDialogs());
+        Eq(LIBERO.Data.Mock.MockDataSeed.Now.Date.AddDays(LoanPolicy.LoanDays).ToString("dd/MM/yyyy"), mockDefault.DueDateText,
+            "không truyền đồng hồ: giữ đồng hồ mock (test và chế độ mock không đổi hành vi)");
     }
 
     // ===== #34 FindActiveLoanAsync =====

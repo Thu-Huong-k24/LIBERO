@@ -12,6 +12,13 @@ Không phụ thuộc WPF (build được trong `tests/LogicHarness`). Mỗi lát
 | `SessionTokenBinding` | Xóa token mỗi khi phiên chuyển sang chưa đăng nhập (đăng xuất chủ động hoặc sau 401/403), để không gửi JWT cũ. Adapter đăng nhập ghi token **trước** khi bắt đầu phiên |
 | `ServiceSelector` | Chọn mock/API theo cờ trong `App.xaml.cs`. Cờ bật mà chưa có adapter thì lỗi ngay lúc khởi động |
 
+## Dùng chung giữa các adapter và ViewModel
+
+- `ApiPaging.FetchAllAsync`: tải hết mọi trang của một endpoint phân trang (loại trùng theo id, quá 50 trang thì báo lỗi). Dùng cho phiếu, phạt, đặt giữ, yêu thích; adapter mới đừng tự viết lại vòng lặp.
+- `Services/Time/IClock`: "bây giờ" của giao diện. `App.xaml.cs` dùng `SystemClock` khi có bất kỳ cờ `Api:Use*` nào bật, `MockClock` (`MockDataSeed.Now`) khi toàn mock. ViewModel nhận `IClock?` (mặc định mock) thay vì đọc `MockDataSeed.Now`. Giới hạn: bật API cho một nhóm mà nhóm khác vẫn mock thì dữ liệu mock (hạn trả tháng 10/2026) được so với giờ thật.
+- `Loan.OverdueDaysFromServer`: phiếu chưa trả từ API mang số ngày trễ và phạt tạm tính (`Fine`) do máy chủ tính theo ngày lịch Việt Nam; quầy trả dùng hai số này, chỉ tự tính khi chạy mock (CLAUDE.md §2: công thức nghiệp vụ một nguồn).
+- `ViewModels/Pages/PagedPageViewModelBase` (phân trang) và `BookFilterPageViewModelBase` (bộ lọc sách): lớp cha cho màn danh sách.
+
 ## Viết một adapter
 
 Đoạn dưới chỉ để minh họa (rút gọn, `Map` tự viết, chưa phải mã chạy được); chữ ký phải khớp interface thật ở `Services/Data/`.

@@ -7,6 +7,7 @@ using LIBERO.Services.Dialogs;
 using LIBERO.Services.Toasts;
 using LIBERO.ViewModels.Base;
 using LIBERO.ViewModels.Reader;
+using LIBERO.Services.Time;
 
 namespace LIBERO.ViewModels.Librarian;
 
@@ -17,6 +18,7 @@ namespace LIBERO.ViewModels.Librarian;
 /// </summary>
 public sealed class ReturnDeskViewModel : ViewModelBase
 {
+    private readonly IClock _clock;
     private static readonly string[] ConditionNames = { "Tốt (Good)", "Hỏng (Damaged)", "Mất (Lost)" };
 
     private readonly ILoanService _loans;
@@ -30,8 +32,9 @@ public sealed class ReturnDeskViewModel : ViewModelBase
     private bool _feeCollected;
     private bool _isBusy;
 
-    public ReturnDeskViewModel(ILoanService loans, IDialogService dialogs, IToastService toasts)
+    public ReturnDeskViewModel(ILoanService loans, IDialogService dialogs, IToastService toasts, IClock? clock = null)
     {
+        _clock = clock ?? MockClock.Instance;
         _loans = loans;
         _dialogs = dialogs;
         _toasts = toasts;
@@ -108,9 +111,16 @@ public sealed class ReturnDeskViewModel : ViewModelBase
 
     public bool HasSelection => _selectedLoan != null;
 
-    private int DaysLate => _selectedLoan == null ? 0 : LoanPolicy.DaysLate(_selectedLoan.Loan.DueDate, MockDataSeed.Now);
+    // Phiếu từ API: dùng số ngày trễ và phạt tạm tính của máy chủ (ngày lịch VN, FineRate hiện hành). Mock: tự tính theo đồng hồ.
+    private int DaysLate => _selectedLoan?.Loan is not { } loan ? 0
+        : loan.OverdueDaysFromServer ?? LoanPolicy.DaysLate(loan.DueDate, _clock.Now);
 
-    private decimal LateFine => _selectedLoan == null ? 0 : LoanPolicy.LateFine(_selectedLoan.Loan.DueDate, MockDataSeed.Now);
+    private decimal LateFine => _selectedLoan?.Loan is not { } loan ? 0
+        : loan.OverdueDaysFromServer is not null ? loan.Fine : LoanPolicy.LateFine(loan.DueDate, _clock.Now);
+
+    private decimal FinePerDayShown => DaysLate > 0 && _selectedLoan?.Loan.OverdueDaysFromServer is not null
+        ? LateFine / DaysLate
+        : LoanPolicy.FinePerDay;
 
     private decimal Compensation => _selectedLoan?.Loan.Book is { } book && Condition != ReturnCondition.Good
         ? LoanPolicy.Compensation(book.Price)
@@ -118,7 +128,7 @@ public sealed class ReturnDeskViewModel : ViewModelBase
 
     private decimal Total => LateFine + Compensation;
 
-    public string LateLabel => $"Phạt quá hạn ({DaysLate} ngày × {LoanPolicy.FinePerDay:N0} ₫)";
+    public string LateLabel => $"Phạt quá hạn ({DaysLate} ngày × {FinePerDayShown:N0} ₫)";
 
     public string LateFineText => ReaderText.Money(LateFine);
 
@@ -159,7 +169,7 @@ public sealed class ReturnDeskViewModel : ViewModelBase
             {
                 // Mã vạch xác định đúng một bản sao nên có tối đa một phiếu đang mở
                 ScanMessage = string.Empty;
-                Candidates.Add(new LoanRowViewModel(found.Value, MockDataSeed.Now, null));
+                Candidates.Add(new LoanRowViewModel(found.Value, _clock.Now, null));
                 SelectedLoan = Candidates[0];
             }
 

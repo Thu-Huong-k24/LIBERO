@@ -5,15 +5,15 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
-namespace LIBERO.Api.Auth;
+namespace LIBERO.Api.Security;
 
-public static class AuthExtensions
+public static class SecurityExtensions
 {
     /// <summary>
     /// JWT Bearer HS256 + policy theo vai trò (BE-003 phần 1). Cấu hình đọc lười từ <see cref="JwtOptions"/>
     /// nên secret có thể đến từ user-secrets/biến môi trường/test. Thiếu hoặc sai cấu hình → ứng dụng không khởi động.
     /// </summary>
-    public static IServiceCollection AddLiberoAuth(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddLiberoSecurity(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddSingleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>();
         services.AddOptions<JwtOptions>()
@@ -26,12 +26,6 @@ public static class AuthExtensions
         services.TryAddScoped<IAccountStatusReader, DbAccountStatusReader>();
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUser, CurrentUser>();
-        services.AddScoped<ILoginService, LoginService>();
-        services.AddScoped<IProfileService, ProfileService>();
-        services.AddScoped<IUserCodeGenerator, UserCodeGenerator>();
-        services.AddScoped<IRegisterService, RegisterService>();
-        services.AddScoped<IAdminUserService, AdminUserService>();
-        services.AddScoped<AdminBootstrapper>();
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)

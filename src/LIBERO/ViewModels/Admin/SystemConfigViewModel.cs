@@ -15,7 +15,7 @@ namespace LIBERO.ViewModels.Admin;
 /// Tham số mới chỉ áp dụng cho giao dịch tạo sau đó (không hồi tố). Audit log chỉ đọc. Mật khẩu SMTP không bao giờ hiển
 /// thị lại: để nguyên "********" nghĩa là giữ mật khẩu cũ.
 /// </summary>
-public sealed class SystemConfigViewModel : AsyncPageViewModelBase
+public sealed class SystemConfigViewModel : PagedPageViewModelBase
 {
     public const string PasswordMask = "********";
 
@@ -53,11 +53,9 @@ public sealed class SystemConfigViewModel : AsyncPageViewModelBase
     private string _keyword = string.Empty;
     private FilterOption<AuditCategory?> _category = CategoryFilters[0];
     private FilterOption<bool?> _result = ResultFilters[0];
-    private int _currentPage = 1;
-    private int _pageSize = 10;
-    private int _totalCount;
 
     public SystemConfigViewModel(ISystemSettingsService settings, IAuditLogService audit, IDialogService dialogs, IToastService toasts, int initialTab = 0)
+        : base(pageSize: 10)
     {
         _settings = settings;
         _audit = audit;
@@ -145,33 +143,7 @@ public sealed class SystemConfigViewModel : AsyncPageViewModelBase
         set { if (value != null && SetProperty(ref _result, value)) ResetPageAndReload(); }
     }
 
-    public int CurrentPage
-    {
-        get => _currentPage;
-        set { if (SetProperty(ref _currentPage, value)) StartLoad(); }
-    }
-
-    public int PageSize
-    {
-        get => _pageSize;
-        set
-        {
-            if (SetProperty(ref _pageSize, value))
-            {
-                _currentPage = 1;
-                OnPropertyChanged(nameof(CurrentPage));
-                StartLoad();
-            }
-        }
-    }
-
-    public int TotalCount
-    {
-        get => _totalCount;
-        private set { if (SetProperty(ref _totalCount, value)) OnPropertyChanged(nameof(ResultText)); }
-    }
-
-    public string ResultText => $"{TotalCount} dòng nhật ký";
+    public override string ResultText => $"{TotalCount} dòng nhật ký";
     public bool IsAuditEmpty => !IsLoading && !HasError && AuditRows.Count == 0;
     public string AuditNotice => "Nhật ký chỉ đọc: không thể sửa hoặc xóa (BR-36). Dữ liệu hiện là dữ liệu mẫu trong bộ nhớ, sẽ mất khi đóng ứng dụng.";
 
@@ -180,7 +152,7 @@ public sealed class SystemConfigViewModel : AsyncPageViewModelBase
     protected override async Task LoadCoreAsync(CancellationToken cancellationToken)
     {
         var settingsTask = _settings.GetAsync(cancellationToken);
-        var auditTask = _audit.GetEntriesAsync(new AuditQuery(_keyword, _category.Value, _result.Value, _currentPage, _pageSize), cancellationToken);
+        var auditTask = _audit.GetEntriesAsync(new AuditQuery(_keyword, _category.Value, _result.Value, CurrentPageValue, PageSizeValue), cancellationToken);
         await Task.WhenAll(settingsTask, auditTask);
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -193,12 +165,7 @@ public sealed class SystemConfigViewModel : AsyncPageViewModelBase
         var page = auditTask.Result.ValueOrThrow();
         AuditRows.Clear();
         foreach (var entry in page.Items) AuditRows.Add(new AuditRowViewModel(entry));
-        TotalCount = page.TotalCount;
-        if (_currentPage != page.Page)
-        {
-            _currentPage = page.Page;
-            OnPropertyChanged(nameof(CurrentPage));
-        }
+        ApplyPageResult(page.Page, page.TotalCount);
 
         OnPropertyChanged(nameof(IsAuditEmpty));
     }
@@ -343,13 +310,6 @@ public sealed class SystemConfigViewModel : AsyncPageViewModelBase
         OnPropertyChanged(nameof(Keyword));
         if (push) PushSearchText(value);
         ResetPageAndReload();
-    }
-
-    private void ResetPageAndReload()
-    {
-        _currentPage = 1;
-        OnPropertyChanged(nameof(CurrentPage));
-        StartLoad();
     }
 
     private void ClearFilters()

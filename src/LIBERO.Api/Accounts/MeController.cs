@@ -1,8 +1,9 @@
 using LIBERO.Contracts.Users;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using LIBERO.Api.Security;
 
-namespace LIBERO.Api.Auth;
+namespace LIBERO.Api.Accounts;
 
 /// <summary>Hồ sơ cá nhân và đổi mật khẩu của người đang đăng nhập (CONTRACT_MAPPING #6–#8, UC-18). Mọi vai trò dùng được.</summary>
 [ApiController]
