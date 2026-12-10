@@ -24,6 +24,9 @@ public sealed partial class InMemoryReservationRepository
     /// <summary>Mô phỏng giao dịch khác commit xen vào giữa lúc service đọc phiếu và lúc khóa dòng phiếu.</summary>
     public Action<InMemoryReservationRepository, int>? BeforeLockLoan { get; set; }
 
+    /// <summary>Mô phỏng giao dịch khác commit xen vào lúc khóa dòng khoản phạt.</summary>
+    public Action<InMemoryReservationRepository, int>? BeforeLockFine { get; set; }
+
     /// <summary>Gây lỗi hệ thống sau khi đã ghi <see cref="ThrowOnAddLoanAfter"/> phiếu, để kiểm tra rollback cả giỏ (BR-38).</summary>
     public int? ThrowOnAddLoanAfter { get; set; }
 
@@ -133,6 +136,13 @@ public sealed partial class InMemoryReservationRepository
         if (fine.Status == FineStatus.Unpaid && Readers.TryGetValue(fine.ReaderId, out var reader))
             reader.UnpaidFineAmount += fine.Amount;
         return Task.CompletedTask;
+    }
+
+    public Task<FineRecord?> LockFineAsync(int fineId, CancellationToken ct = default)
+    {
+        BeforeLockFine?.Invoke(this, fineId);
+        LockLog.Add($"fine:{fineId}");
+        return Task.FromResult(Fines.GetValueOrDefault(fineId));
     }
 
     public Task<bool> HasActiveReservationByOthersAsync(int bookId, int readerId, DateTimeOffset now, CancellationToken ct = default)

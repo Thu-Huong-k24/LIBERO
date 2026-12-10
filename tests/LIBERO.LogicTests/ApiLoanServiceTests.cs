@@ -51,6 +51,7 @@ public static class ApiLoanServiceTests
         RenewMappingAndErrors();
         GetLoansAndFinesMappingAndErrors();
         GetRenewalChecksMappingAndErrors();
+        CollectFinesMappingAndErrors();
         UnwiredMethodsStayOnMock();
         FeatureFlagSelection();
         ManageBooksInUseCopiesUsesBorrowedAndReservedOnly();
@@ -723,11 +724,95 @@ public static class ApiLoanServiceTests
         Check(!Await(server.GetRenewalChecksAsync("RD0001")).Success, "500 → Fail");
     }
 
+    // ===== #54, #55 CollectFinesAsync (FE-501) =====
+
+    private static void CollectFinesMappingAndErrors()
+    {
+        Group("FE-501 · CollectFinesAsync (#54, #55): đọc GET /api/fines?userCode=...&status=Unpaid và PUT collect từng khoản");
+
+        var (svcEmpty, stubEmpty, _) = Create(Server());
+        Check(!Await(svcEmpty.CollectFinesAsync("   ")).Success, "mã thẻ trống → Fail trước khi gọi HTTP");
+        Eq(0, stubEmpty.Requests.Count, "không gọi HTTP khi mã thẻ trống");
+
+        // Không có khoản phạt nào
+        var (noneSvc, noneStub, _) = Create(req =>
+            req.RequestUri!.PathAndQuery == "/api/fines?userCode=RD0001&status=Unpaid&page=1&pageSize=100"
+                ? Json(HttpStatusCode.OK, new ContractPagedFines { Items = [], Page = 1, PageSize = 100, TotalCount = 0 })
+                : Err(HttpStatusCode.NotFound, null, "404"));
+        var noneRes = Await(noneSvc.CollectFinesAsync("  RD0001  "));
+        Check(!noneRes.Success, "không có nợ phạt → Fail");
+        Eq(1, noneStub.Requests.Count, "chỉ gọi GET /api/fines, không gọi PUT");
+
+        // Thu nhiều khoản qua nhiều trang
+        var now = new DateTimeOffset(2026, 12, 9, 10, 0, 0, TimeSpan.Zero);
+        var fine1 = new FineDto
+        {
+            FineId = 10, LoanCode = "TX-2401", ReaderUserCode = "RD0001", ReaderName = "An",
+            FineType = ContractFineType.Overdue, OverdueDays = 2, Amount = 10_000m,
+            Reason = "Quá hạn", Status = ContractFineStatus.Unpaid, CreatedAt = now
+        };
+        var fine2 = new FineDto
+        {
+            FineId = 11, LoanCode = "TX-2402", ReaderUserCode = "RD0001", ReaderName = "An",
+            FineType = ContractFineType.Damaged, Amount = 50_000m,
+            Reason = "Hỏng sách", Status = ContractFineStatus.Unpaid, CreatedAt = now
+        };
+
+        var (multiSvc, multiStub, _) = Create(req =>
+        {
+            var path = req.RequestUri!.PathAndQuery;
+            if (req.Method == HttpMethod.Get && path == "/api/fines?userCode=RD0001&status=Unpaid&page=1&pageSize=100")
+                return Json(HttpStatusCode.OK, new ContractPagedFines { Items = [fine1], Page = 1, PageSize = 100, TotalCount = 2 });
+            if (req.Method == HttpMethod.Get && path == "/api/fines?userCode=RD0001&status=Unpaid&page=2&pageSize=100")
+                return Json(HttpStatusCode.OK, new ContractPagedFines { Items = [fine2], Page = 2, PageSize = 100, TotalCount = 2 });
+            if (req.Method == HttpMethod.Put && path == "/api/fines/10/collect")
+                return Json(HttpStatusCode.OK, new FineDto
+                {
+                    FineId = 10, LoanCode = "TX-2401", ReaderUserCode = "RD0001", ReaderName = "An",
+                    FineType = ContractFineType.Overdue, OverdueDays = 2, Amount = 10_000m,
+                    Reason = "Quá hạn", Status = ContractFineStatus.Paid, CreatedAt = now, PaidAt = now
+                });
+            if (req.Method == HttpMethod.Put && path == "/api/fines/11/collect")
+                return Json(HttpStatusCode.OK, new FineDto
+                {
+                    FineId = 11, LoanCode = "TX-2402", ReaderUserCode = "RD0001", ReaderName = "An",
+                    FineType = ContractFineType.Damaged, Amount = 50_000m,
+                    Reason = "Hỏng sách", Status = ContractFineStatus.Paid, CreatedAt = now, PaidAt = now
+                });
+            return Err(HttpStatusCode.NotFound, null, "404");
+        });
+
+        var ok = Await(multiSvc.CollectFinesAsync("RD0001"));
+        Check(ok.Success && ok.Value == 60_000m, "thu đủ 2 khoản qua 2 trang → tổng 60.000");
+        Check(ok.Message!.Contains("60.000"), "thông báo có tổng tiền định dạng vi-VN");
+        Eq(4, multiStub.Requests.Count, "2 GET + 2 PUT collect");
+
+        // 409 FINE_ALREADY_PAID
+        var (conflictSvc, _, _) = Create(req => req.Method == HttpMethod.Get
+            ? Json(HttpStatusCode.OK, new ContractPagedFines { Items = [fine1], Page = 1, PageSize = 100, TotalCount = 1 })
+            : Err(HttpStatusCode.Conflict, ApiErrorCodes.FineAlreadyPaid, "Khoản phạt này đã được thanh toán."));
+        var conflict = Await(conflictSvc.CollectFinesAsync("RD0001"));
+        Check(!conflict.Success && conflict.ErrorCode == ApiErrorCodes.FineAlreadyPaid, "409 FINE_ALREADY_PAID giữ nguyên ErrorCode");
+
+        // 401, 403, 500, mất mạng
+        var (unauth, _, f401) = Create(_ => Err(HttpStatusCode.Unauthorized, null, "401"));
+        Check(!Await(unauth.CollectFinesAsync("RD0001")).Success && f401.Failures.Single().Kind == ApiFailureKind.Unauthorized, "401 → Unauthorized");
+
+        var (forbid, _, _) = Create(_ => Err(HttpStatusCode.Forbidden, ApiErrorCodes.AccountLocked, "Khóa"));
+        Eq(ApiErrorCodes.AccountLocked, Await(forbid.CollectFinesAsync("RD0001")).ErrorCode, "403 ACCOUNT_LOCKED → ErrorCode");
+
+        var (srvErr, _, _) = Create(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        Check(!Await(srvErr.CollectFinesAsync("RD0001")).Success, "500 → Fail");
+
+        var (netErr, _, _) = Create(_ => throw new HttpRequestException("down"));
+        Eq(ApiFailure.NetworkMessage, Await(netErr.CollectFinesAsync("RD0001")).Message, "mất mạng → NetworkMessage");
+    }
+
     // ===== Phần chưa nối =====
 
     private static void UnwiredMethodsStayOnMock()
     {
-        Group("FE-302 · Chỉ CollectFinesAsync (BE-306) và GetSummaryAsync (BE-307) còn ủy quyền mock");
+        Group("FE-302 / FE-501 · Chỉ GetSummaryAsync (BE-307 Stretch) còn ủy quyền mock");
 
         var (svc, stub, _) = Create(Server());
         var summary = Await(svc.GetSummaryAsync());

@@ -21,7 +21,7 @@ public sealed class BooksController(ICatalogService catalog, ICurrentUser curren
     [HttpGet("{id:int}")]
     [Authorize(Policy = Policies.ReaderOrLibrarian)]
     public async Task<ActionResult<BookDetailDto>> GetById(int id, CancellationToken ct)
-        => Ok(await catalog.GetBookByIdAsync(id, currentUser.Role, ct));
+        => Ok(await catalog.GetBookByIdAsync(id, currentUser.Role, currentUser.UserId, ct));
 
     /// <summary>Tra cứu nhanh đầu sách theo ISBN hoặc bản sao theo mã vạch (CONTRACT_MAPPING #15, FR-DESK-02, BR-13, BR-20, D-03, D-05).</summary>
     [HttpGet("lookup")]
