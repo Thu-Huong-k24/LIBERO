@@ -5,9 +5,13 @@ namespace LIBERO.Services.Auth;
 /// <summary>Người dùng đã được xác thực: mã, họ tên, email và vai trò do DỮ LIỆU tài khoản quyết định (không do người dùng chọn).</summary>
 public sealed record AuthenticatedUser(string Id, string FullName, string Email, UserRole Role);
 
-public sealed record AuthResult(bool Success, string? ErrorMessage = null, AuthenticatedUser? User = null)
+/// <param name="UserCode">Đăng ký thành công: mã người dùng / mã thẻ máy chủ vừa cấp (BR-26); null nếu dịch vụ không biết (mock).</param>
+public sealed record AuthResult(bool Success, string? ErrorMessage = null, AuthenticatedUser? User = null, string? UserCode = null)
 {
     public static AuthResult Ok() => new(true);
+
+    /// <summary>Đăng ký thành công, kèm mã người dùng máy chủ vừa cấp để báo cho người dùng.</summary>
+    public static AuthResult Registered(string? userCode) => new(true, UserCode: string.IsNullOrWhiteSpace(userCode) ? null : userCode);
 
     /// <summary>Đăng nhập thành công, kèm người dùng đã xác thực (vai trò lấy từ tài khoản).</summary>
     public static AuthResult Ok(AuthenticatedUser user) => new(true, null, user);

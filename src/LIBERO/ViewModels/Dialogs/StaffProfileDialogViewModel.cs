@@ -46,6 +46,9 @@ public sealed class StaffProfileDialogViewModel : DialogViewModelBase
 
     public string RoleName => _user.RoleName;
 
+    /// <summary>Mã người dùng do máy chủ cấp (NV…/AD…), không phải id nội bộ của API.</summary>
+    public string UserCode => _user.DisplayCode;
+
     public string Email => _user.Email;
 
     public string FullName

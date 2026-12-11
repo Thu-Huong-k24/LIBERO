@@ -409,6 +409,7 @@ public static class ApiAuthServiceTests
         var result = Await(service.RegisterAsync(new RegistrationRequest("  Nguyễn Thị Mới ", " moi@uit.edu.vn ", "091 234 5678", " 079200000001 ", " Mat khau 1! ")));
 
         Check(result.Success && result.User is null, "201: thành công, không có người dùng (đăng ký không đăng nhập)");
+        Eq("22000001", result.UserCode, "FE-101 · BR-26: thành công trả mã thẻ máy chủ vừa cấp (UserDto.UserCode)");
         Eq(1, ok.Requests.Count, "đúng một request");
         Eq(HttpMethod.Post, ok.Requests[0].Method, "POST");
         Eq("/api/auth/register", ok.Requests[0].RequestUri!.AbsolutePath, "route /api/auth/register");
@@ -443,6 +444,7 @@ public static class ApiAuthServiceTests
             Error(409, "Số CCCD/thẻ sinh viên này đã được đăng ký cho một tài khoản khác.", ApiErrorCodes.DuplicateIdentityNumber)));
         var rId = Await(dupId.RegisterAsync(new RegistrationRequest("A", "a@b.vn", "", "12345678", "mk12345678")));
         Check(!rId.Success && rId.ErrorMessage!.Contains("CCCD"), "409 DUPLICATE_IDENTITY_NUMBER: hiện thông báo của server", rId.ErrorMessage);
+        Check(rId.UserCode is null && rEmail.UserCode is null, "409: không có mã thẻ");
 
         var fields = new Dictionary<string, string[]> { ["Password"] = ["Mật khẩu tối thiểu 8 ký tự."], ["Email"] = ["Email không đúng định dạng."] };
         var (bad, _, logBad) = NewService(RespondJson(HttpStatusCode.BadRequest, Error(400, "Dữ liệu không hợp lệ.", ApiErrorCodes.ValidationFailed, fields)));
@@ -475,6 +477,19 @@ public static class ApiAuthServiceTests
         form.RegisterCommand.Execute(null);
         V.WaitFor(() => registeredEmail is not null);
         Eq("moi@uit.edu.vn", registeredEmail, "thành công: form báo Registered kèm email");
+        Eq("22000001", form.RegisteredUserCode, "FE-101 · BR-26: form giữ mã thẻ vừa cấp để báo cho người dùng");
+        Eq("Đăng ký thành công! Mã thẻ thư viện của bạn là 22000001. Vui lòng đăng nhập.",
+            RegisterFormViewModel.SuccessMessage(form.RegisteredUserCode), "toast đăng ký nêu rõ mã thẻ, không nhầm với số CCCD/thẻ SV vừa nhập");
+        Eq("Đăng ký thành công! Vui lòng đăng nhập.", RegisterFormViewModel.SuccessMessage(null), "không có mã (mock): giữ thông báo cũ");
+
+        var mockForm = new RegisterFormViewModel(new MockAuthService());
+        var mockDone = false;
+        mockForm.Registered += _ => mockDone = true;
+        FillRegisterForm(mockForm);
+        mockForm.Email = "mock-moi-" + Guid.NewGuid().ToString("N")[..6] + "@uit.edu.vn";
+        mockForm.RegisterCommand.Execute(null);
+        V.WaitFor(() => mockDone);
+        Check(mockForm.RegisteredUserCode is null, "mock: không có mã thẻ, form không bịa mã");
 
         var (failService, _, _) = NewService(RespondJson(HttpStatusCode.Conflict,
             Error(409, "Email này đã được dùng bởi một tài khoản khác.", ApiErrorCodes.DuplicateEmail)));
@@ -485,6 +500,7 @@ public static class ApiAuthServiceTests
         failForm.RegisterCommand.Execute(null);
         V.WaitFor(() => failForm.GeneralError.Length > 0);
         Check(failedRegistered is null, "409: form không báo thành công");
+        Check(failForm.RegisteredUserCode is null, "409: form không có mã thẻ");
         Eq("Email này đã được dùng bởi một tài khoản khác.", failForm.GeneralError, "409: GeneralError hiện thông báo của server");
     }
 
