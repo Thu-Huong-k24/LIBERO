@@ -57,6 +57,7 @@ public static class EndpointAuthorizationMatrix
         // Xác thực
         new(1, "POST", "api/auth/login", "/api/auth/login", Public),
         new(2, "POST", "api/auth/register", "/api/auth/register", Public),
+        new(3, "POST", "api/auth/forgot-password", "/api/auth/forgot-password", Public),
 
         // Hồ sơ cá nhân
         new(6, "GET", "api/me", "/api/me", All),
