@@ -31,7 +31,8 @@
                     <TextBlock Text="{Binding DisplayName}" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,0" TextWrapping="Wrap" TextAlignment="Center" />
                     <TextBlock Text="{Binding Email}" Style="{StaticResource Muted}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
                     <controls:StatusBadge Status="{Binding Status}" HorizontalAlignment="Center" Margin="0,10,0,16" />
-                    <Grid Margin="0,0,0,8"><TextBlock Text="Mã người dùng" Style="{StaticResource Muted}" /><TextBlock Text="{Binding UserId}" HorizontalAlignment="Right" FontWeight="SemiBold" /></Grid>
+                    <Grid Margin="0,0,0,8"><TextBlock Text="Mã người dùng" Style="{StaticResource Muted}" /><TextBlock Text="{Binding UserCode}" HorizontalAlignment="Right" FontWeight="SemiBold" /></Grid>
+                    <Grid Margin="0,0,0,8" Visibility="{Binding HasIdentityNumber, Converter={StaticResource BoolToVis}}"><TextBlock Text="CCCD / Thẻ SV" Style="{StaticResource Muted}" /><TextBlock Text="{Binding IdentityNumber}" HorizontalAlignment="Right" FontWeight="SemiBold" /></Grid>
                     <Grid Margin="0,0,0,8"><TextBlock Text="Vai trò" Style="{StaticResource Muted}" /><TextBlock Text="{Binding RoleName}" HorizontalAlignment="Right" FontWeight="SemiBold" /></Grid>
                     <Grid Margin="0,0,0,8"><TextBlock Text="Tham gia từ" Style="{StaticResource Muted}" /><TextBlock Text="{Binding MemberSince}" HorizontalAlignment="Right" FontWeight="SemiBold" /></Grid>
                     <Grid Margin="0,0,0,8"><TextBlock Text="Đang mượn" Style="{StaticResource Muted}" /><TextBlock Text="{Binding ActiveLoansText}" HorizontalAlignment="Right" FontWeight="SemiBold" /></Grid>

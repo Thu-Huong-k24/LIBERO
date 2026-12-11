@@ -59,7 +59,7 @@
         <md:Card Style="{StaticResource AppCardFlush}">
             <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Rows}">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Mã" Binding="{Binding Id}" Width="100" ElementStyle="{StaticResource CenteredCellText}" />
+                    <DataGridTextColumn Header="Mã" Binding="{Binding Code}" Width="100" ElementStyle="{StaticResource CenteredCellText}" />
                     <DataGridTemplateColumn Header="Người dùng" Width="2*" HeaderStyle="{StaticResource AppDataGridColumnHeaderLeft}" CellStyle="{StaticResource AppDataGridCellStretch}">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
@@ -70,6 +70,7 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="CCCD / Thẻ SV" Binding="{Binding IdentityNumberText}" Width="130" ElementStyle="{StaticResource CenteredCellText}" />
                     <DataGridTextColumn Header="Vai trò" Binding="{Binding RoleName}" Width="120" ElementStyle="{StaticResource CenteredCellText}" />
                     <DataGridTextColumn Header="Ngày tạo" Binding="{Binding CreatedText}" Width="110" ElementStyle="{StaticResource CenteredCellText}" />
                     <DataGridTemplateColumn Header="Trạng thái" Width="120">

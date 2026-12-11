@@ -31,7 +31,9 @@
                     </Border>
                     <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="{Binding DisplayName}" FontWeight="Bold" />
-                        <TextBlock Text="{Binding RoleName}" Style="{StaticResource Muted}" />
+                        <TextBlock Style="{StaticResource Muted}">
+                            <Run Text="{Binding RoleName, Mode=OneWay}" /><Run Text=" · Mã " /><Run Text="{Binding UserCode, Mode=OneWay}" />
+                        </TextBlock>
                     </StackPanel>
                 </StackPanel>
 

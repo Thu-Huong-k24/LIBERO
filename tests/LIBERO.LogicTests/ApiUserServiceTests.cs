@@ -47,6 +47,7 @@ public static class ApiUserServiceTests
         AdminUpdateLock();
         UserEditorDialogIntegration();
         AccountViewModelIntegration();
+        DisplayCodes();
         FlagSelection();
     }
 
@@ -127,6 +128,9 @@ public static class ApiUserServiceTests
         Check(result.Success && result.Value is not null, "hồ sơ của chính mình: thành công có giá trị");
         var user = result.Value!;
         Eq("7", user.Id, "id int 7 → string \"7\"");
+        Eq("22520001", user.UserCode, "FE-105 · BR-26: UserCode → mã người dùng / mã thẻ");
+        Eq("079200000001", user.IdentityNumber, "FE-105: IdentityNumber → số CCCD/thẻ SV");
+        Eq("22520001", user.DisplayCode, "FE-105 · BR-26: mã hiển thị là mã thẻ, không phải id nội bộ \"7\"");
         Eq("Lê Minh Anh", user.FullName, "họ tên");
         Eq("anh@uit.edu.vn", user.Email, "email");
         Eq("0912345678", user.Phone, "số điện thoại");
@@ -689,7 +693,10 @@ public static class ApiUserServiceTests
         var vm = new AccountViewModel(service, new MockLoanService(), session, new RecordingToasts(toasts));
         Phase7VmTests.WaitFor(() => vm.Email.Length > 0);
         Eq("anh@uit.edu.vn", vm.Email, "màn Tài khoản tải hồ sơ qua GET /me");
-        Eq("7", vm.UserId, "mã người dùng hiển thị là id số của API (giới hạn đã biết: chưa là mã thẻ)");
+        Eq("7", vm.UserId, "UserId vẫn là id số của API (dùng để gọi dịch vụ)");
+        Eq("22520001", vm.UserCode, "FE-105 · BR-26: dòng \"Mã người dùng\" hiện mã thẻ, không phải id số");
+        Eq("079200000001", vm.IdentityNumber, "FE-105: hiện số CCCD/thẻ SV");
+        Check(vm.HasIdentityNumber, "có CCCD/thẻ SV thì hiện dòng tương ứng");
 
         vm.FullName = "Tên Đã Lưu";
         vm.Phone = "0987654321";
@@ -705,6 +712,56 @@ public static class ApiUserServiceTests
         Phase7VmTests.WaitFor(() => calls.Contains("PUT /api/me/password"));
         Phase7VmTests.WaitFor(() => toasts.Any(t => t.Contains("Mật khẩu")));
         Check(toasts.Any(t => t.Contains(ApiUserService.PasswordChangedMessage)), "đổi mật khẩu xong: toast thành công", string.Join("|", toasts));
+    }
+
+    // ---------- Mã người dùng và CCCD trên giao diện (FE-105, BR-26) ----------
+
+    private static void DisplayCodes()
+    {
+        Group("FE-105 · BR-26 · Mã thẻ và CCCD hiển thị ở bảng quản trị, hồ sơ nhân viên");
+
+        var reader = ApiUserService.MapAdmin(new AdminUserDto
+        {
+            UserId = 10, UserCode = "22520007", FullName = "Sinh Viên Mới", Email = "24520085@gm.uit.edu.vn",
+            IdentityNumber = " 24520085 ", Role = ContractRole.Reader, Status = ContractStatus.Active,
+            CreatedAt = new DateTimeOffset(2026, 12, 11, 8, 29, 30, TimeSpan.Zero)
+        });
+        var readerRow = new LIBERO.ViewModels.Admin.UserRowViewModel(reader, isCurrentUser: false);
+        Eq("10", readerRow.Id, "dòng quản trị: Id vẫn là id số để gọi khóa/sửa");
+        Eq("22520007", readerRow.Code, "cột \"Mã\" hiện mã thẻ 22520007, không phải id 10");
+        Eq("24520085", readerRow.IdentityNumberText, "cột CCCD/Thẻ SV hiện số đã cắt khoảng trắng");
+
+        var librarian = ApiUserService.MapAdmin(new AdminUserDto
+        {
+            UserId = 8, UserCode = "NV0008", FullName = "Thủ Thư Mới", Email = "ttmoi@uit.edu.vn",
+            IdentityNumber = null, Role = ContractRole.Librarian, Status = ContractStatus.Active,
+            CreatedAt = new DateTimeOffset(2026, 12, 10, 1, 0, 0, TimeSpan.Zero)
+        });
+        var librarianRow = new LIBERO.ViewModels.Admin.UserRowViewModel(librarian, isCurrentUser: false);
+        Eq("NV0008", librarianRow.Code, "nhân viên: cột \"Mã\" hiện NV0008");
+        Eq(string.Empty, librarian.IdentityNumber, "IdentityNumber null → chuỗi rỗng");
+        Eq("—", librarianRow.IdentityNumberText, "nhân viên không có CCCD: hiện \"—\"");
+
+        var staffDialog = new StaffProfileDialogViewModel(librarian, new MockUserService(), new RecordingToasts([]));
+        Eq("NV0008", staffDialog.UserCode, "hộp thoại hồ sơ nhân viên hiện mã NV0008");
+
+        // Mock dùng mã thẻ làm Id và không đặt UserCode: mã hiển thị phải giữ nguyên như trước.
+        var mockUser = new LibraryUser { Id = "22520001", FullName = "Lê Minh Anh", Email = "anh@uit.edu.vn" };
+        Eq("22520001", mockUser.DisplayCode, "mock: không có UserCode thì hiển thị Id (chính là mã thẻ)");
+        Eq("22520001", new LIBERO.ViewModels.Admin.UserRowViewModel(mockUser, false).Code, "mock: cột \"Mã\" không đổi");
+
+        // Độc giả do Admin tạo (không khai CCCD): màn Tài khoản vẫn hiện mã thẻ và ẩn dòng CCCD.
+        var noIdentity = Respond(HttpStatusCode.OK, new UserDto
+        {
+            UserId = 7, UserCode = "22520099", FullName = "Lê Minh Anh", Email = "anh@uit.edu.vn", IdentityNumber = null,
+            Role = ContractRole.Reader, Status = ContractStatus.Active, CreatedAt = new DateTimeOffset(2026, 12, 1, 3, 0, 0, TimeSpan.Zero)
+        });
+        var (service, session, _) = New(noIdentity);
+        var vm = new AccountViewModel(service, new MockLoanService(), session, new RecordingToasts([]));
+        Phase7VmTests.WaitFor(() => vm.Email.Length > 0);
+        Eq("22520099", vm.UserCode, "màn Tài khoản: tài khoản không có CCCD vẫn hiện mã thẻ");
+        Eq(string.Empty, vm.IdentityNumber, "không có CCCD/thẻ SV: chuỗi rỗng");
+        Check(!vm.HasIdentityNumber, "không có CCCD/thẻ SV: ẩn dòng tương ứng");
     }
 
     // ---------- Cờ cấu hình ----------
