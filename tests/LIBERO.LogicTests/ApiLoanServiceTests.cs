@@ -15,6 +15,10 @@ using BookAvailabilityStatus = LIBERO.Contracts.Books.BookAvailabilityStatus;
 using BookCopyDto = LIBERO.Contracts.Books.BookCopyDto;
 using BookDetailDto = LIBERO.Contracts.Books.BookDetailDto;
 using BookLookupResultDto = LIBERO.Contracts.Books.BookLookupResultDto;
+using BookSummaryDto = LIBERO.Contracts.Books.BookSummaryDto;
+using DashboardDto = LIBERO.Contracts.Dashboard.DashboardDto;
+using LibrarianDashboardDto = LIBERO.Contracts.Dashboard.LibrarianDashboardDto;
+using ReservationDto = LIBERO.Contracts.Reservations.ReservationDto;
 using ContractCopyCondition = LIBERO.Contracts.Books.CopyCondition;
 using ContractCopyStatus = LIBERO.Contracts.Books.CopyStatus;
 using ContractFineStatus = LIBERO.Contracts.Loans.FineStatus;
@@ -53,7 +57,7 @@ public static class ApiLoanServiceTests
         GetLoansAndFinesMappingAndErrors();
         GetRenewalChecksMappingAndErrors();
         CollectFinesMappingAndErrors();
-        UnwiredMethodsStayOnMock();
+        GetSummaryMappingAndErrors();
         FeatureFlagSelection();
         ManageBooksInUseCopiesUsesBorrowedAndReservedOnly();
         ScreensUseServerValuesAndInjectedClock();
@@ -902,16 +906,52 @@ public static class ApiLoanServiceTests
         Eq(ApiFailure.NetworkMessage, Await(netErr.CollectFinesAsync("RD0001")).Message, "mất mạng → NetworkMessage");
     }
 
-    // ===== Phần chưa nối =====
+    // ===== Tổng quan thủ thư (#39, BE-307) =====
 
-    private static void UnwiredMethodsStayOnMock()
+    private static void GetSummaryMappingAndErrors()
     {
-        Group("FE-302 / FE-501 · Chỉ GetSummaryAsync (BE-307 Stretch) còn ủy quyền mock");
+        Group("FE-302 / BE-307 · ApiLoanService.GetSummaryAsync gọi GET /api/dashboard");
 
-        var (svc, stub, _) = Create(Server());
+        var (svc, stub, _) = Create(req =>
+        {
+            if (req.RequestUri!.PathAndQuery == "/api/dashboard")
+            {
+                return Json(HttpStatusCode.OK, new DashboardDto
+                {
+                    Role = LIBERO.Contracts.Users.UserRole.Librarian,
+                    Librarian = new LibrarianDashboardDto
+                    {
+                        BorrowsToday = 4,
+                        ReturnsToday = 3,
+                        PendingReservationCount = 2,
+                        OverdueLoanCount = 5,
+                        PendingReservations = Array.Empty<ReservationDto>(),
+                        LowStockBooks = Array.Empty<BookSummaryDto>()
+                    }
+                });
+            }
+
+            return Json(HttpStatusCode.NotFound, new LIBERO.Contracts.Common.ApiError { Status = 404, Message = "Not found" });
+        });
+
         var summary = Await(svc.GetSummaryAsync());
-        Check(summary.Success, "GetSummaryAsync chạy qua mock");
-        Check(stub.Requests.Count == 0, "không có request HTTP cho GetSummaryAsync");
+        Check(summary.Success, "GetSummaryAsync thành công từ API");
+        Eq(1, stub.Requests.Count, "gọi đúng 1 request GET /api/dashboard");
+        Eq("/api/dashboard", stub.Requests[0].PathAndQuery, "đúng route api/dashboard");
+        Eq(4, summary.Value!.BorrowedToday, "ánh xạ BorrowsToday");
+        Eq(3, summary.Value.ReturnedToday, "ánh xạ ReturnsToday");
+        Eq(5, summary.Value.OverdueLoans, "ánh xạ OverdueLoanCount");
+
+        var (missingBranch, _, _) = Create(_ => Json(HttpStatusCode.OK, new DashboardDto
+        {
+            Role = LIBERO.Contracts.Users.UserRole.Reader,
+            Librarian = null
+        }));
+        var invalid = Await(missingBranch.GetSummaryAsync());
+        Check(!invalid.Success && invalid.Message!.Contains("không hợp lệ"), "thiếu nhánh Librarian → Fail rõ ràng");
+
+        var (netErr, _, _) = Create(_ => throw new HttpRequestException("down"));
+        Eq(ApiFailure.NetworkMessage, Await(netErr.GetSummaryAsync()).Message, "mất mạng → NetworkMessage");
     }
 
     private static void ManageBooksInUseCopiesUsesBorrowedAndReservedOnly()
