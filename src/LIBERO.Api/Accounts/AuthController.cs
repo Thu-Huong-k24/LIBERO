@@ -10,7 +10,10 @@ namespace LIBERO.Api.Accounts;
 [ApiController]
 [Route("api/auth")]
 [AllowAnonymous]
-public sealed class AuthController(ILoginService login, IRegisterService register) : ControllerBase
+public sealed class AuthController(
+    ILoginService login,
+    IRegisterService register,
+    IForgotPasswordService forgotPassword) : ControllerBase
 {
     /// <summary>Đăng nhập (CONTRACT_MAPPING #1, UC-01, FR-AUTH-01/02/03, BR-28, BR-29). Công khai, giới hạn tần suất theo IP.</summary>
     [HttpPost("login")]
@@ -28,5 +31,17 @@ public sealed class AuthController(ILoginService login, IRegisterService registe
     {
         var created = await register.RegisterAsync(request, ct);
         return StatusCode(StatusCodes.Status201Created, created);
+    }
+
+    /// <summary>
+    /// Khởi tạo khôi phục mật khẩu (CONTRACT_MAPPING #3, UC-03, FR-AUTH-07, BR-31): sinh OTP 6 chữ số, băm,
+    /// hạn 5 phút và xếp email OTP qua outbox. Công khai, giới hạn tần suất theo IP.
+    /// </summary>
+    [HttpPost("forgot-password")]
+    [EnableRateLimiting(RateLimitPolicies.PublicAuth)]
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request, CancellationToken ct)
+    {
+        await forgotPassword.RequestAsync(request, ct);
+        return Ok();
     }
 }
