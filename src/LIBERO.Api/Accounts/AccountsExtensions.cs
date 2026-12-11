@@ -15,6 +15,7 @@ public static class AccountsExtensions
         services.AddScoped<IProfileService, ProfileService>();
         services.AddScoped<IUserCodeGenerator, UserCodeGenerator>();
         services.AddScoped<IRegisterService, RegisterService>();
+        services.AddScoped<IForgotPasswordService, ForgotPasswordService>();
         services.AddScoped<IAdminUserService, AdminUserService>();
         services.AddScoped<AdminBootstrapper>();
         return services;
