@@ -16,5 +16,6 @@ ApiBookServiceTests.RunAll();
 ApiFavoriteServiceTests.RunAll();
 ApiSystemSettingsServiceTests.RunAll();
 ApiAuditLogServiceTests.RunAll();
+ApiReportServiceTests.RunAll();
 ReadFailureTests.RunAll();
 return T.Finish();

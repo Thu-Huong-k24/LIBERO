@@ -9,6 +9,7 @@ using BookSummaryDto = LIBERO.Contracts.Books.BookSummaryDto;
 using CategoryDto = LIBERO.Contracts.Books.CategoryDto;
 using ContractCopyCondition = LIBERO.Contracts.Books.CopyCondition;
 using ContractCopyStatus = LIBERO.Contracts.Books.CopyStatus;
+using DashboardDto = LIBERO.Contracts.Dashboard.DashboardDto;
 using ContractPagedBooks = LIBERO.Contracts.Common.PagedResult<LIBERO.Contracts.Books.BookSummaryDto>;
 using CreateBookRequest = LIBERO.Contracts.Books.CreateBookRequest;
 using InventoryStatsDto = LIBERO.Contracts.Books.InventoryStatsDto;
@@ -21,8 +22,9 @@ namespace LIBERO.Services.Api;
 /// Adapter <see cref="IBookService"/> gọi <c>LIBERO.Api</c>.
 /// FE-201/FE-203: nối tìm kiếm/lọc phân trang (<c>GET /api/books/search</c>), thể loại (<c>GET /api/categories</c>),
 /// chi tiết (<c>GET /api/books/{id}</c>), tra cứu ISBN/Barcode (<c>GET /api/books/lookup</c>), thêm sách (<c>POST /api/books</c>),
-/// sửa sách / nhập thêm bản sao (<c>PUT /api/books/{id}</c>) và thống kê tồn kho (<c>GET /api/books/inventory/stats</c>).
-/// Các thao tác bản sao lẻ/nổi bật không có endpoint riêng tạm ủy quyền cho <paramref name="fallback"/> (<see cref="MockBookService"/>).
+/// sửa sách / nhập thêm bản sao (<c>PUT /api/books/{id}</c>), thống kê tồn kho (<c>GET /api/books/inventory/stats</c>),
+/// sách sắp hết kho và sách mới nhập trên dashboard (<c>GET /api/dashboard</c>, BE-307).
+/// Các thao tác bản sao lẻ chưa có endpoint riêng tạm ủy quyền cho <paramref name="fallback"/> (<see cref="MockBookService"/>).
 /// </summary>
 public sealed class ApiBookService(
     ApiClient api,
@@ -149,8 +151,22 @@ public sealed class ApiBookService(
         return result.Failure.ToServiceResult<Book?>();
     }
 
-    public Task<ServiceResult<IReadOnlyList<Book>>> GetLowStockBooksAsync(int maxAvailable, CancellationToken cancellationToken = default)
-        => _fallback.GetLowStockBooksAsync(maxAvailable, cancellationToken);
+    public async Task<ServiceResult<IReadOnlyList<Book>>> GetLowStockBooksAsync(int maxAvailable, CancellationToken cancellationToken = default)
+    {
+        var result = await _api.GetAsync<DashboardDto>("api/dashboard", cancellationToken);
+        if (!result.IsSuccess)
+            return result.Failure!.ToServiceResult<IReadOnlyList<Book>>();
+
+        var lowStock = result.Value?.Librarian?.LowStockBooks;
+        if (lowStock is null)
+            return ServiceResult<IReadOnlyList<Book>>.Fail("Máy chủ trả về danh sách sách sắp hết không hợp lệ. Vui lòng thử lại.");
+
+        var books = lowStock
+            .Select(MapBook)
+            .Where(b => b.AvailableCopies <= maxAvailable)
+            .ToList();
+        return ServiceResult<IReadOnlyList<Book>>.Ok(books);
+    }
 
     public async Task<ServiceResult<Book>> AddBookAsync(BookDraft draft, CancellationToken cancellationToken = default)
     {
@@ -321,8 +337,25 @@ public sealed class ApiBookService(
     public Task<ServiceResult<BookCopy>> UpdateCopyAsync(string barcode, string location, string note, CancellationToken cancellationToken = default)
         => _fallback.UpdateCopyAsync(barcode, location, note, cancellationToken);
 
-    public Task<ServiceResult<IReadOnlyList<Book>>> GetFeaturedBooksAsync(int count, CancellationToken cancellationToken = default)
-        => _fallback.GetFeaturedBooksAsync(count, cancellationToken);
+    public async Task<ServiceResult<IReadOnlyList<Book>>> GetFeaturedBooksAsync(int count, CancellationToken cancellationToken = default)
+    {
+        if (count <= 0)
+            return ServiceResult<IReadOnlyList<Book>>.Ok(Array.Empty<Book>());
+
+        var result = await _api.GetAsync<DashboardDto>("api/dashboard", cancellationToken);
+        if (!result.IsSuccess)
+            return result.Failure!.ToServiceResult<IReadOnlyList<Book>>();
+
+        var arrivals = result.Value?.Reader?.NewArrivals;
+        if (arrivals is null)
+            return ServiceResult<IReadOnlyList<Book>>.Fail("Máy chủ trả về danh sách sách mới nhập không hợp lệ. Vui lòng thử lại.");
+
+        var books = arrivals
+            .Take(count)
+            .Select(MapBook)
+            .ToList();
+        return ServiceResult<IReadOnlyList<Book>>.Ok(books);
+    }
 
     private async Task<ServiceResult<UiPagedBooks>> FetchLargePageAsync(
         BookQuery query, int? categoryId, int requestedPage, int requestedPageSize, CancellationToken ct, bool allowClamp = true)
