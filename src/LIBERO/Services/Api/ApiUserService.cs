@@ -17,8 +17,9 @@ namespace LIBERO.Services.Api;
 /// (<see cref="ISessionContext.UserId"/>) để một lời gọi nhầm không âm thầm sửa hồ sơ của người khác.
 /// </para>
 /// <para>
-/// Giới hạn đã biết: <see cref="LibraryUser.Id"/> là id số của API (cùng giá trị với <see cref="ISessionContext.UserId"/>), không phải
-/// mã người dùng/mã thẻ (<c>UserDto.UserCode</c>) mà mock dùng làm id, nên màn Tài khoản của độc giả hiện id số ở dòng "Mã người dùng".
+/// <see cref="LibraryUser.Id"/> là id số của API (cùng giá trị với <see cref="ISessionContext.UserId"/>), chỉ dùng để gọi dịch vụ.
+/// Mã người dùng / mã thẻ (<c>UserDto.UserCode</c>) và số CCCD/thẻ SV (<c>UserDto.IdentityNumber</c>) được giữ ở
+/// <see cref="LibraryUser.UserCode"/> và <see cref="LibraryUser.IdentityNumber"/>; giao diện hiển thị <see cref="LibraryUser.DisplayCode"/>.
 /// </para>
 /// </summary>
 public sealed class ApiUserService(ApiClient api, ISessionContext session) : IUserService
@@ -271,6 +272,8 @@ public sealed class ApiUserService(ApiClient api, ISessionContext session) : IUs
     internal static LibraryUser Map(UserDto dto) => new()
     {
         Id = ApiIds.ToUi(dto.UserId),
+        UserCode = dto.UserCode ?? string.Empty,
+        IdentityNumber = dto.IdentityNumber?.Trim() ?? string.Empty,
         FullName = dto.FullName,
         Email = dto.Email,
         Role = dto.Role switch

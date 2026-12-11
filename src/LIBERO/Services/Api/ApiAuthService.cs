@@ -86,7 +86,7 @@ public sealed class ApiAuthService(ApiClient api, ITokenStore tokens) : IAuthSer
         };
 
         var result = await api.PostAsync<UserDto>("api/auth/register", body, cancellationToken);
-        return result.IsSuccess ? AuthResult.Ok() : AuthResult.Fail(FailureMessage(result.Failure!));
+        return result.IsSuccess ? AuthResult.Registered(result.Value?.UserCode) : AuthResult.Fail(FailureMessage(result.Failure!));
     }
 
     public Task<AuthResult> RequestPasswordResetAsync(string email, CancellationToken cancellationToken = default)

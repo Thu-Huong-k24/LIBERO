@@ -109,7 +109,7 @@ public sealed class AuthViewModel : ViewModelBase
         Login.UserName = email;
         Login.Password = string.Empty;
         SelectedTabIndex = 0;
-        _toasts.Show("Đăng ký thành công! Vui lòng đăng nhập.", ToastKind.Success, "Đăng ký");
+        _toasts.Show(RegisterFormViewModel.SuccessMessage(Register.RegisteredUserCode), ToastKind.Success, "Đăng ký");
     }
 
     private void OnPasswordResetCompleted()

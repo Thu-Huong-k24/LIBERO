@@ -50,7 +50,17 @@ public sealed class AccountViewModel : AsyncPageViewModelBase
     public ICommand ChangePasswordCommand { get; }
     public ICommand ResetProfileCommand { get; }
 
+    /// <summary>Khóa nội bộ của người dùng (id số khi chạy API); dùng để gọi dịch vụ, không hiển thị.</summary>
     public string UserId => _user?.Id ?? _session.UserId;
+
+    /// <summary>Mã người dùng / mã thẻ thư viện hiển thị ở dòng "Mã người dùng" (BR-26); thủ thư dùng mã này ở quầy mượn.</summary>
+    public string UserCode => _user?.DisplayCode ?? string.Empty;
+
+    /// <summary>Số CCCD / thẻ sinh viên khai lúc đăng ký; rỗng thì ẩn dòng tương ứng.</summary>
+    public string IdentityNumber => _user?.IdentityNumber ?? string.Empty;
+
+    public bool HasIdentityNumber => IdentityNumber.Length > 0;
+
     public string Email => _user?.Email ?? string.Empty;
     public string RoleName => _user?.RoleName ?? _session.RoleDisplayName;
     public string Initials => _user?.Initials ?? _session.Initials;
@@ -83,7 +93,7 @@ public sealed class AccountViewModel : AsyncPageViewModelBase
         _activeLoans = loans.Count(l => l.Status is LoanStatus.Borrowing or LoanStatus.Overdue);
         _unpaidFines = loans.Where(l => l.HasUnpaidRecordedFine).Sum(l => l.Fine);
         ResetProfile();
-        foreach (var name in new[] { nameof(UserId), nameof(Email), nameof(RoleName), nameof(Initials), nameof(DisplayName), nameof(MemberSince), nameof(Status), nameof(ActiveLoansText), nameof(UnpaidFinesText) })
+        foreach (var name in new[] { nameof(UserId), nameof(UserCode), nameof(IdentityNumber), nameof(HasIdentityNumber), nameof(Email), nameof(RoleName), nameof(Initials), nameof(DisplayName), nameof(MemberSince), nameof(Status), nameof(ActiveLoansText), nameof(UnpaidFinesText) })
         {
             OnPropertyChanged(name);
         }
