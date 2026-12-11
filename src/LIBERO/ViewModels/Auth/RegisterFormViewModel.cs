@@ -75,8 +75,19 @@ public sealed class RegisterFormViewModel : AuthFormViewModelBase
 
     public ICommand RegisterCommand { get; }
 
-    /// <summary>Đăng ký thành công; tham số là email vừa đăng ký.</summary>
+    /// <summary>Đăng ký thành công; tham số là email vừa đăng ký. Mã thẻ máy chủ cấp (nếu có) ở <see cref="RegisteredUserCode"/>.</summary>
     public event Action<string>? Registered;
+
+    /// <summary>
+    /// Mã người dùng / mã thẻ thư viện của lần đăng ký thành công gần nhất (BR-26), để báo cho người dùng biết mã nào dùng ở quầy;
+    /// khác số CCCD/thẻ SV họ vừa nhập. Null khi dịch vụ không trả mã (mock) hoặc chưa đăng ký.
+    /// </summary>
+    public string? RegisteredUserCode { get; private set; }
+
+    /// <summary>Thông báo đăng ký thành công; có mã thẻ thì nêu rõ để người dùng không nhầm với số CCCD/thẻ SV vừa nhập (BR-26).</summary>
+    public static string SuccessMessage(string? userCode) => string.IsNullOrWhiteSpace(userCode)
+        ? "Đăng ký thành công! Vui lòng đăng nhập."
+        : $"Đăng ký thành công! Mã thẻ thư viện của bạn là {userCode}. Vui lòng đăng nhập.";
 
     public void Reset()
     {
@@ -131,6 +142,7 @@ public sealed class RegisterFormViewModel : AuthFormViewModelBase
             if (result.Success)
             {
                 Reset();
+                RegisteredUserCode = result.UserCode;
                 Registered?.Invoke(email);
             }
             else
