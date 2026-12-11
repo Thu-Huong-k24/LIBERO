@@ -49,8 +49,8 @@
 | 36 | GET | `/api/loans/mine` | Reader | SDD | MyLoansQuery | PagedResult<LoanDto> | 401 | 1 | Đã triển khai |  |
 | 37 | POST | `/api/loans/{id}/renew` | Reader | SDD | — | LoanDto | 401; 403; 404; 409 RENEWAL_LIMIT_REACHED / LOAN_OVERDUE / READER_HAS_UNPAID_FINES / BOOK_RESERVED_BY_OTHERS | 1 | Đã triển khai |  |
 | 38 | GET | `/api/fines/mine` | Reader | SDD | PagedQuery | PagedResult<FineDto> | 401 | 1 | Đã triển khai |  |
-| 39 | GET | `/api/dashboard` | All | SDD | — | DashboardDto | 401 | 2 | Chưa triển khai |  |
-| 40 | GET | `/api/reports/summary` | Librarian, Admin | SDD | ReportSummaryQuery | ReportSummaryDto | 401; 403 | 2 | Chưa triển khai | D-14 |
+| 39 | GET | `/api/dashboard` | All | SDD | — | DashboardDto | 401 | 2 | Đã triển khai |  |
+| 40 | GET | `/api/reports/summary` | Librarian, Admin | SDD | ReportSummaryQuery | ReportSummaryDto | 401; 403 | 2 | Đã triển khai | D-14 |
 | 41 | GET | `/api/reports/export` | Librarian, Admin | SDD | ReportExportQuery | File tải xuống | 401; 403; 500 (lỗi tạo file) | 3 | Chưa triển khai | D-14 |
 | 42 | GET | `/api/admin/config` | Admin | SDD | — | SystemConfigDto | 401; 403 | 1 (đọc) | Đã triển khai |  |
 | 43 | PUT | `/api/admin/config` | Admin | SDD | UpdateSystemConfigRequest | SystemConfigDto | 400; 403 | 3 | Đã triển khai |  |

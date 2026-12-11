@@ -97,6 +97,7 @@ Dùng mã D-xx tiếp theo trong `docs/phu-luc-b-*.md`; thêm cả dòng vào Ph
 | PR | Loại | Tiêu đề | Ngày | Trạng thái | Log |
 | --- | --- | --- | --- | --- | --- |
 | #37 | fix | [FE-105, FE-101] Hiển thị mã người dùng (mã thẻ) và CCCD/thẻ SV trên WPF; báo mã khi đăng ký; kế hoạch phần còn lại | 11/12/2026 | Review | [PR-37.md](PR-37.md) |
+| #36 | feat | [Ngày 10 Role C, BE-307] Dashboard theo vai trò (GET /api/dashboard) và báo cáo tóm tắt theo kỳ (GET /api/reports/summary) | 11/12/2026 | Draft | [PR-36.md](PR-36.md) |
 | #35 | test | [Ngày 10 Role C] Chạy lại toàn bộ test đồng thời; thêm test job nền × quầy và thu phạt × gia hạn | 11/12/2026 | Review | [PR-35.md](PR-35.md) |
 | #34 | test | [Ngày 10 Role B] Rà 401/403 từng endpoint bằng ma trận phân quyền; sửa trạng thái #37 trong CONTRACT_MAPPING | 10/12/2026 | Review | [PR-34.md](PR-34.md) |
 | #33 | feat | [BE-108] Xem Audit Log (GET /api/admin/audit-logs) và nối tab Audit log của màn Cấu hình WPF | 10/12/2026 | Review | [PR-33.md](PR-33.md) |
