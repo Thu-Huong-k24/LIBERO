@@ -1,7 +1,7 @@
 using System.Globalization;
 using BookLookupResultDto = LIBERO.Contracts.Books.BookLookupResultDto;
-using DashboardDto = LIBERO.Contracts.Dashboard.DashboardDto;
 using ApiErrorCodes = LIBERO.Contracts.Common.ApiErrorCodes;
+using DashboardDto = LIBERO.Contracts.Dashboard.DashboardDto;
 using LIBERO.Contracts.Loans;
 using LIBERO.Helpers;
 using LIBERO.Models;
@@ -9,14 +9,15 @@ using LIBERO.Services.Data;
 using ContractFineStatus = LIBERO.Contracts.Loans.FineStatus;
 using ContractLoanStatus = LIBERO.Contracts.Loans.LoanStatus;
 using ContractReturnCondition = LIBERO.Contracts.Loans.ReturnCondition;
+using ContractRole = LIBERO.Contracts.Users.UserRole;
 using UiLoanStatus = LIBERO.Models.LoanStatus;
 using UiReturnCondition = LIBERO.Models.ReturnCondition;
 
 namespace LIBERO.Services.Api;
 
 /// <summary>
-/// Adapter <see cref="ILoanService"/> gọi <c>LIBERO.Api</c> (FE-302 phần 1 &amp; phần 2, FE-501 phần thu phạt, CONTRACT_MAPPING #32–#38, #54–#55):
-/// kiểm tra thẻ (<c>GET /api/readers/{code}/eligibility</c>), quét bản sao (<c>GET /api/books/lookup?barcode=</c>),
+/// Adapter <see cref="ILoanService"/> gọi <c>LIBERO.Api</c> (FE-302 phần 1 &amp; phần 2, FE-501 phần thu phạt, BE-307 dashboard thủ thư,
+/// CONTRACT_MAPPING #32–#39, #54–#55): kiểm tra thẻ (<c>GET /api/readers/{code}/eligibility</c>), quét bản sao (<c>GET /api/books/lookup?barcode=</c>),
 /// lập phiếu (<c>POST /api/loans</c>), xem trước trả (<c>GET /api/loans/by-barcode/{barcode}</c>), xác nhận trả
 /// (<c>POST /api/loans/{id}/return</c>), phiếu và phạt của độc giả (<c>GET /api/loans/mine</c>, <c>GET /api/fines/mine</c>),
 /// gia hạn (<c>POST /api/loans/{id}/renew</c>), thu phạt tồn đọng (<c>GET /api/fines</c>, <c>PUT /api/fines/{id}/collect</c>)
@@ -25,6 +26,7 @@ namespace LIBERO.Services.Api;
 /// <param name="books">Dịch vụ sách dùng để quét mã vạch bản sao thành <see cref="ScannedCopy"/> (<c>GET /api/books/lookup?barcode=</c>).</param>
 public sealed class ApiLoanService(ApiClient api, IBookService books) : ILoanService
 {
+    public const string InvalidDashboardResponseMessage = "Máy chủ trả về số liệu tổng quan không hợp lệ. Vui lòng thử lại.";
     private static readonly CultureInfo Vietnamese = new("vi-VN");
     private const string BookLevelMessage =
         "Đây là ISBN/mã đầu sách, không dùng để mượn hoặc trả. Hãy quét mã vạch dán trên từng bản sao (dạng LB-000123).";
@@ -288,11 +290,11 @@ public sealed class ApiLoanService(ApiClient api, IBookService books) : ILoanSer
         if (!result.IsSuccess)
             return result.Failure!.ToServiceResult<int>();
 
-        var reader = result.Value?.Reader;
-        if (reader is null)
-            return ServiceResult<int>.Fail("Máy chủ trả về dữ liệu tổng quan độc giả không hợp lệ. Vui lòng thử lại.");
+        var dto = result.Value;
+        if (dto is null || dto.Role != ContractRole.Reader || dto.Reader is null)
+            return ServiceResult<int>.Fail(InvalidDashboardResponseMessage);
 
-        return ServiceResult<int>.Ok(reader.MaxLoans);
+        return ServiceResult<int>.Ok(dto.Reader.MaxLoans);
     }
 
     // ===== Trả sách (#34, #35) & Gia hạn (#37) =====
@@ -429,7 +431,7 @@ public sealed class ApiLoanService(ApiClient api, IBookService books) : ILoanSer
 
     private static string Money(decimal amount) => string.Format(Vietnamese, "{0:N0} ₫", amount);
 
-    // ===== Tổng quan thủ thư (#39, BE-307) =====
+    // ===== Tổng quan thủ thư (BE-307, #39) =====
 
     public async Task<ServiceResult<LoanSummary>> GetSummaryAsync(CancellationToken cancellationToken = default)
     {
@@ -437,16 +439,17 @@ public sealed class ApiLoanService(ApiClient api, IBookService books) : ILoanSer
         if (!result.IsSuccess)
             return result.Failure!.ToServiceResult<LoanSummary>();
 
-        var lib = result.Value?.Librarian;
-        if (lib is null)
-            return ServiceResult<LoanSummary>.Fail("Máy chủ trả về dữ liệu tổng quan thủ thư không hợp lệ. Vui lòng thử lại.");
+        var dto = result.Value;
+        if (dto is null || dto.Role != ContractRole.Librarian || dto.Librarian is null)
+            return ServiceResult<LoanSummary>.Fail(InvalidDashboardResponseMessage);
 
+        var librarian = dto.Librarian;
         return ServiceResult<LoanSummary>.Ok(new LoanSummary(
             ActiveLoans: 0,
-            OverdueLoans: lib.OverdueLoanCount,
+            OverdueLoans: librarian.OverdueLoanCount,
             TotalFines: 0m,
-            BorrowedToday: lib.BorrowsToday,
-            ReturnedToday: lib.ReturnsToday));
+            BorrowedToday: librarian.BorrowsToday,
+            ReturnedToday: librarian.ReturnsToday));
     }
 
     // ===== Phân trang nội bộ & Ánh xạ =====

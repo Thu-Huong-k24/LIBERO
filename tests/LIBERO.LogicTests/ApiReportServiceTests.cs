@@ -229,8 +229,55 @@ public static class ApiReportServiceTests
         var (s500, _, _) = New(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent("err") });
         Eq(ApiFailure.ServerMessage, Await(s500.GetReportAsync(ReportPeriod.Last6Months)).Message, "500 → ServerMessage");
 
-        var (net, _, _) = New(_ => throw new HttpRequestException("down"));
-        Eq(ApiFailure.NetworkMessage, Await(net.GetReportAsync(ReportPeriod.Last6Months)).Message, "mất mạng → NetworkMessage");
+        var (sNet, _, _) = New(_ => throw new HttpRequestException("down"));
+        Eq(ApiFailure.NetworkMessage, Await(sNet.GetReportAsync(ReportPeriod.Last6Months)).Message, "mất mạng → NetworkMessage");
+
+        var fields = new Dictionary<string, string[]> { ["Range"] = ["Kỳ báo cáo không hợp lệ."] };
+        var (s400, _, _) = New(_ => Json(HttpStatusCode.BadRequest, new ApiError
+        {
+            Status = 400, Code = ApiErrorCodes.ValidationFailed, Message = "Dữ liệu không hợp lệ.", FieldErrors = fields
+        }));
+        var r400 = Await(s400.GetReportAsync(ReportPeriod.Last6Months));
+        Check(!r400.Success && r400.FieldErrors is not null && r400.FieldErrors.ContainsKey("Range"),
+            "400 VALIDATION_FAILED giữ FieldErrors");
+
+        var (sTimeout, _, _) = New(_ => throw new TaskCanceledException("timeout"));
+        Eq(ApiFailure.TimeoutMessage, Await(sTimeout.GetReportAsync(ReportPeriod.Last6Months)).Message, "timeout → TimeoutMessage");
+
+        var (sMissingReq, _, _) = New(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json")
+        });
+        Eq(ApiFailure.UnexpectedMessage, Await(sMissingReq.GetReportAsync(ReportPeriod.Last6Months)).Message,
+            "JSON thiếu trường required ({}) → UnexpectedMessage");
+
+        var (sDecimal, _, _) = New(_ => Json(HttpStatusCode.OK, new ReportSummaryDto
+        {
+            Range = ReportRange.Last3Months,
+            Borrows = new KpiDto { Current = 12.5m, Previous = 10m },
+            OverdueBooks = new KpiDto { Current = 0m, Previous = 0m },
+            FineRevenue = new KpiDto { Current = 0m, Previous = 0m },
+            BorrowReturnTrend = [],
+            TopBooks = [],
+            OverdueLoans = [],
+            FineRevenueTrend = []
+        }));
+        Eq(ApiReportService.InvalidResponseMessage, Await(sDecimal.GetReportAsync(ReportPeriod.Last3Months)).Message,
+            "Borrows.Current không phải số nguyên → InvalidResponseMessage");
+
+        var (sBadMonth, _, _) = New(_ => Json(HttpStatusCode.OK, new ReportSummaryDto
+        {
+            Range = ReportRange.Last3Months,
+            Borrows = new KpiDto { Current = 1m, Previous = 0m },
+            OverdueBooks = new KpiDto { Current = 0m, Previous = 0m },
+            FineRevenue = new KpiDto { Current = 0m, Previous = 0m },
+            BorrowReturnTrend = [new MonthlyTrendPointDto { Year = 2026, Month = 13, BorrowedCount = 1, ReturnedCount = 1 }],
+            TopBooks = [],
+            OverdueLoans = [],
+            FineRevenueTrend = []
+        }));
+        Eq(ApiReportService.InvalidResponseMessage, Await(sBadMonth.GetReportAsync(ReportPeriod.Last3Months)).Message,
+            "Month = 13 → InvalidResponseMessage");
     }
 
     private static void AdminOverviewMappingAndRoleCounts()
@@ -340,7 +387,24 @@ public static class ApiReportServiceTests
         {
             var path = req.RequestUri!.PathAndQuery;
             if (path.StartsWith("/api/reports/summary", StringComparison.Ordinal))
+            {
+                if (path.Contains("range=ThisYear", StringComparison.Ordinal))
+                {
+                    return Json(HttpStatusCode.OK, new ReportSummaryDto
+                    {
+                        Range = ReportRange.ThisYear,
+                        Borrows = new KpiDto { Current = 0m, Previous = 0m },
+                        OverdueBooks = new KpiDto { Current = 0m, Previous = 0m },
+                        FineRevenue = new KpiDto { Current = 0m, Previous = 0m },
+                        BorrowReturnTrend = [],
+                        TopBooks = [],
+                        OverdueLoans = [],
+                        FineRevenueTrend = []
+                    });
+                }
+
                 return Json(HttpStatusCode.OK, SampleSummary(ReportRange.Last6Months));
+            }
 
             if (path == "/api/dashboard")
             {
@@ -368,6 +432,11 @@ public static class ApiReportServiceTests
         Phase7VmTests.WaitIdle(() => reportVm.IsLoading);
         Check(!reportVm.HasError && reportVm.BorrowedText == "21" && reportVm.TopBooks.Count == 2 && reportVm.Overdue.Count == 2,
             "ReportsViewModel nạp đúng số liệu từ ApiReportService");
+
+        reportVm.SelectedPeriod = reportVm.Periods.First(p => p.Value == ReportPeriod.ThisYear);
+        Phase7VmTests.WaitIdle(() => reportVm.IsLoading);
+        Check(!reportVm.HasError && reportVm.BorrowedText == "0" && !reportVm.HasTopBooks && !reportVm.HasOverdue,
+            "ReportsViewModel đổi sang kỳ rỗng ThisYear → KPI = 0, HasTopBooks = false, HasOverdue = false");
 
         var session = new DemoSessionContext();
         session.SignIn(new AuthenticatedUser("1", "Nguyễn Admin", "admin@libero.vn", UiRole.Admin));

@@ -25,7 +25,8 @@ public sealed class ApiReportService(ApiClient api) : IReportService
             return result.Failure!.ToServiceResult<ReportData>();
 
         var dto = result.Value;
-        if (dto?.Borrows is null
+        if (dto is null
+            || dto.Borrows is null
             || dto.OverdueBooks is null
             || dto.FineRevenue is null
             || dto.BorrowReturnTrend is null
@@ -36,10 +37,21 @@ public sealed class ApiReportService(ApiClient api) : IReportService
             return ServiceResult<ReportData>.Fail(InvalidResponseMessage);
         }
 
-        var months = MergeMonthlyPoints(dto.BorrowReturnTrend, dto.FineRevenueTrend);
+        if (!TryToInt(dto.Borrows.Current, out var borrowedCurrent)
+            || !TryToInt(dto.Borrows.Previous, out var borrowedPrevious)
+            || !TryToInt(dto.OverdueBooks.Current, out var overdueCurrent))
+        {
+            return ServiceResult<ReportData>.Fail(InvalidResponseMessage);
+        }
+
+        var mergedMonths = MergeMonthlyTrends(dto.BorrowReturnTrend, dto.FineRevenueTrend);
+        if (mergedMonths is null)
+            return ServiceResult<ReportData>.Fail(InvalidResponseMessage);
+
         var topBooks = dto.TopBooks
             .Select(b => new TopBookRow(ApiIds.ToUi(b.BookId), b.Title, b.BorrowCount))
             .ToList();
+
         var overdue = dto.OverdueLoans
             .Select(l => new OverdueRow(
                 string.IsNullOrWhiteSpace(l.LoanCode) ? ApiIds.ToUi(l.LoanId) : l.LoanCode,
@@ -52,10 +64,10 @@ public sealed class ApiReportService(ApiClient api) : IReportService
 
         return ServiceResult<ReportData>.Ok(new ReportData(
             period,
-            months,
-            ToCount(dto.Borrows.Current),
-            ToCount(dto.Borrows.Previous),
-            ToCount(dto.OverdueBooks.Current),
+            mergedMonths,
+            borrowedCurrent,
+            borrowedPrevious,
+            overdueCurrent,
             dto.FineRevenue.Current,
             dto.FineRevenue.Previous,
             topBooks,
@@ -64,93 +76,119 @@ public sealed class ApiReportService(ApiClient api) : IReportService
 
     public async Task<ServiceResult<AdminOverview>> GetAdminOverviewAsync(CancellationToken cancellationToken = default)
     {
-        var dashboardResult = await api.GetAsync<DashboardDto>(DashboardPath, cancellationToken);
-        if (!dashboardResult.IsSuccess)
-            return dashboardResult.Failure!.ToServiceResult<AdminOverview>();
+        var result = await api.GetAsync<DashboardDto>(DashboardPath, cancellationToken);
+        if (!result.IsSuccess)
+            return result.Failure!.ToServiceResult<AdminOverview>();
 
-        var admin = dashboardResult.Value?.Admin;
-        if (admin is null)
+        var dto = result.Value;
+        if (dto is null
+            || dto.Role != ContractRole.Admin
+            || dto.Admin is not { MonthlyTrend: not null, RecentActivity: not null } admin)
+        {
+            return ServiceResult<AdminOverview>.Fail(InvalidResponseMessage);
+        }
+
+        var months = MapAdminTrend(admin.MonthlyTrend);
+        if (months is null)
             return ServiceResult<AdminOverview>.Fail(InvalidResponseMessage);
 
-        var readersTask = FetchRoleCountAsync(ContractRole.Reader, cancellationToken);
-        var librariansTask = FetchRoleCountAsync(ContractRole.Librarian, cancellationToken);
-        var adminsTask = FetchRoleCountAsync(ContractRole.Admin, cancellationToken);
+        // AdminDashboardDto không tách số lượng theo từng vai trò; gọi 3 request pageSize=1 song song để điền UsersDetail.
+        var readersTask = api.GetAsync<ContractPagedUsers>("api/admin/users?page=1&pageSize=1&role=Reader", cancellationToken);
+        var librariansTask = api.GetAsync<ContractPagedUsers>("api/admin/users?page=1&pageSize=1&role=Librarian", cancellationToken);
+        var adminsTask = api.GetAsync<ContractPagedUsers>("api/admin/users?page=1&pageSize=1&role=Admin", cancellationToken);
         await Task.WhenAll(readersTask, librariansTask, adminsTask);
 
-        var (readers, readersErr) = readersTask.Result;
-        var (librarians, librariansErr) = librariansTask.Result;
-        var (admins, adminsErr) = adminsTask.Result;
-        if ((readersErr ?? librariansErr ?? adminsErr) is { } roleErr)
-            return roleErr;
+        foreach (var task in new[] { readersTask, librariansTask, adminsTask })
+        {
+            var countResult = task.Result;
+            if (!countResult.IsSuccess)
+                return countResult.Failure!.ToServiceResult<AdminOverview>();
+            if (countResult.Value is null)
+                return ServiceResult<AdminOverview>.Fail(InvalidResponseMessage);
+        }
 
-        var months = (admin.MonthlyTrend ?? [])
-            .OrderBy(m => m.Year)
-            .ThenBy(m => m.Month)
-            .Select(m => new MonthlyPoint(new DateTime(m.Year, m.Month, 1), m.BorrowedCount, m.ReturnedCount, 0m))
-            .ToList();
-
-        var recent = (admin.RecentActivity ?? [])
+        var recent = admin.RecentActivity
             .Select(ApiAuditLogService.Map)
             .ToList();
 
         return ServiceResult<AdminOverview>.Ok(new AdminOverview(
             admin.UserCount,
             admin.LockedUserCount,
-            readers,
-            librarians,
-            admins,
+            readersTask.Result.Value!.TotalCount,
+            librariansTask.Result.Value!.TotalCount,
+            adminsTask.Result.Value!.TotalCount,
             admin.FinesCollectedThisMonth,
             admin.BorrowsThisMonth,
             months,
             recent));
     }
 
-    private async Task<(int Count, ServiceResult<AdminOverview>? Error)> FetchRoleCountAsync(ContractRole role, CancellationToken ct)
-    {
-        var result = await api.GetAsync<ContractPagedUsers>($"api/admin/users?page=1&pageSize=1&role={role}", ct);
-        if (!result.IsSuccess)
-            return (0, result.Failure!.ToServiceResult<AdminOverview>());
-
-        return result.Value is null
-            ? (0, ServiceResult<AdminOverview>.Fail(InvalidResponseMessage))
-            : (result.Value.TotalCount, null);
-    }
-
-    private static IReadOnlyList<MonthlyPoint> MergeMonthlyPoints(
-        IReadOnlyList<MonthlyTrendPointDto> borrowReturnTrend,
-        IReadOnlyList<MonthlyFinePointDto> fineRevenueTrend)
-    {
-        var borrowMap = new Dictionary<(int Year, int Month), (int Borrowed, int Returned)>();
-        foreach (var point in borrowReturnTrend)
-            borrowMap[(point.Year, point.Month)] = (point.BorrowedCount, point.ReturnedCount);
-
-        var fineMap = new Dictionary<(int Year, int Month), decimal>();
-        foreach (var point in fineRevenueTrend)
-            fineMap[(point.Year, point.Month)] = point.Amount;
-
-        var keys = borrowMap.Keys.Union(fineMap.Keys)
-            .OrderBy(k => k.Year)
-            .ThenBy(k => k.Month)
-            .ToList();
-
-        var points = new List<MonthlyPoint>(keys.Count);
-        foreach (var key in keys)
-        {
-            var (borrowed, returned) = borrowMap.GetValueOrDefault(key);
-            var fines = fineMap.GetValueOrDefault(key);
-            points.Add(new MonthlyPoint(new DateTime(key.Year, key.Month, 1), borrowed, returned, fines));
-        }
-
-        return points;
-    }
-
-    private static int ToCount(decimal value) => decimal.ToInt32(decimal.Truncate(value));
-
     private static ReportRange MapRange(ReportPeriod period) => period switch
     {
         ReportPeriod.Last3Months => ReportRange.Last3Months,
         ReportPeriod.Last6Months => ReportRange.Last6Months,
         ReportPeriod.ThisYear => ReportRange.ThisYear,
-        _ => throw new ArgumentOutOfRangeException(nameof(period), period, "Kỳ báo cáo không hợp lệ.")
+        _ => throw new ArgumentOutOfRangeException(nameof(period), period, null)
     };
+
+    private static bool TryToInt(decimal value, out int result)
+    {
+        if (decimal.Truncate(value) == value && value is >= int.MinValue and <= int.MaxValue)
+        {
+            result = (int)value;
+            return true;
+        }
+
+        result = 0;
+        return false;
+    }
+
+    private static bool IsValidYearMonth(int year, int month)
+        => year is >= 1 and <= 9999 && month is >= 1 and <= 12;
+
+    private static IReadOnlyList<MonthlyPoint>? MergeMonthlyTrends(
+        IReadOnlyList<MonthlyTrendPointDto> borrowReturnTrend,
+        IReadOnlyList<MonthlyFinePointDto> fineRevenueTrend)
+    {
+        var buckets = new SortedDictionary<(int Year, int Month), (int Borrowed, int Returned, decimal Fines)>();
+
+        foreach (var point in borrowReturnTrend)
+        {
+            if (point is null || !IsValidYearMonth(point.Year, point.Month))
+                return null;
+
+            var key = (point.Year, point.Month);
+            buckets.TryGetValue(key, out var existing);
+            buckets[key] = (existing.Borrowed + point.BorrowedCount, existing.Returned + point.ReturnedCount, existing.Fines);
+        }
+
+        foreach (var point in fineRevenueTrend)
+        {
+            if (point is null || !IsValidYearMonth(point.Year, point.Month))
+                return null;
+
+            var key = (point.Year, point.Month);
+            buckets.TryGetValue(key, out var existing);
+            buckets[key] = (existing.Borrowed, existing.Returned, existing.Fines + point.Amount);
+        }
+
+        return buckets
+            .Select(kv => new MonthlyPoint(new DateTime(kv.Key.Year, kv.Key.Month, 1), kv.Value.Borrowed, kv.Value.Returned, kv.Value.Fines))
+            .ToList();
+    }
+
+    private static IReadOnlyList<MonthlyPoint>? MapAdminTrend(IReadOnlyList<MonthlyTrendPointDto> trend)
+    {
+        var list = new List<MonthlyPoint>(trend.Count);
+        foreach (var point in trend)
+        {
+            if (point is null || !IsValidYearMonth(point.Year, point.Month))
+                return null;
+
+            list.Add(new MonthlyPoint(new DateTime(point.Year, point.Month, 1), point.BorrowedCount, point.ReturnedCount, 0m));
+        }
+
+        return list;
+    }
 }
+
