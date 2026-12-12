@@ -1,3 +1,4 @@
+using LIBERO.Api.Middleware;
 using LIBERO.Api.Security;
 using LIBERO.Contracts.Books;
 using LIBERO.Contracts.Common;
@@ -49,4 +50,29 @@ public sealed class BooksController(ICatalogQueries catalog, IBookAdminService b
     [Authorize(Policy = Policies.LibrarianOnly)]
     public async Task<ActionResult<BookDetailDto>> Update(int id, [FromBody] UpdateBookRequest request, CancellationToken ct)
         => Ok(await books.UpdateBookAsync(id, request, ct));
+
+    /// <summary>Tải ảnh bìa đầu sách dạng multipart/form-data (CONTRACT_MAPPING #52, FR-BOOK-04, BR-22, D-08).</summary>
+    [HttpPost("{id:int}/cover")]
+    [Authorize(Policy = Policies.LibrarianOnly)]
+    [RequestSizeLimit(CoverStorageOptions.MaxMultipartRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = CoverStorageOptions.MaxMultipartRequestBytes)]
+    public async Task<ActionResult<BookDetailDto>> UploadCover(int id, CancellationToken ct)
+    {
+        if (!Request.HasFormContentType)
+            throw new ApiException(StatusCodes.Status415UnsupportedMediaType, ApiMessages.UnsupportedMediaType);
+
+        IFormCollection form;
+        try
+        {
+            form = await Request.ReadFormAsync(ct);
+        }
+        catch (InvalidDataException)
+        {
+            throw ApiException.Validation(
+                new Dictionary<string, string[]>(StringComparer.Ordinal) { ["File"] = ["Dữ liệu tải lên không hợp lệ hoặc vượt quá giới hạn cho phép."] });
+        }
+
+        var file = form.Files.GetFile("file");
+        return Ok(await books.UploadCoverAsync(id, file, ct));
+    }
 }

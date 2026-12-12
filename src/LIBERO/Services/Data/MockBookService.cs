@@ -1,6 +1,8 @@
+using System.IO;
 using LIBERO.Data.Mock;
 using LIBERO.Helpers;
 using LIBERO.Models;
+using ValidationLimits = LIBERO.Contracts.Common.ValidationLimits;
 
 namespace LIBERO.Services.Data;
 
@@ -138,6 +140,37 @@ public sealed class MockBookService : IBookService
         return ServiceResult<Book>.Ok(book, draft.Copies > 0
             ? $"Đã cập nhật “{book.Title}” và nhập thêm {draft.Copies} bản sao."
             : $"Đã cập nhật “{book.Title}”.");
+    }
+
+    public async Task<ServiceResult<Book>> UploadCoverAsync(string bookId, string filePath, CancellationToken cancellationToken = default)
+    {
+        await Task.Delay(Latency, cancellationToken);
+
+        var book = MockDataSeed.Books.FirstOrDefault(b => b.Id == bookId);
+        if (book == null)
+        {
+            return ServiceResult<Book>.Fail("Không tìm thấy sách cần cập nhật ảnh bìa.");
+        }
+
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return ServiceResult<Book>.Fail("Vui lòng chọn tệp ảnh bìa.");
+        }
+
+        var ext = Path.GetExtension(filePath).ToLowerInvariant();
+        if (ext is not (".jpg" or ".jpeg" or ".png" or ".webp"))
+        {
+            return ServiceResult<Book>.Fail("Chỉ chấp nhận ảnh định dạng JPG, PNG hoặc WEBP.");
+        }
+
+        if (File.Exists(filePath) && new FileInfo(filePath).Length > ValidationLimits.CoverImageMaxBytes)
+        {
+            return ServiceResult<Book>.Fail("Ảnh vượt quá 5 MB.");
+        }
+
+        book.CoverImagePath = filePath.Trim();
+        MockDataSeed.Audit(AuditCategory.Inventory, "Cập nhật ảnh bìa", book.Id, book.Title);
+        return ServiceResult<Book>.Ok(book, $"Đã cập nhật ảnh bìa cho “{book.Title}”.");
     }
 
     public Task<ServiceResult<Book>> AddCopiesAsync(string bookId, int copies, string? startBarcode, CancellationToken cancellationToken = default)
