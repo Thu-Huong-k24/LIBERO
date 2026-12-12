@@ -22,10 +22,15 @@ public interface IBookAdminService
 {
     Task<BookDetailDto> CreateBookAsync(CreateBookRequest request, CancellationToken ct = default);
     Task<BookDetailDto> UpdateBookAsync(int bookId, UpdateBookRequest request, CancellationToken ct = default);
+    Task<BookDetailDto> UploadCoverAsync(int bookId, IFormFile? file, CancellationToken ct = default);
 }
 
-/// <summary>Thủ thư thêm/sửa đầu sách và nhập bản sao (BE-203, CONTRACT_MAPPING #16, #17, BR-19…BR-23, BR-36).</summary>
-public sealed class BookAdminService(LiberoDbContext db, IAuditLogWriter audit, TimeProvider time) : IBookAdminService
+/// <summary>Thủ thư thêm/sửa đầu sách, nhập bản sao và tải ảnh bìa (BE-203, BE-210, CONTRACT_MAPPING #16, #17, #52, BR-19…BR-23, BR-36).</summary>
+public sealed class BookAdminService(
+    LiberoDbContext db,
+    IAuditLogWriter audit,
+    IBookCoverStorage coverStorage,
+    TimeProvider time) : IBookAdminService
 {
     public async Task<BookDetailDto> CreateBookAsync(CreateBookRequest request, CancellationToken ct = default)
     {
@@ -283,6 +288,68 @@ public sealed class BookAdminService(LiberoDbContext db, IAuditLogWriter audit, 
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
 
+        return ToBookDetailDto(book, contractAuthorId, authorName, contractCategoryId, categoryName);
+    }
+
+    public async Task<BookDetailDto> UploadCoverAsync(int bookId, IFormFile? file, CancellationToken ct = default)
+    {
+        var image = await coverStorage.ReadAndValidateAsync(file, ct);
+        if (bookId <= 0)
+            throw ApiException.NotFound("Không tìm thấy đầu sách.");
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+        var dbBookId = IdConversion.ToDb(bookId);
+        var book = (await db.LockBooksAsync([dbBookId], ct)).SingleOrDefault()
+            ?? throw ApiException.NotFound("Không tìm thấy đầu sách.");
+
+        var categoryName = await db.Categories.AsNoTracking()
+            .Where(c => c.CategoryId == book.CategoryId)
+            .Select(c => c.CategoryName)
+            .SingleAsync(ct);
+
+        var primaryAuthor = await db.BookAuthors.AsNoTracking()
+            .Where(ba => ba.BookId == book.BookId)
+            .OrderBy(ba => ba.AuthorOrder)
+            .ThenBy(ba => ba.AuthorId)
+            .Select(ba => new { ba.AuthorId, AuthorName = ba.Author!.AuthorName })
+            .FirstOrDefaultAsync(ct);
+
+        var contractBookId = IdConversion.ToContract(book.BookId);
+        var contractCategoryId = IdConversion.ToContract(book.CategoryId);
+        var contractAuthorId = primaryAuthor is not null ? IdConversion.ToContract(primaryAuthor.AuthorId) : 0;
+        var authorName = primaryAuthor?.AuthorName ?? string.Empty;
+
+        var previousCoverUrl = book.CoverImageUrl;
+        var newCoverUrl = await coverStorage.SaveAsync(contractBookId, image, ct);
+
+        try
+        {
+            book.CoverImageUrl = newCoverUrl;
+            book.UpdatedAt = time.GetUtcNow();
+
+            // BR-36: ghi Audit cập nhật ảnh bìa trong cùng transaction.
+            audit.Add(new AuditEntry(
+                AuditActions.BookUpdated,
+                EntityType: "Book",
+                EntityId: contractBookId.ToString(CultureInfo.InvariantCulture),
+                Details: new
+                {
+                    before = new { coverImageUrl = previousCoverUrl },
+                    after = new { coverImageUrl = newCoverUrl },
+                    note = "Cập nhật ảnh bìa sách."
+                }));
+
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+        catch
+        {
+            coverStorage.TryDeleteByUrl(newCoverUrl);
+            throw;
+        }
+
+        coverStorage.TryDeleteByUrl(previousCoverUrl);
         return ToBookDetailDto(book, contractAuthorId, authorName, contractCategoryId, categoryName);
     }
     private sealed record ValidatedBookWriteBase(

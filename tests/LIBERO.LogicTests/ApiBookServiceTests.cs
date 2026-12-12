@@ -11,10 +11,12 @@ using LIBERO.Models;
 using LIBERO.Services.Api;
 using LIBERO.Services.Auth;
 using LIBERO.Services.Data;
+using LIBERO.Services.Dialogs;
 using LIBERO.Services.Navigation;
 using LIBERO.Services.Session;
 using LIBERO.Services.Time;
 using LIBERO.Services.Toasts;
+using LIBERO.ViewModels.Dialogs;
 using LIBERO.ViewModels.Librarian;
 using LIBERO.ViewModels.Reader;
 using LIBERO.ViewModels.Shell;
@@ -63,6 +65,9 @@ public static class ApiBookServiceTests
         CatalogFlagSelection();
         ViewModelsWithApiBookService();
         AddEditBookViewModelWithApiBookService();
+        UploadCoverMappingAndErrors();
+        AddEditBookCoverFlowWithApiBookService();
+        CopyDialogReadOnlyWhenApiEnabled();
     }
 
     // ---------- Hỗ trợ ----------
@@ -71,11 +76,30 @@ public static class ApiBookServiceTests
     {
         public List<HttpRequestMessage> Requests { get; } = [];
         public List<string?> RequestBodies { get; } = [];
+        public List<string?> RequestMediaTypes { get; } = [];
+        public List<IReadOnlyList<(string? Name, string? FileName, string? MediaType, byte[] Bytes)>> RequestMultipartParts { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Requests.Add(request);
-            RequestBodies.Add(request.Content is null ? null : await request.Content.ReadAsStringAsync(CancellationToken.None));
+            RequestMediaTypes.Add(request.Content?.Headers.ContentType?.MediaType);
+            if (request.Content is MultipartFormDataContent multipart)
+            {
+                var parts = new List<(string?, string?, string?, byte[])>();
+                foreach (var part in multipart)
+                {
+                    var disp = part.Headers.ContentDisposition;
+                    var bytes = await part.ReadAsByteArrayAsync(CancellationToken.None);
+                    parts.Add((disp?.Name?.Trim('"'), disp?.FileName?.Trim('"'), part.Headers.ContentType?.MediaType, bytes));
+                }
+                RequestMultipartParts.Add(parts);
+                RequestBodies.Add(null);
+            }
+            else
+            {
+                RequestMultipartParts.Add([]);
+                RequestBodies.Add(request.Content is null ? null : await request.Content.ReadAsStringAsync(CancellationToken.None));
+            }
             return await respond(request);
         }
     }
@@ -1411,6 +1435,426 @@ public static class ApiBookServiceTests
         var putZeroBody = JsonSerializer.Deserialize<UpdateBookRequest>(stub.RequestBodies[^1]!, Web)!;
         Check(putZeroBody.AdditionalCopies == 0 && putZeroBody.StartBarcode is null,
             "AddEditBookViewModel chế độ sửa với Copies=0 không yêu cầu StartBarcode");
+    }
+
+    private static void UploadCoverMappingAndErrors()
+    {
+        Group("BE-210 · ApiBookService.UploadCoverAsync & phân giải CoverImageUrl");
+
+        var tempFiles = new List<string>();
+        string TempImage(string fileName, byte[] bytes)
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"libero-test-{Guid.NewGuid():N}-{fileName}");
+            File.WriteAllBytes(path, bytes);
+            tempFiles.Add(path);
+            return path;
+        }
+
+        try
+        {
+            byte[] pngPayload = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4];
+            byte[] jpgPayload = [0xFF, 0xD8, 0xFF, 0xE0, 5, 6];
+            byte[] webpPayload = [.. "RIFF"u8, 0, 0, 0, 0, .. "WEBP"u8, 7, 8];
+
+            var (svc, _, _, _, stub) = NewService(req =>
+            {
+                if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == "/api/books/42/cover")
+                {
+                    return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleBookDetailDto(
+                        id: 42,
+                        coverUrl: "/covers/book-42-uploaded.webp")));
+                }
+
+                if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/api/books/42")
+                {
+                    return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleBookDetailDto(
+                        id: 42,
+                        coverUrl: "/covers/book-42-uploaded.webp")));
+                }
+
+                return Task.FromResult(JsonResponse(HttpStatusCode.NotFound, new ApiError { Status = 404, Message = "Không tìm thấy đầu sách." }));
+            });
+
+            // 1. Upload JPG/PNG/WEBP hợp lệ gửi đúng multipart trường "file", Bearer token, và phân giải URL tương đối.
+            var pngPath = TempImage("cover.png", pngPayload);
+            var okPng = Await(svc.UploadCoverAsync("42", pngPath));
+            Check(okPng.Success && okPng.Value is not null, "UploadCoverAsync PNG thành công");
+            Eq("http://localhost:5080/covers/book-42-uploaded.webp", okPng.Value!.CoverImagePath,
+                "CoverImageUrl tương đối (/covers/...) được phân giải theo BaseAddress để BookCover tải được");
+            Eq(HttpMethod.Post, stub.Requests[0].Method, "dùng POST");
+            Eq("http://localhost:5080/api/books/42/cover", stub.Requests[0].RequestUri?.ToString(), "đúng route api/books/{id}/cover");
+            Eq("jwt-reader", stub.Requests[0].Headers.Authorization?.Parameter, "gắn Bearer token");
+            Eq("multipart/form-data", stub.RequestMediaTypes[0], "Content-Type multipart/form-data");
+            var pngPart = AssertSinglePart(stub.RequestMultipartParts[0]);
+            Eq("file", pngPart.Name, "tên trường form là 'file'");
+            Check(pngPart.FileName?.EndsWith("cover.png", StringComparison.Ordinal) == true, "giữ tên file gốc");
+            Eq("image/png", pngPart.MediaType, "MediaType image/png");
+            Check(pngPart.Bytes.SequenceEqual(pngPayload), "gửi nguyên vẹn byte ảnh PNG");
+
+            var jpgPath = TempImage("cover.jpeg", jpgPayload);
+            Check(Await(svc.UploadCoverAsync("42", jpgPath)).Success, "UploadCoverAsync JPEG thành công");
+            Eq("image/jpeg", AssertSinglePart(stub.RequestMultipartParts[^1]).MediaType, "MediaType .jpeg → image/jpeg");
+
+            var webpPath = TempImage("cover.webp", webpPayload);
+            Check(Await(svc.UploadCoverAsync("42", webpPath)).Success, "UploadCoverAsync WEBP thành công");
+            Eq("image/webp", AssertSinglePart(stub.RequestMultipartParts[^1]).MediaType, "MediaType .webp → image/webp");
+
+            // GetBookAsync cũng phân giải đường dẫn tương đối /covers/...
+            var detailRel = Await(svc.GetBookAsync("42"));
+            Eq("http://localhost:5080/covers/book-42-uploaded.webp", detailRel.Value?.CoverImagePath,
+                "GetBookAsync phân giải CoverImageUrl tương đối");
+
+            // 2. Kiểm tra đầu vào phía client trước khi gửi HTTP.
+            stub.Requests.Clear();
+            Check(!Await(svc.UploadCoverAsync("abc", pngPath)).Success, "id sai → Fail");
+            Check(!Await(svc.UploadCoverAsync("42", "")).Success, "đường dẫn rỗng → Fail");
+            Check(!Await(svc.UploadCoverAsync("42", Path.Combine(Path.GetTempPath(), "khong-ton-tai-libero.png"))).Success,
+                "tệp không tồn tại → Fail");
+
+            var gifPath = TempImage("anim.gif", pngPayload);
+            Check(!Await(svc.UploadCoverAsync("42", gifPath)).Success, "đuôi .gif bị từ chối ở client");
+
+            var emptyPath = TempImage("empty.png", []);
+            Check(!Await(svc.UploadCoverAsync("42", emptyPath)).Success, "tệp 0 byte bị từ chối ở client");
+
+            var oversized = TempImage("huge.jpg", new byte[ValidationLimits.CoverImageMaxBytes + 1]);
+            var oversizedRes = Await(svc.UploadCoverAsync("42", oversized));
+            Check(!oversizedRes.Success && oversizedRes.Message!.Contains("5 MB", StringComparison.Ordinal),
+                "tệp > 5 MB bị từ chối ở client với thông báo BR-22");
+            Eq(0, stub.Requests.Count, "tất cả kiểm tra đầu vào không gửi request lên API");
+
+            // 3. Ánh xạ lỗi từ server (400 FieldErrors, 401, 403, 403 ACCOUNT_LOCKED, 404, 500, mất mạng).
+            var (s400, _, _, _, _) = NewService(_ => Task.FromResult(JsonResponse(HttpStatusCode.BadRequest, new ApiError
+            {
+                Status = 400,
+                Code = ApiErrorCodes.ValidationFailed,
+                Message = "Ảnh vượt quá 5 MB.",
+                FieldErrors = new Dictionary<string, string[]> { ["File"] = ["Ảnh vượt quá 5 MB."] }
+            })));
+            var r400 = Await(s400.UploadCoverAsync("42", pngPath));
+            Check(!r400.Success && r400.ErrorCode == ApiErrorCodes.ValidationFailed && r400.FieldErrors?["File"][0] == "Ảnh vượt quá 5 MB.",
+                "UploadCoverAsync 400 giữ FieldErrors.File");
+
+            var (s401, sess401, tok401, _, _) = NewService(_ => Task.FromResult(JsonResponse(HttpStatusCode.Unauthorized, new ApiError { Status = 401, Message = "401" })));
+            Check(!Await(s401.UploadCoverAsync("42", pngPath)).Success && !sess401.IsSignedIn && tok401.Token is null,
+                "UploadCoverAsync 401 → Fail và đăng xuất");
+
+            var (sLocked, sessLocked, _, _, _) = NewService(_ => Task.FromResult(JsonResponse(HttpStatusCode.Forbidden, new ApiError { Status = 403, Code = ApiErrorCodes.AccountLocked, Message = "Khóa" })));
+            var rLocked = Await(sLocked.UploadCoverAsync("42", pngPath));
+            Check(!rLocked.Success && rLocked.ErrorCode == ApiErrorCodes.AccountLocked && !sessLocked.IsSignedIn,
+                "UploadCoverAsync 403 ACCOUNT_LOCKED → đăng xuất");
+
+            var (s403, sess403, _, _, _) = NewService(_ => Task.FromResult(JsonResponse(HttpStatusCode.Forbidden, new ApiError { Status = 403, Message = "Không đủ quyền." })));
+            Check(!Await(s403.UploadCoverAsync("42", pngPath)).Success && sess403.IsSignedIn,
+                "UploadCoverAsync 403 khác → Fail và giữ phiên");
+
+            var (s404, _, _, _, _) = NewService(_ => Task.FromResult(JsonResponse(HttpStatusCode.NotFound, new ApiError { Status = 404, Message = "Không tìm thấy đầu sách." })));
+            Check(!Await(s404.UploadCoverAsync("999", pngPath)).Success, "UploadCoverAsync 404 → Fail");
+
+            var (s500, _, _, _, _) = NewService(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError)));
+            Eq(ApiFailure.ServerMessage, Await(s500.UploadCoverAsync("42", pngPath)).Message, "UploadCoverAsync 500 → ServerMessage");
+
+            var (sNet, _, _, _, _) = NewService(_ => throw new HttpRequestException("offline"));
+            Eq(ApiFailure.NetworkMessage, Await(sNet.UploadCoverAsync("42", pngPath)).Message, "UploadCoverAsync mất mạng → NetworkMessage");
+        }
+        finally
+        {
+            foreach (var f in tempFiles)
+                if (File.Exists(f)) File.Delete(f);
+        }
+    }
+
+    private static (string? Name, string? FileName, string? MediaType, byte[] Bytes) AssertSinglePart(
+        IReadOnlyList<(string? Name, string? FileName, string? MediaType, byte[] Bytes)> parts)
+    {
+        Eq(1, parts.Count, "multipart có đúng 1 phần tử");
+        return parts[0];
+    }
+
+    private sealed class StubPickFiles : IFileDialogService
+    {
+        public string? NextImagePath { get; set; }
+        public string? NextImageError { get; set; }
+        public string? PickImage(out string? error)
+        {
+            error = NextImageError;
+            return NextImageError is null ? NextImagePath : null;
+        }
+        public string? PickSaveCsv(string suggestedFileName) => null;
+    }
+
+    private static void AddEditBookCoverFlowWithApiBookService()
+    {
+        Group("BE-210 · AddEditBookViewModel chọn/xóa/tải ảnh bìa khi thêm và sửa sách qua ApiBookService");
+        MockDataSeed.Reset();
+
+        var tempFiles = new List<string>();
+        string TempPng(string tag)
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"libero-vm-{tag}-{Guid.NewGuid():N}.png");
+            File.WriteAllBytes(path, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2]);
+            tempFiles.Add(path);
+            return path;
+        }
+
+        try
+        {
+            var img1 = TempPng("1");
+            var img2 = TempPng("2");
+            var failCoverUpload = false;
+
+            var (svc, _, _, toasts, stub) = NewService(req =>
+            {
+                if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/api/categories")
+                    return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleCategories()));
+
+                if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == "/api/books")
+                {
+                    return Task.FromResult(JsonResponse(HttpStatusCode.Created, SampleBookDetailDto(
+                        id: 105, title: "Sách Có Bìa", category: "Công nghệ thông tin", totalCopies: 2, availableCopies: 2, coverUrl: null)));
+                }
+
+                if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/api/books/105")
+                {
+                    return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleBookDetailDto(
+                        id: 105, title: "Sách Có Bìa", category: "Công nghệ thông tin", totalCopies: 2, availableCopies: 2, coverUrl: null)));
+                }
+
+                if (req.Method == HttpMethod.Put && req.RequestUri!.AbsolutePath == "/api/books/105")
+                {
+                    return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleBookDetailDto(
+                        id: 105, title: "Sách Có Bìa", category: "Công nghệ thông tin", totalCopies: 2, availableCopies: 2, coverUrl: null)));
+                }
+
+                if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == "/api/books/105/cover")
+                {
+                    if (failCoverUpload)
+                    {
+                        return Task.FromResult(JsonResponse(HttpStatusCode.BadRequest, new ApiError
+                        {
+                            Status = 400,
+                            Code = ApiErrorCodes.ValidationFailed,
+                            Message = "Ảnh vượt quá 5 MB.",
+                            FieldErrors = new Dictionary<string, string[]> { ["File"] = ["Ảnh vượt quá 5 MB."] }
+                        }));
+                    }
+
+                    return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleBookDetailDto(
+                        id: 105, title: "Sách Có Bìa", category: "Công nghệ thông tin", totalCopies: 2, availableCopies: 2,
+                        coverUrl: "/covers/book-105.png")));
+                }
+
+                if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/api/books/88")
+                {
+                    return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleBookDetailDto(
+                        id: 88, title: "Sách Sẵn Ảnh", category: "Kinh tế", totalCopies: 2, availableCopies: 2,
+                        coverUrl: "/covers/book-88-old.jpg")));
+                }
+
+                if (req.Method == HttpMethod.Put && req.RequestUri!.AbsolutePath == "/api/books/88")
+                {
+                    return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleBookDetailDto(
+                        id: 88, title: "Sách Sẵn Ảnh", category: "Kinh tế", totalCopies: 2, availableCopies: 2,
+                        coverUrl: "/covers/book-88-old.jpg")));
+                }
+
+                if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == "/api/books/88/cover")
+                {
+                    return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleBookDetailDto(
+                        id: 88, title: "Sách Sẵn Ảnh", category: "Kinh tế", totalCopies: 2, availableCopies: 2,
+                        coverUrl: "/covers/book-88-new.png")));
+                }
+
+                return Task.FromResult(JsonResponse(HttpStatusCode.NotFound, new ApiError { Status = 404, Message = "Not found" }));
+            });
+
+            // 1. Thêm mới: chọn ảnh lỗi → báo CoverError + toast; chọn ảnh hợp lệ, POST /books ok nhưng POST /cover lỗi 400
+            //    → chuyển sang chế độ sửa (không tạo sách trùng lần 2), bấm Lưu lại chỉ gọi PUT + POST /cover rồi quay lại.
+            var files = new StubPickFiles { NextImageError = "Ảnh vượt quá 5 MB." };
+            var nav = new TrackingNav();
+            var vm = new AddEditBookViewModel(svc, files, toasts, nav, editingBookId: null);
+            V.WaitFor(() => !vm.IsLoading);
+
+            vm.PickCoverCommand.Execute(null);
+            Check(vm.HasCoverError && vm.CoverError == "Ảnh vượt quá 5 MB." && !vm.HasCover,
+                "PickCover lỗi kích thước → đặt CoverError và không gắn CoverPath");
+
+            files.NextImageError = null;
+            files.NextImagePath = img1;
+            vm.PickCoverCommand.Execute(null);
+            Check(!vm.HasCoverError && vm.HasCover && vm.CanClearCover && vm.CoverPath == img1,
+                "PickCover hợp lệ → hiện ảnh xem trước và cho phép Bỏ ảnh");
+
+            vm.BookTitle = "Sách Có Bìa";
+            vm.Author = "Tác giả";
+            vm.Isbn = "978-604-9-10505-1";
+            vm.SelectedCategory = "Công nghệ thông tin";
+            vm.CopiesText = "2";
+            vm.StartBarcode = "LB-003001";
+
+            failCoverUpload = true;
+            vm.SaveCommand.Execute(null);
+            V.WaitFor(() => vm.HasCoverError && vm.IsEditMode);
+            Eq(0, nav.BackCount, "tải ảnh bìa lỗi → ở lại form để sửa");
+            Eq("0", vm.CopiesText, "sau khi tạo sách thành công đặt CopiesText=0 tránh thêm bản sao lặp");
+            Eq(1, stub.Requests.Count(r => r.Method == HttpMethod.Post && r.RequestUri!.AbsolutePath == "/api/books"),
+                "đã gọi POST /api/books một lần");
+            Check(vm.CoverError == "Ảnh vượt quá 5 MB.", "hiển thị FieldErrors.File từ server ở CoverError");
+
+            failCoverUpload = false;
+            files.NextImagePath = img2;
+            vm.PickCoverCommand.Execute(null);
+            vm.SaveCommand.Execute(null);
+            V.WaitFor(() => nav.BackCount == 1);
+            Eq(1, stub.Requests.Count(r => r.Method == HttpMethod.Post && r.RequestUri!.AbsolutePath == "/api/books"),
+                "bấm Lưu lại KHÔNG gọi POST /api/books lần thứ hai");
+            Eq(1, stub.Requests.Count(r => r.Method == HttpMethod.Put && r.RequestUri!.AbsolutePath == "/api/books/105"),
+                "gọi PUT /api/books/105");
+            Eq(2, stub.Requests.Count(r => r.Method == HttpMethod.Post && r.RequestUri!.AbsolutePath == "/api/books/105/cover"),
+                "tải lại ảnh bìa lên POST /api/books/105/cover và thành công");
+
+            // 2. Chế độ sửa sách đã có ảnh bìa trên server: hiển thị ảnh, lưu không đổi ảnh không upload lại;
+            //    chọn ảnh mới rồi Bỏ ảnh quay về ảnh server; chọn ảnh mới rồi Lưu gọi POST /cover.
+            stub.Requests.Clear();
+            var navEdit = new TrackingNav();
+            var vmEdit = new AddEditBookViewModel(svc, files, toasts, navEdit, editingBookId: "88");
+            V.WaitFor(() => !vmEdit.IsLoading);
+
+            Eq("http://localhost:5080/covers/book-88-old.jpg", vmEdit.CoverPath,
+                "AddEditBookViewModel hiển thị ảnh bìa sẵn có từ server");
+            Check(vmEdit.HasCover && !vmEdit.CanClearCover,
+                "ảnh đã lưu trên server không hiện nút Bỏ ảnh giả (chưa có DELETE cover)");
+
+            vmEdit.SaveCommand.Execute(null);
+            V.WaitFor(() => navEdit.BackCount == 1);
+            Check(!stub.Requests.Any(r => r.RequestUri!.AbsolutePath.EndsWith("/cover", StringComparison.Ordinal)),
+                "không chọn ảnh mới → không gọi POST /cover");
+
+            var navEdit2 = new TrackingNav();
+            var vmEdit2 = new AddEditBookViewModel(svc, files, toasts, navEdit2, editingBookId: "88");
+            V.WaitFor(() => !vmEdit2.IsLoading);
+            files.NextImagePath = img2;
+            vmEdit2.PickCoverCommand.Execute(null);
+            Check(vmEdit2.CanClearCover && vmEdit2.CoverPath == img2, "chọn ảnh mới trong chế độ sửa → bật nút Bỏ ảnh");
+            vmEdit2.ClearCoverCommand.Execute(null);
+            Eq("http://localhost:5080/covers/book-88-old.jpg", vmEdit2.CoverPath,
+                "Bỏ ảnh khi đang sửa khôi phục về ảnh đã lưu trên server");
+            Check(!vmEdit2.CanClearCover, "sau khi Bỏ ảnh không còn chờ tải ảnh mới");
+
+            vmEdit2.PickCoverCommand.Execute(null);
+            vmEdit2.SaveCommand.Execute(null);
+            V.WaitFor(() => navEdit2.BackCount == 1);
+            Eq(1, stub.Requests.Count(r => r.Method == HttpMethod.Post && r.RequestUri!.AbsolutePath == "/api/books/88/cover"),
+                "chọn ảnh mới và Lưu → gọi POST /api/books/88/cover");
+        }
+        finally
+        {
+            foreach (var f in tempFiles)
+                if (File.Exists(f)) File.Delete(f);
+        }
+    }
+
+    private sealed class RecordingDialogs : IDialogService
+    {
+        public DialogViewModelBase? ActiveDialog { get; private set; }
+        public DialogViewModelBase? LastShown { get; private set; }
+        public Task<bool> ShowAsync(DialogViewModelBase dialog)
+        {
+            LastShown = dialog;
+            ActiveDialog = dialog;
+            return Task.FromResult(true);
+        }
+        public Task<bool> ConfirmAsync(string title, string message, string confirmText = "Xác nhận", string cancelText = "Hủy", bool isDanger = false)
+            => Task.FromResult(true);
+        public Task ShowMessageAsync(string title, string message, string closeText = "Đóng") => Task.CompletedTask;
+        public void CancelActive() { }
+    }
+
+    private static void CopyDialogReadOnlyWhenApiEnabled()
+    {
+        Group("Ngày 12 · Khóa/ẩn thao tác sửa bản sao lẻ khi bật Api:UseBooks / Api:UseCatalog");
+        MockDataSeed.Reset();
+
+        var (apiBooks, _, _, toasts, stub) = NewService(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/api/categories")
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleCategories()));
+            if (req.RequestUri.AbsolutePath == "/api/books/inventory/stats")
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, new InventoryStatsDto
+                {
+                    TotalCopies = 4,
+                    AvailableCopies = 2,
+                    BorrowedOrReservedCopies = 2,
+                    DamagedCopies = 0,
+                    LostCopies = 0
+                }));
+            return Task.FromResult(JsonResponse(HttpStatusCode.OK, new ContractPagedBooks
+            {
+                Items = [SampleBookDto(id: 42, title: "Sách API", totalCopies: 4, availableCopies: 2)],
+                Page = 1, PageSize = 8, TotalCount = 1
+            }));
+        });
+
+        // 1. ApiBookService chặn SetCopyConditionAsync / UpdateCopyAsync không gọi mock làm lệch dữ liệu mẫu.
+        var mockAvailableCopy = MockDataSeed.Books.SelectMany(b => b.Copies).First(c => c.Status == CopyStatus.Available);
+        var oldLoc = mockAvailableCopy.Location;
+        var oldStatus = mockAvailableCopy.Status;
+        var updRes = Await(apiBooks.UpdateCopyAsync(mockAvailableCopy.Barcode, "Kệ Giả", "ghi chú"));
+        var condRes = Await(apiBooks.SetCopyConditionAsync(mockAvailableCopy.Barcode, CopyCondition.Lost, "mất giả"));
+        Check(!updRes.Success && !condRes.Success, "ApiBookService từ chối UpdateCopyAsync và SetCopyConditionAsync");
+        Eq(oldLoc, mockAvailableCopy.Location, "vị trí bản sao mock không bị sửa");
+        Eq(oldStatus, mockAvailableCopy.Status, "trạng thái bản sao mock không bị sửa");
+        Eq(0, stub.Requests.Count, "không gửi HTTP request sai");
+
+        // 2. BookCopiesDialogViewModel với ApiBookService: khóa chỉnh sửa, hiện thông báo, không gọi mock.
+        var apiBook = new Book { Id = "42", Title = "Sách API", Author = "TG", Isbn = "978-1", Category = "CNTT", TotalCopies = 4, AvailableCopies = 2 };
+        var apiDlg = new BookCopiesDialogViewModel(apiBooks, toasts, apiBook);
+        V.WaitFor(() => apiDlg.Summary.Length > 0);
+        Check(!apiDlg.CanEditCopies && apiDlg.IsReadOnly && !string.IsNullOrWhiteSpace(apiDlg.ReadOnlyNotice),
+            "hộp thoại dùng ApiBookService ở chế độ chỉ đọc kèm thông báo rõ ràng");
+        Check(!apiDlg.HasRows && apiDlg.Summary.Contains("4 bản") && apiDlg.Summary.Contains("2 sẵn sàng"),
+            "Summary giữ đúng số liệu đầu sách từ API thay vì 0 bản của mock");
+        var dummyRow = new CopyRowViewModel(new BookCopy { Barcode = mockAvailableCopy.Barcode, BookId = "B001" }, canEdit: false);
+        Check(!apiDlg.SaveLocationCommand.CanExecute(dummyRow)
+            && !apiDlg.MarkDamagedCommand.CanExecute(dummyRow)
+            && !apiDlg.MarkLostCommand.CanExecute(dummyRow)
+            && !apiDlg.RestoreCommand.CanExecute(dummyRow),
+            "tất cả lệnh sửa bản sao đều CanExecute=false");
+
+        // 3. Khi có dòng bản sao nhưng cờ Api:UseBooks / Api:UseCatalog bật (canEditCopies: false):
+        //    từng dòng đều khóa chỉnh sửa (IsReadOnly=true, CanMarkProblem=false, CanRestore=false) và lệnh không chạy.
+        var mockBook = MockDataSeed.Books.First(b => b.Id == "B001");
+        var mockBooks = new MockBookService();
+        var flagOff = ApiOptions.Load(null);
+        var flagUseBooks = ApiOptions.Load(null, n => n == "Api__UseBooks" ? "true" : null);
+        var flagUseCatalog = ApiOptions.Load(null, n => n == "Api__UseCatalog" ? "true" : null);
+
+        Check(!(flagOff.UseCatalog || flagOff.UseBooks), "tắt cả hai cờ → cho phép sửa bản sao trên mock");
+        Check(flagUseBooks.UseCatalog || flagUseBooks.UseBooks, "bật Api:UseBooks → khóa sửa bản sao");
+        Check(flagUseCatalog.UseCatalog || flagUseCatalog.UseBooks, "bật Api:UseCatalog → khóa sửa bản sao");
+
+        var lockedDlg = new BookCopiesDialogViewModel(mockBooks, toasts, mockBook, canEditCopies: !(flagUseBooks.UseCatalog || flagUseBooks.UseBooks));
+        V.WaitFor(() => lockedDlg.Rows.Count > 0);
+        Check(!lockedDlg.CanEditCopies && lockedDlg.IsReadOnly, "hộp thoại khóa chỉnh sửa khi bật cờ API");
+        Check(lockedDlg.Rows.All(r => !r.CanEdit && r.IsReadOnly && !r.CanChangeCondition && !r.CanMarkProblem && !r.CanRestore),
+            "mọi dòng bản sao đều ẩn nút sửa/hỏng/mất/khôi phục và khóa ô nhập");
+        var rowToTry = lockedDlg.Rows.First(r => r.Status == CopyStatus.Available);
+        var beforeLoc = rowToTry.Location;
+        rowToTry.Location = "Sửa Thử";
+        lockedDlg.SaveLocationCommand.Execute(rowToTry);
+        lockedDlg.MarkDamagedCommand.Execute(rowToTry);
+        Thread.Sleep(200);
+        Eq(beforeLoc, MockDataSeed.FindCopy(rowToTry.Barcode)!.Copy.Location, "SaveLocationCommand không gọi dịch vụ khi bị khóa");
+        Eq(CopyStatus.Available, MockDataSeed.FindCopy(rowToTry.Barcode)!.Copy.Status, "MarkDamagedCommand không gọi dịch vụ khi bị khóa");
+
+        // 4. ManageBooksViewModel truyền đúng quyền chỉnh sửa từ dịch vụ/cờ vào BookCopiesDialogViewModel.
+        var dialogs = new RecordingDialogs();
+        var manageApi = new ManageBooksViewModel(apiBooks, new CsvBookExportService(), new V.FakeFiles(), toasts, new V.FakeNav(), dialogs);
+        V.WaitFor(() => !manageApi.IsLoading);
+        manageApi.ManageCopiesCommand.Execute(apiBook);
+        V.WaitFor(() => dialogs.LastShown is not null);
+        Check(dialogs.LastShown is BookCopiesDialogViewModel { CanEditCopies: false, IsReadOnly: true },
+            "ManageBooksViewModel với ApiBookService mở hộp thoại ở chế độ chỉ đọc");
     }
 
     private sealed class TrackingNav : INavigationService

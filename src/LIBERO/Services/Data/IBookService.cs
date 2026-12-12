@@ -27,6 +27,9 @@ public interface IBookService
     /// <summary>Sửa thông tin sách; draft.Copies là số bản nhập thêm (có thể 0).</summary>
     Task<ServiceResult<Book>> UpdateBookAsync(string bookId, BookDraft draft, CancellationToken cancellationToken = default);
 
+    /// <summary>Tải ảnh bìa cho đầu sách (BR-22: JPG/PNG/WEBP, tối đa 5 MB).</summary>
+    Task<ServiceResult<Book>> UploadCoverAsync(string bookId, string filePath, CancellationToken cancellationToken = default);
+
     /// <summary>Nhập thêm bản sao cho sách đã có: sinh mã vạch liên tục cho từng bản (BR-19), khả dụng và tổng cùng tăng (BR-08/09).</summary>
     Task<ServiceResult<Book>> AddCopiesAsync(string bookId, int copies, CancellationToken cancellationToken = default);
 
