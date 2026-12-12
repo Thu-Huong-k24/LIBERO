@@ -8,18 +8,19 @@ using ContractRole = LIBERO.Contracts.Users.UserRole;
 namespace LIBERO.Services.Api;
 
 /// <summary>
-/// BE-307 (nối UI): adapter <see cref="IReportService"/> gọi <c>GET /api/reports/summary</c> (CONTRACT_MAPPING #40)
-/// và <c>GET /api/dashboard</c> (CONTRACT_MAPPING #39, kèm đếm theo vai trò qua <c>GET /api/admin/users</c>).
-/// Bật/tắt qua cờ <c>Api:UseReports</c>; không sửa ViewModel hay Contracts.
+/// BE-307 (nối UI): báo cáo theo kỳ (<c>GET /api/reports/summary</c>, CONTRACT_MAPPING #40) và tổng quan quản trị
+/// (<c>GET /api/dashboard</c>, #39, kèm đếm theo vai trò từ <c>GET /api/admin/users</c>). Bật bằng cờ <c>Api:UseReports</c>.
 /// </summary>
 public sealed class ApiReportService(ApiClient api) : IReportService
 {
+    public const string DashboardPath = "api/dashboard";
+    public const string SummaryPath = "api/reports/summary";
     public const string InvalidResponseMessage = "Máy chủ trả về dữ liệu báo cáo không hợp lệ. Vui lòng thử lại.";
 
     public async Task<ServiceResult<ReportData>> GetReportAsync(ReportPeriod period, CancellationToken cancellationToken = default)
     {
         var range = MapRange(period);
-        var result = await api.GetAsync<ReportSummaryDto>($"api/reports/summary?range={range}", cancellationToken);
+        var result = await api.GetAsync<ReportSummaryDto>($"{SummaryPath}?range={range}", cancellationToken);
         if (!result.IsSuccess)
             return result.Failure!.ToServiceResult<ReportData>();
 
@@ -53,7 +54,7 @@ public sealed class ApiReportService(ApiClient api) : IReportService
 
         var overdue = dto.OverdueLoans
             .Select(l => new OverdueRow(
-                ApiIds.ToUi(l.LoanId),
+                string.IsNullOrWhiteSpace(l.LoanCode) ? ApiIds.ToUi(l.LoanId) : l.LoanCode,
                 l.BookTitle,
                 l.ReaderName,
                 l.DueDate.LocalDateTime,
@@ -75,7 +76,7 @@ public sealed class ApiReportService(ApiClient api) : IReportService
 
     public async Task<ServiceResult<AdminOverview>> GetAdminOverviewAsync(CancellationToken cancellationToken = default)
     {
-        var result = await api.GetAsync<DashboardDto>("api/dashboard", cancellationToken);
+        var result = await api.GetAsync<DashboardDto>(DashboardPath, cancellationToken);
         if (!result.IsSuccess)
             return result.Failure!.ToServiceResult<AdminOverview>();
 
@@ -92,9 +93,9 @@ public sealed class ApiReportService(ApiClient api) : IReportService
             return ServiceResult<AdminOverview>.Fail(InvalidResponseMessage);
 
         // AdminDashboardDto không tách số lượng theo từng vai trò; gọi 3 request pageSize=1 song song để điền UsersDetail.
-        var readersTask = api.GetAsync<ContractPagedUsers>("api/admin/users?role=Reader&page=1&pageSize=1", cancellationToken);
-        var librariansTask = api.GetAsync<ContractPagedUsers>("api/admin/users?role=Librarian&page=1&pageSize=1", cancellationToken);
-        var adminsTask = api.GetAsync<ContractPagedUsers>("api/admin/users?role=Admin&page=1&pageSize=1", cancellationToken);
+        var readersTask = api.GetAsync<ContractPagedUsers>("api/admin/users?page=1&pageSize=1&role=Reader", cancellationToken);
+        var librariansTask = api.GetAsync<ContractPagedUsers>("api/admin/users?page=1&pageSize=1&role=Librarian", cancellationToken);
+        var adminsTask = api.GetAsync<ContractPagedUsers>("api/admin/users?page=1&pageSize=1&role=Admin", cancellationToken);
         await Task.WhenAll(readersTask, librariansTask, adminsTask);
 
         foreach (var task in new[] { readersTask, librariansTask, adminsTask })

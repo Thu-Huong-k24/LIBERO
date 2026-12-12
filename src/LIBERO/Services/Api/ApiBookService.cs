@@ -24,7 +24,7 @@ namespace LIBERO.Services.Api;
 /// FE-201/FE-203/BE-307: nối tìm kiếm/lọc phân trang (<c>GET /api/books/search</c>), thể loại (<c>GET /api/categories</c>),
 /// chi tiết (<c>GET /api/books/{id}</c>), tra cứu ISBN/Barcode (<c>GET /api/books/lookup</c>), thêm sách (<c>POST /api/books</c>),
 /// sửa sách / nhập thêm bản sao (<c>PUT /api/books/{id}</c>), thống kê tồn kho (<c>GET /api/books/inventory/stats</c>),
-/// sách sắp hết kho và sách mới nhập trên dashboard (<c>GET /api/dashboard</c>).
+/// sách sắp hết kho và sách mới nhập trên dashboard (<c>GET /api/dashboard</c>, BE-307).
 /// Các thao tác bản sao lẻ chưa có endpoint riêng tạm ủy quyền cho <paramref name="fallback"/> (<see cref="MockBookService"/>).
 /// </summary>
 public sealed class ApiBookService(
