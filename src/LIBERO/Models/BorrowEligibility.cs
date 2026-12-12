@@ -8,4 +8,5 @@ public sealed record BorrowEligibility(
     decimal UnpaidFines,
     bool IsEligible,
     string? Reason,
-    int? MaxLoans = null);
+    int? MaxLoans = null,
+    bool IsActiveLoansKnown = true);
