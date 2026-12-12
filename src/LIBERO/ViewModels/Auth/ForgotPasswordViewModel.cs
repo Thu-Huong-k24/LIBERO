@@ -1,6 +1,7 @@
 using System.Windows.Input;
 using LIBERO.Config;
 using LIBERO.Helpers;
+using LIBERO.Services.Api;
 using LIBERO.Services.Auth;
 using LIBERO.ViewModels.Base;
 
@@ -50,7 +51,7 @@ public sealed class ForgotPasswordViewModel : AuthFormViewModelBase
 
     public string StepText => $"Bước {Step} / 3";
 
-    public bool ShowDemoOtpHint => AppConfig.IsDemoMode;
+    public bool ShowDemoOtpHint => AppConfig.IsDemoMode && _authService is not ApiAuthService;
 
     public string DemoOtpHint => $"Bản demo: mã OTP mẫu là {MockAuthService.DemoOtp}.";
 
@@ -171,7 +172,7 @@ public sealed class ForgotPasswordViewModel : AuthFormViewModelBase
             return;
         }
 
-        await RunAsync(() => _authService.ResetPasswordAsync(Email.Trim(), NewPassword), () => Completed?.Invoke());
+        await RunAsync(() => _authService.ResetPasswordAsync(Email.Trim(), Otp.Trim(), NewPassword), () => Completed?.Invoke());
     }
 
     private async Task RunAsync(Func<Task<AuthResult>> call, Action onSuccess)
