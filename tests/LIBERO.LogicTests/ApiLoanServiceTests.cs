@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -418,10 +419,10 @@ public static class ApiLoanServiceTests
         Check(returned.OverdueDaysFromServer is null, "phiếu đã trả: không gắn số ngày trễ tạm tính (Fine là khoản đã ghi nhận)");
 
         var borrow = new BorrowDeskViewModel(new MockLoanService(), new V.FakeToasts(), new V.FakeDialogs(), new FixedClock(new DateTime(2026, 12, 10, 9, 0, 0)));
-        Eq(new DateTime(2026, 12, 10).AddDays(LoanPolicy.LoanDays).ToString("dd/MM/yyyy"), borrow.DueDateText, "Refactor: hạn trả dự kiến = ngày của đồng hồ inject + LoanDays");
+        Eq(new DateTime(2026, 12, 10).AddDays(LoanPolicy.LoanDays).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), borrow.DueDateText, "Refactor: hạn trả dự kiến = ngày của đồng hồ inject + LoanDays");
 
         var mockDefault = new BorrowDeskViewModel(new MockLoanService(), new V.FakeToasts(), new V.FakeDialogs());
-        Eq(LIBERO.Data.Mock.MockDataSeed.Now.Date.AddDays(LoanPolicy.LoanDays).ToString("dd/MM/yyyy"), mockDefault.DueDateText,
+        Eq(LIBERO.Data.Mock.MockDataSeed.Now.Date.AddDays(LoanPolicy.LoanDays).ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), mockDefault.DueDateText,
             "không truyền đồng hồ: giữ đồng hồ mock (test và chế độ mock không đổi hành vi)");
     }
 
@@ -618,7 +619,7 @@ public static class ApiLoanServiceTests
         Eq(HttpMethod.Post, stub.Requests.Single().Method, "dùng POST");
         Eq("/api/loans/9/renew", stub.Requests.Single().PathAndQuery, "POST /api/loans/9/renew");
         Eq(string.Empty, stub.Requests.Single().Body, "không gửi body");
-        Check(ok.Message!.Contains(renewed.DueDate.LocalDateTime.ToString("dd/MM/yyyy")), "thông báo có hạn trả mới");
+        Check(ok.Message!.Contains(renewed.DueDate.LocalDateTime.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)), "thông báo có hạn trả mới");
 
         var (badId, badIdStub, _) = Create(_ => Json(HttpStatusCode.OK, renewed));
         Check(!Await(badId.RenewAsync("abc")).Success && badIdStub.Requests.Count == 0, "loanId sai → Fail, không gọi HTTP");
@@ -1100,6 +1101,7 @@ public static class ApiLoanServiceTests
         V.WaitFor(() => vm.HasIneligibleReason || vm.HasMember);
 
         Check(vm.HasMember, "409 READER_HAS_UNPAID_FINES vẫn hiện thẻ độc giả");
+        Eq("—", vm.ActiveLoansText, "nhánh 409 chưa có ActiveLoanCount từ server → hiện '—' thay vì 0 / 5 giả");
         Check(vm.HasDebt && vm.DebtText.Contains("415"), "hiện đúng tổng nợ 415.000 ₫ để bật nút Thu tiền mặt");
         Check(!vm.IsEligible, "vẫn khóa mượn khi chưa thu nợ");
 
@@ -1109,6 +1111,7 @@ public static class ApiLoanServiceTests
             V.WaitFor(() => vm.IsEligible);
         }
         Check(vm.IsEligible && !vm.HasDebt, "thu tiền mặt xong → hết nợ và mở khóa mượn");
+        Eq("1 / 5", vm.ActiveLoansText, "thu nợ xong nạp lại eligibility → hiện đúng 1 / 5");
     }
 
     private static void BorrowDeskUsesServerMaxLoans()

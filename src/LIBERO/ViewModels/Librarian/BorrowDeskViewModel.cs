@@ -125,7 +125,9 @@ public sealed class BorrowDeskViewModel : ViewModelBase
 
     private int MaxAllowedLoans => _eligibility?.MaxLoans ?? LoanPolicy.MaxActiveLoans;
 
-    public string ActiveLoansText => $"{(_eligibility?.ActiveLoans ?? 0) + Cart.Count} / {MaxAllowedLoans}";
+    public string ActiveLoansText => _eligibility is { IsActiveLoansKnown: false }
+        ? "—"
+        : $"{(_eligibility?.ActiveLoans ?? 0) + Cart.Count} / {MaxAllowedLoans}";
 
     public string CartTitle => $"Sách đã quét ({Cart.Count})";
 
