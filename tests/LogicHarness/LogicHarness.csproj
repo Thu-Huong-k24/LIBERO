@@ -38,6 +38,7 @@
     <Compile Include="$(LiberoSrc)/ViewModels/Auth/AuthFormViewModelBase.cs" />
     <Compile Include="$(LiberoSrc)/ViewModels/Auth/LoginFormViewModel.cs" />
     <Compile Include="$(LiberoSrc)/ViewModels/Auth/RegisterFormViewModel.cs" />
+    <Compile Include="$(LiberoSrc)/ViewModels/Auth/ForgotPasswordViewModel.cs" />
     <Compile Include="$(LiberoSrc)/Services/Navigation/INavigationService.cs" />
     <Compile Include="$(LiberoSrc)/Services/Navigation/RouteCatalog.cs" />
     <Compile Include="$(LiberoSrc)/ViewModels/Admin/*.cs" />

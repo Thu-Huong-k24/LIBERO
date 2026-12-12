@@ -58,6 +58,8 @@ public static class EndpointAuthorizationMatrix
         new(1, "POST", "api/auth/login", "/api/auth/login", Public),
         new(2, "POST", "api/auth/register", "/api/auth/register", Public),
         new(3, "POST", "api/auth/forgot-password", "/api/auth/forgot-password", Public),
+        new(4, "POST", "api/auth/verify-otp", "/api/auth/verify-otp", Public),
+        new(5, "POST", "api/auth/reset-password", "/api/auth/reset-password", Public),
 
         // Hồ sơ cá nhân
         new(6, "GET", "api/me", "/api/me", All),

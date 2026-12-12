@@ -8,22 +8,21 @@ using UiRole = LIBERO.Models.UserRole;
 namespace LIBERO.Services.Api;
 
 /// <summary>
-/// FE-101: đăng nhập qua <c>POST /api/auth/login</c> rồi <c>GET /api/me</c> lấy họ tên và email thật (CONTRACT_MAPPING #1, #6).
-/// Các thao tác còn lại của <see cref="IAuthService"/>
-/// (khôi phục mật khẩu) chưa có endpoint nên trả thất bại rõ ràng thay vì giả thành công: tắt cờ <c>Api:UseAuth</c> để dùng mock.
+/// FE-101 &amp; BE-104: adapter xác thực gọi API thật:
+/// đăng nhập (<c>POST /api/auth/login</c> + <c>GET /api/me</c>), đăng ký (<c>POST /api/auth/register</c>),
+/// và khôi phục mật khẩu 3 bước (<c>forgot-password</c>, <c>verify-otp</c>, <c>reset-password</c>).
 /// <para>
-/// Thành công thì ghi token vào <see cref="ITokenStore"/> <b>trước</b> khi trả kết quả (giao diện bắt đầu phiên sau đó, xem
+/// Thành công khi đăng nhập sẽ ghi token vào <see cref="ITokenStore"/> <b>trước</b> khi trả kết quả (giao diện bắt đầu phiên sau đó, xem
 /// <see cref="SessionTokenBinding"/>). Mã người dùng lấy từ claim <c>sub</c> của JWT (chỉ đọc, client không kiểm chữ ký: server mới là
 /// hàng rào bảo mật); vai trò lấy từ <see cref="LoginResponse.Role"/>.
 /// </para>
 /// <para>
-/// <see cref="LoginResponse"/> không có họ tên và email nên sau khi ghi token adapter gọi <c>GET /me</c>; hồ sơ không lấy được (hoặc không khớp
+/// <see cref="LoginResponse"/> không có họ tên và email nên sau khi ghi token adapter gọi <c>GET /api/me</c>; hồ sơ không lấy được (hoặc không khớp
 /// token) thì đăng nhập <b>thất bại</b> và token bị xóa, thay vì vào ứng dụng với tên hiển thị sai.
 /// </para>
 /// </summary>
 public sealed class ApiAuthService(ApiClient api, ITokenStore tokens) : IAuthService
 {
-    public const string NotConnectedMessage = "Chức năng này chưa kết nối API. Tắt cờ Api:UseAuth để dùng bản mock.";
     public const string InvalidResponseMessage = "Máy chủ trả về thông tin đăng nhập không hợp lệ. Vui lòng thử lại.";
 
     public async Task<AuthResult> SignInAsync(string userName, string password, CancellationToken cancellationToken = default)
@@ -89,14 +88,38 @@ public sealed class ApiAuthService(ApiClient api, ITokenStore tokens) : IAuthSer
         return result.IsSuccess ? AuthResult.Registered(result.Value?.UserCode) : AuthResult.Fail(FailureMessage(result.Failure!));
     }
 
-    public Task<AuthResult> RequestPasswordResetAsync(string email, CancellationToken cancellationToken = default)
-        => Task.FromResult(AuthResult.Fail(NotConnectedMessage));
+    /// <summary>BE-104 / CONTRACT_MAPPING #3: gửi OTP 6 số về email đã đăng ký.</summary>
+    public async Task<AuthResult> RequestPasswordResetAsync(string email, CancellationToken cancellationToken = default)
+    {
+        var body = new ForgotPasswordRequest { Email = (email ?? string.Empty).Trim() };
+        var result = await api.PostAsync("api/auth/forgot-password", body, cancellationToken);
+        return result.IsSuccess ? AuthResult.Ok() : AuthResult.Fail(FailureMessage(result.Failure!));
+    }
 
-    public Task<AuthResult> VerifyOtpAsync(string email, string otp, CancellationToken cancellationToken = default)
-        => Task.FromResult(AuthResult.Fail(NotConnectedMessage));
+    /// <summary>BE-104 / CONTRACT_MAPPING #4: xác thực mã OTP 6 số theo email.</summary>
+    public async Task<AuthResult> VerifyOtpAsync(string email, string otp, CancellationToken cancellationToken = default)
+    {
+        var body = new VerifyOtpRequest
+        {
+            Email = (email ?? string.Empty).Trim(),
+            Otp = (otp ?? string.Empty).Trim()
+        };
+        var result = await api.PostAsync("api/auth/verify-otp", body, cancellationToken);
+        return result.IsSuccess ? AuthResult.Ok() : AuthResult.Fail(FailureMessage(result.Failure!));
+    }
 
-    public Task<AuthResult> ResetPasswordAsync(string email, string newPassword, CancellationToken cancellationToken = default)
-        => Task.FromResult(AuthResult.Fail(NotConnectedMessage));
+    /// <summary>BE-104 / CONTRACT_MAPPING #5: đặt lại mật khẩu mới bằng OTP hợp lệ.</summary>
+    public async Task<AuthResult> ResetPasswordAsync(string email, string otp, string newPassword, CancellationToken cancellationToken = default)
+    {
+        var body = new ResetPasswordRequest
+        {
+            Email = (email ?? string.Empty).Trim(),
+            Otp = (otp ?? string.Empty).Trim(),
+            NewPassword = newPassword ?? string.Empty // gửi nguyên văn mật khẩu
+        };
+        var result = await api.PostAsync("api/auth/reset-password", body, cancellationToken);
+        return result.IsSuccess ? AuthResult.Ok() : AuthResult.Fail(FailureMessage(result.Failure!));
+    }
 
     // Thông báo của server (tiếng Việt, theo BR). Lỗi 400: ưu tiên thông báo của trường đầu tiên để người dùng biết cần sửa gì.
     private static string FailureMessage(ApiFailure failure)
