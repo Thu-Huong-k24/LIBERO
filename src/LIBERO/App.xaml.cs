@@ -56,6 +56,12 @@ public partial class App : Application
         var settings = ServiceSelector.Pick<ISystemSettingsService>("Config", apiOptions.UseConfig, () => new MockSystemSettingsService(), api: () => new ApiSystemSettingsService(api));
         var auditLogs = ServiceSelector.Pick<IAuditLogService>("Config", apiOptions.UseConfig, () => new MockAuditLogService(), api: () => new ApiAuditLogService(api));
         var reports = ServiceSelector.Pick<IReportService>("Reports", apiOptions.UseReports, () => new MockReportService(), api: () => new ApiReportService(api));
+        IClock clock = apiOptions.AnyEnabled ? SystemClock.Instance : MockClock.Instance;
+        var notificationService = ServiceSelector.Pick<INotificationService>(
+            "Notifications",
+            apiOptions.UseNotifications,
+            () => new MockNotificationService(),
+            api: () => new ApiNotificationService(api, clock));
 
         INavigationService? navigation = null;
         var pageFactory = new PageFactory(
@@ -63,12 +69,12 @@ public partial class App : Application
             reservations, favorites, new CsvBookExportService(), new FileDialogService(),
             reports, new CsvReportExportService(), auditLogs, settings, () => navigation!,
             // Có nhóm nào nối API thật thì dùng giờ máy; toàn mock thì dùng đồng hồ của dữ liệu mẫu để số liệu mock nhất quán.
-            apiOptions.AnyEnabled ? SystemClock.Instance : MockClock.Instance,
+            clock,
             canEditBookCopies: !useBooksApi);
         navigation = new NavigationService(pageFactory);
 
-        var notifications = new NotificationDrawerViewModel(session, new MockNotificationService(), navigation);
-        var auth = new AuthViewModel(authService, ThemeManager, toasts, TimeProvider.System);
+        var notifications = new NotificationDrawerViewModel(session, notificationService, navigation, toasts);
+        var auth = new AuthViewModel(authService, ThemeManager, toasts, TimeProvider.System, apiOptions.AnyEnabled ? new ApiOpeningHoursService(api) : null);
         var shell = new ShellViewModel(ThemeManager, session, navigation, dialogs, toasts, notifications, auth, users);
 
         var window = new MainWindow { DataContext = shell };

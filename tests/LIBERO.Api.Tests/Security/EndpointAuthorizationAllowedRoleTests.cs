@@ -45,6 +45,12 @@ public class EndpointAuthorizationAllowedRoleTests(PostgresFixture postgres, End
 
         var response = await shared.Factory.CreateClient().SendAsync(endpoint.Request(token: null));
 
+        if (!endpoint.HasBody)
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return;
+        }
+
         // Thân "{}" thiếu trường bắt buộc: phải tới bước kiểm dữ liệu (400 + FieldErrors), không bị chặn ở xác thực.
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var error = (await response.Content.ReadFromJsonAsync<ApiError>(new JsonSerializerOptions(JsonSerializerDefaults.Web)))!;

@@ -182,7 +182,8 @@
 
                 <!-- Danh sách -->
                 <Grid>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  Visibility="{Binding HasError, Converter={StaticResource InverseBoolToVis}}">
                         <ItemsControl ItemsSource="{Binding VisibleItems}" Margin="16,0,16,20">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -242,7 +243,29 @@
                         </ItemsControl>
                     </ScrollViewer>
 
-                    <!-- Trạng thái rỗng (control dùng chung) -->
+                    <!-- Trạng thái lỗi / đang tải / rỗng -->
+                    <Border Style="{StaticResource ErrorPanel}"
+                            Margin="16,8,16,0"
+                            VerticalAlignment="Top"
+                            Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}">
+                        <Grid>
+                            <TextBlock Text="{Binding ErrorMessage}"
+                                       Foreground="{DynamicResource DangerBrush}"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,90,0" />
+                            <Button Style="{StaticResource OutlineButtonSmall}"
+                                    Content="Thử lại"
+                                    HorizontalAlignment="Right"
+                                    Command="{Binding RetryCommand}" />
+                        </Grid>
+                    </Border>
+                    <TextBlock Text="Đang tải thông báo..."
+                               Style="{StaticResource Muted}"
+                               HorizontalAlignment="Center"
+                               Margin="0,24,0,0"
+                               VerticalAlignment="Top"
+                               Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}" />
                     <controls:EmptyState Image="{StaticResource Img.MascotHappy}"
                                          Title="Không có thông báo"
                                          Description="Bạn đã xem hết thông báo."
