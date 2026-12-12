@@ -27,6 +27,7 @@ public sealed class MyLoansViewModel : AsyncPageViewModelBase
     private readonly INavigationService _navigation;
 
     private List<LoanRowViewModel> _all = new();
+    private List<FineRowViewModel> _allFines = new();
     private string _keyword = string.Empty;
     private int _selectedTab;
 
@@ -41,9 +42,15 @@ public sealed class MyLoansViewModel : AsyncPageViewModelBase
         RenewCommand = new AsyncRelayCommand(RenewAsync);
         OpenBookCommand = new RelayCommand(parameter =>
         {
-            if (parameter is LoanRowViewModel row)
+            var bookId = parameter switch
             {
-                _navigation.Navigate(AppRoute.BookDetail, row.BookId);
+                LoanRowViewModel row => row.BookId,
+                FineRowViewModel fineRow => fineRow.BookId,
+                _ => null
+            };
+            if (!string.IsNullOrWhiteSpace(bookId))
+            {
+                _navigation.Navigate(AppRoute.BookDetail, bookId);
             }
         });
         BrowseCommand = new RelayCommand(_ => _navigation.NavigateRoot(AppRoute.Browse));
@@ -67,7 +74,7 @@ public sealed class MyLoansViewModel : AsyncPageViewModelBase
 
     public ObservableCollection<LoanRowViewModel> HistoryRows { get; } = new();
 
-    public ObservableCollection<LoanRowViewModel> FineRows { get; } = new();
+    public ObservableCollection<FineRowViewModel> FineRows { get; } = new();
 
     public ICommand RenewCommand { get; }
 
@@ -103,7 +110,7 @@ public sealed class MyLoansViewModel : AsyncPageViewModelBase
 
     public string HistoryTabText => $"Lịch sử ({_all.Count(l => l.DisplayStatus == LoanDisplayStatus.Returned)})";
 
-    public string FineTabText => $"Tiền phạt ({_all.Count(l => l.Loan.Fine > 0)})";
+    public string FineTabText => $"Tiền phạt ({_allFines.Count})";
 
     public int OverdueCount => _all.Count(l => l.IsOverdue);
 
@@ -116,7 +123,7 @@ public sealed class MyLoansViewModel : AsyncPageViewModelBase
         : string.Empty;
 
     /// <summary>Tổng tiền phạt chưa thanh toán (gồm khoản tạm tính của sách chưa trả).</summary>
-    public string UnpaidFineText => ReaderText.Money(_all.Where(l => !l.Loan.IsFinePaid).Sum(l => l.Loan.Fine));
+    public string UnpaidFineText => ReaderText.Money(_allFines.Where(f => !f.IsPaid).Sum(f => f.Amount));
 
     public bool IsEmpty => !IsLoading && !HasError && SelectedTab switch
     {
@@ -143,23 +150,80 @@ public sealed class MyLoansViewModel : AsyncPageViewModelBase
         var userId = _session.UserId;
         var loansTask = _loans.GetLoansAsync(new LoanQuery(BorrowerId: userId, PageSize: 200), cancellationToken);
         var checksTask = _loans.GetRenewalChecksAsync(userId, cancellationToken);
-        await Task.WhenAll(loansTask, checksTask);
+        var finesTask = _loans.GetMyFinesAsync(userId, cancellationToken);
+        await Task.WhenAll(loansTask, checksTask, finesTask);
         cancellationToken.ThrowIfCancellationRequested();
 
         var checks = checksTask.Result.ValueOrThrow();
         _all = loansTask.Result.ValueOrThrow().Items
             .Select(l => new LoanRowViewModel(l, _clock.Now, checks.TryGetValue(l.Id, out var check) ? check : null))
             .ToList();
+
+        var loansByKey = new Dictionary<string, LoanRowViewModel>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in _all)
+        {
+            loansByKey.TryAdd(row.Id, row);
+            if (!string.IsNullOrWhiteSpace(row.Loan.LoanCode))
+                loansByKey.TryAdd(row.Loan.LoanCode, row);
+        }
+
+        var fineRows = new List<FineRowViewModel>();
+        foreach (var fine in finesTask.Result.ValueOrThrow())
+        {
+            var matched = loansByKey.GetValueOrDefault(fine.LoanCode) ?? loansByKey.GetValueOrDefault(fine.LoanId);
+            var enriched = new FineItem
+            {
+                Id = fine.Id,
+                LoanId = fine.LoanId,
+                LoanCode = string.IsNullOrWhiteSpace(fine.LoanCode) ? (matched?.Loan.LoanCode ?? matched?.Id ?? fine.LoanId) : fine.LoanCode,
+                BookId = !string.IsNullOrWhiteSpace(fine.BookId) ? fine.BookId : matched?.BookId ?? string.Empty,
+                BookTitle = !string.IsNullOrWhiteSpace(fine.BookTitle) ? fine.BookTitle : matched?.Title ?? "Phiếu mượn",
+                Reason = fine.Reason,
+                Amount = fine.Amount,
+                IsPaid = fine.IsPaid,
+                IsProvisional = fine.IsProvisional,
+                CreatedAt = fine.CreatedAt,
+                PaidAt = fine.PaidAt,
+                Book = fine.Book ?? matched?.Loan.Book
+            };
+            fineRows.Add(new FineRowViewModel(enriched));
+        }
+
+        // Phiếu chưa trả đang quá hạn có khoản phạt tạm tính (chưa có bản ghi trong bảng fines)
+        foreach (var row in _all.Where(l => l.Loan.ReturnDate == null && l.Loan.Fine > 0))
+        {
+            var displayLoanCode = string.IsNullOrWhiteSpace(row.Loan.LoanCode) ? row.Id : row.Loan.LoanCode;
+            fineRows.Add(new FineRowViewModel(new FineItem
+            {
+                Id = $"{row.Id}-provisional",
+                LoanId = row.Id,
+                LoanCode = displayLoanCode,
+                BookId = row.BookId,
+                BookTitle = row.Title,
+                Reason = row.FineReason,
+                Amount = row.Loan.Fine,
+                IsPaid = false,
+                IsProvisional = true,
+                CreatedAt = row.Loan.BorrowDate,
+                Book = row.Loan.Book
+            }));
+        }
+
+        _allFines = fineRows;
         ApplyFilter();
     }
 
     private void ApplyFilter()
     {
-        var visible = _all.Where(l => TextSearch.MatchesAny(_keyword, l.Id, l.Title, l.Author)).ToList();
+        var visible = _all.Where(l => TextSearch.MatchesAny(_keyword, l.Id, l.Loan.LoanCode, l.Title, l.Author)).ToList();
+        var visibleFines = _allFines
+            .Where(f => TextSearch.MatchesAny(_keyword, f.Id, f.Title, f.Author, f.FineReason))
+            .OrderBy(f => f.IsPaid)
+            .ThenByDescending(f => f.Item.CreatedAt);
 
         Replace(ActiveRows, visible.Where(l => l.DisplayStatus != LoanDisplayStatus.Returned).OrderBy(l => l.Loan.DueDate));
         Replace(HistoryRows, visible.Where(l => l.DisplayStatus == LoanDisplayStatus.Returned).OrderByDescending(l => l.Loan.ReturnDate));
-        Replace(FineRows, visible.Where(l => l.Loan.Fine > 0).OrderByDescending(l => l.Loan.BorrowDate));
+        Replace(FineRows, visibleFines);
 
         OnPropertyChanged(nameof(ActiveTabText));
         OnPropertyChanged(nameof(HistoryTabText));
@@ -190,7 +254,7 @@ public sealed class MyLoansViewModel : AsyncPageViewModelBase
         await LoadAsync();
     }
 
-    private static void Replace(ObservableCollection<LoanRowViewModel> target, IEnumerable<LoanRowViewModel> items)
+    private static void Replace<T>(ObservableCollection<T> target, IEnumerable<T> items)
     {
         target.Clear();
         foreach (var item in items)

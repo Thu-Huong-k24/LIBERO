@@ -1,5 +1,10 @@
 # LIBERO.Contracts — Changelog
 
+## v2.2.0 (12/12/2026) — sửa lỗi M5-06 (xóa App Password SMTP)
+
+- **Additive:** Thêm `bool ClearAppPassword` (mặc định `false`) vào `UpdateSmtpSettingsRequest` để phân biệt giữ mật khẩu cũ (`AppPassword = null/""`, `ClearAppPassword = false`) với chủ động xóa mật khẩu đã lưu (`ClearAppPassword = true`). Không phá caller cũ.
+- Cập nhật `<Version>` trong `LIBERO.Contracts.csproj` và `ContractVersion.Current` thành `2.2.0`.
+
 ## Ghi chú mâu thuẫn tài liệu (không đổi hợp đồng, giữ nguyên v2.1.0)
 
 Phát hiện khi cài BE-310/BE-301 (12/2026). Chưa có quyết định của chủ dự án nên backend đang làm theo đúng chữ từng nguồn và test khóa hành vi đó.

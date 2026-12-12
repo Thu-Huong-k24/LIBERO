@@ -38,7 +38,7 @@ Cách ghi kết quả: cột **Đạt** để trống khi bắt đầu. Ca đạ
        "BaseUrl": "http://localhost:5080",
        "TimeoutSeconds": 30,
        "UseAuth": true, "UseCatalog": true, "UseBooks": true, "UseReservations": true,
-       "UseLoans": true, "UseUsers": true, "UseConfig": true
+       "UseLoans": true, "UseUsers": true, "UseConfig": true, "UseReports": true
      }
    }
    ```
@@ -119,10 +119,10 @@ Tham số nghiệp vụ mặc định: tối đa 5 cuốn, hạn mượn 14 ngà
 
 | ID | Bước | Kết quả mong đợi | Đạt |
 |---|---|---|---|
-| M2-01 | Độc giả A: đặt giữ "AI: A Modern Approach" → xác nhận | Báo thành công kèm mã RS-xxxx; khả dụng còn 1; Mailpit có email xác nhận gửi `user@gmail.com` | |
-| M2-02 | Độc giả A đặt giữ lại cùng sách | Báo đã có đơn giữ cho đầu sách này; khả dụng vẫn 1 | |
+| M2-01 | Độc giả A: đặt giữ "AI: A Modern Approach" → xác nhận | Báo thành công kèm mã RS-xxxx; khả dụng còn 1. Nếu chưa cấu hình SMTP (M5-06) thì email nằm ở `email_outbox` (`Pending`) và được đẩy sang Mailpit sau khi cấu hình ở M5-06 | |
+| M2-02 | Độc giả A xem lại "AI: A Modern Approach" (hoặc bấm đặt giữ nếu còn bật) | UI khóa sẵn nút (hiện "Đã đặt giữ") hoặc báo đã có đơn giữ cho đầu sách này; khả dụng vẫn 1 | |
 | M2-03 | Độc giả B đặt giữ cùng sách (bản cuối) | Thành công; khả dụng 0, trạng thái "Hết sách" | |
-| M2-04 | Tài khoản vừa tạo ở M1-05 đặt giữ cùng sách | Báo hết sách; khả dụng vẫn 0, không âm | |
+| M2-04 | Tài khoản vừa tạo ở M1-05 xem "AI: A Modern Approach" | UI khóa sẵn nút ("Hết sách") hoặc báo hết sách; khả dụng vẫn 0, không âm | |
 | M2-05 | Độc giả A: Đơn giữ của tôi | Thấy đơn của mình (thời gian còn lại, Chờ xác nhận); **không** thấy đơn của độc giả B | |
 | M2-06 | Độc giả B hủy đơn vừa đặt | Đơn thành "Đã hủy"; khả dụng thành 1 | |
 | M2-07 | Thủ thư: Đặt giữ → xác nhận đơn của độc giả A | Đơn thành "Đã xác nhận"; độc giả A thấy trạng thái mới | |
@@ -146,7 +146,7 @@ Giữ nguyên đơn **đã xác nhận** của độc giả A (sách "AI: A Mode
 | M3-09 | Chạy **SQL A** (đẩy phiếu `LB-B002-1` quá hạn 3 ngày). Quầy trả → quét `LB-B002-1` | Trễ 3 ngày, phạt quá hạn **15.000 ₫** | |
 | M3-10 | Tiếp M3-09: chọn tình trạng Hỏng, **không** tích "Đã thu tiền mặt" → Xác nhận trả sách | Tổng **415.000 ₫** (15.000 + 380.000 + 20.000); khả dụng Clean Architecture vẫn 2 (bản hỏng không về kho) | |
 | M3-11 | Độc giả A: Khoản phạt | 2 khoản "Chưa thu" (quá hạn 15.000 ₫, đền bù 400.000 ₫) | |
-| M3-12 | Độc giả A gia hạn cuốn "AI: A Modern Approach" | Báo còn nợ phạt, không gia hạn | |
+| M3-12 | Độc giả A mở tab Đang mượn (cuốn "AI: A Modern Approach") | Nút Gia hạn bị khóa kèm tooltip báo còn nợ phạt, không gia hạn được | |
 | M3-13 | Thủ thư: Quầy mượn → thẻ `22520001` → quét `LB-B005-1` → Xác nhận mượn | Báo còn nợ phạt, không cho mượn | |
 
 ## M4. Kho sách, người dùng
@@ -174,8 +174,8 @@ Giữ nguyên đơn **đã xác nhận** của độc giả A (sách "AI: A Mode
 | M5-02 | Kiểm tra lại thẻ `22520001` | Nợ 0 ₫; không thu trùng | |
 | M5-03 | Độc giả A gia hạn "AI: A Modern Approach" | Thành công, hạn mới = hạn cũ + 7 ngày | |
 | M5-04 | Admin: Cấu hình → Số sách tối đa từ 5 thành 2 → Lưu | Lưu thành công | |
-| M5-05 | Thủ thư mượn cho thẻ `22520002` ba bản `LB-B005-1`, `LB-B005-2`, `LB-B005-3` trong một phiếu. Sau đó Admin đổi Số sách tối đa lại thành 5 | Báo vượt hạn mức 2 (cấu hình có hiệu lực ngay, không phải khởi động lại); đổi lại 5 thành công | |
-| M5-06 | Cấu hình SMTP: Server `localhost`, Port `1025`, nhập App Password bất kỳ → Lưu → Gửi email thử. Đóng rồi mở lại màn Cấu hình | Gửi thử thành công; Mailpit nhận email tới `admin@gmail.com`; mở lại thì ô App Password hiện `********` | |
+| M5-05 | Thủ thư mượn cho thẻ `22520002` ba bản thuộc 3 đầu sách khác nhau: `LB-B005-1`, `LB-B009-1`, `LB-B012-1` (mỗi đầu sách chỉ mượn 1 bản). Sau đó Admin đổi Số sách tối đa lại thành 5 | Báo vượt hạn mức 2 (cấu hình có hiệu lực ngay, không phải khởi động lại); đổi lại 5 thành công | |
+| M5-06 | Cấu hình SMTP: Server `localhost`, Port `1025`, Email gửi / tên đăng nhập `admin@gmail.com`, nhập App Password bất kỳ (hoặc để trống/xóa trắng) → Lưu → Gửi email thử. Đóng rồi mở lại màn Cấu hình | Gửi thử thành công; Mailpit nhận email tới `admin@gmail.com`; mở lại thì ô App Password hiện `********` nếu đã lưu (hoặc trống nếu đã xóa trắng) | |
 | M5-07 | Độc giả B đặt giữ "Nhà giả kim". Chạy **SQL B**. Độc giả B mở Đơn giữ của tôi | Đơn thành "Hết hạn" (mở danh sách là tự dọn đơn quá hạn; job nền cũng chạy lúc API khởi động và mỗi 10 phút); khả dụng "Nhà giả kim" hoàn lại; Mailpit có email báo hết hạn (có thể chậm vài phút) | |
 | M5-08 | Admin: Cấu hình → tab Audit log | Có các dòng: khóa/mở khóa tài khoản, tạo tài khoản, đổi cấu hình, thu phạt, nhập kho, gửi email thử; mới nhất đứng đầu; lọc theo từ khóa được | |
 

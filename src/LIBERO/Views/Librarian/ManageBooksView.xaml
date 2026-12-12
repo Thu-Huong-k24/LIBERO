@@ -23,11 +23,12 @@
             </StackPanel>
         </Grid>
 
-        <UniformGrid Columns="4" Margin="0,20,0,0">
+        <UniformGrid Columns="5" Margin="0,20,0,0">
             <controls:StatCard IconKind="book" Tone="Info" Value="{Binding TitlesText}" Label="Đầu sách" Margin="0,0,8,0" />
             <controls:StatCard IconKind="shelf" Tone="Info" Value="{Binding TotalCopiesText}" Label="Tổng bản sao" Margin="4,0" />
             <controls:StatCard IconKind="check" Tone="Success" Value="{Binding AvailableCopiesText}" Label="Bản khả dụng" Margin="4,0" />
-            <controls:StatCard IconKind="swap" Tone="Warning" Value="{Binding InUseCopiesText}" Label="Đang mượn / đặt giữ" Margin="8,0,0,0" />
+            <controls:StatCard IconKind="swap" Tone="Warning" Value="{Binding InUseCopiesText}" Label="Đang mượn / đặt giữ" Margin="4,0" />
+            <controls:StatCard IconKind="alert" Tone="Danger" Value="{Binding UnavailableCopiesText}" Label="Hỏng / mất" Margin="8,0,0,0" />
         </UniformGrid>
 
         <md:Card Style="{StaticResource AppCard}" Margin="0,16,0,0">

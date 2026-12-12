@@ -73,6 +73,9 @@ public sealed class ManageBooksViewModel : BookFilterPageViewModelBase
     /// <summary>Bản đang được mượn hoặc đặt giữ (không tính bản hỏng/mất).</summary>
     public string InUseCopiesText => (_summary.BorrowedCopies + _summary.ReservedCopies).ToString();
 
+    /// <summary>Bản hỏng hoặc mất (không khả dụng).</summary>
+    public string UnavailableCopiesText => _summary.UnavailableCopies.ToString();
+
     protected override async Task LoadExtrasAsync(CancellationToken cancellationToken)
         => _summary = (await BookService.GetStockSummaryAsync(cancellationToken)).ValueOrThrow();
 
@@ -82,6 +85,7 @@ public sealed class ManageBooksViewModel : BookFilterPageViewModelBase
         OnPropertyChanged(nameof(TotalCopiesText));
         OnPropertyChanged(nameof(AvailableCopiesText));
         OnPropertyChanged(nameof(InUseCopiesText));
+        OnPropertyChanged(nameof(UnavailableCopiesText));
     }
 
     private async Task ExportAsync(object? parameter)

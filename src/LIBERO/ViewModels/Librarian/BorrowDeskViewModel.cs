@@ -123,7 +123,9 @@ public sealed class BorrowDeskViewModel : ViewModelBase
 
     public string DebtText => ReaderText.Money(_eligibility?.UnpaidFines ?? 0);
 
-    public string ActiveLoansText => $"{(_eligibility?.ActiveLoans ?? 0) + Cart.Count} / {LoanPolicy.MaxActiveLoans}";
+    private int MaxAllowedLoans => _eligibility?.MaxLoans ?? LoanPolicy.MaxActiveLoans;
+
+    public string ActiveLoansText => $"{(_eligibility?.ActiveLoans ?? 0) + Cart.Count} / {MaxAllowedLoans}";
 
     public string CartTitle => $"Sách đã quét ({Cart.Count})";
 
@@ -233,11 +235,12 @@ public sealed class BorrowDeskViewModel : ViewModelBase
                 return;
             }
 
-            var room = LoanPolicy.MaxActiveLoans - _eligibility.ActiveLoans - Cart.Count;
+            var maxLoans = MaxAllowedLoans;
+            var room = maxLoans - _eligibility.ActiveLoans - Cart.Count;
             if (room < 1)
             {
                 _toasts.Show(
-                    $"Độc giả đã mượn {_eligibility.ActiveLoans}/{LoanPolicy.MaxActiveLoans}, chỉ được thêm tối đa {LoanPolicy.MaxActiveLoans - _eligibility.ActiveLoans} cuốn.",
+                    $"Độc giả đã mượn {_eligibility.ActiveLoans}/{maxLoans}, chỉ được thêm tối đa {Math.Max(0, maxLoans - _eligibility.ActiveLoans)} cuốn.",
                     ToastKind.Danger,
                     "Vượt hạn mức");
                 return;

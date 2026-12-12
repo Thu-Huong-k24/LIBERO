@@ -45,6 +45,7 @@ public sealed class SystemConfigViewModel : PagedPageViewModelBase
     private int _tabIndex;
     private SystemSettings _draft = new();
     private string _smtpPassword = string.Empty;
+    private bool _hasStoredSmtpPassword;
     private string _testRecipient = string.Empty;
     private string _businessError = string.Empty;
     private string _smtpError = string.Empty;
@@ -179,7 +180,8 @@ public sealed class SystemConfigViewModel : PagedPageViewModelBase
         HoldHoursText = source.ReservationHoldHours.ToString();
         OpeningHours = source.OpeningHours;
         SmtpPortText = source.SmtpPort.ToString();
-        _smtpPassword = source.SmtpPassword.Length > 0 ? PasswordMask : string.Empty;
+        _hasStoredSmtpPassword = source.SmtpPassword.Length > 0;
+        _smtpPassword = _hasStoredSmtpPassword ? PasswordMask : string.Empty;
         foreach (var name in new[]
         {
             nameof(MaxLoansText), nameof(LoanDaysText), nameof(FineRateText), nameof(HoldHoursText), nameof(OpeningHours), nameof(SmtpEnabled),
@@ -270,6 +272,7 @@ public sealed class SystemConfigViewModel : PagedPageViewModelBase
 
         settings.SmtpPort = port;
         settings.SmtpPassword = _smtpPassword;
+        settings.ClearSmtpPassword = _hasStoredSmtpPassword && string.IsNullOrWhiteSpace(_smtpPassword);
         return true;
     }
 
@@ -285,7 +288,11 @@ public sealed class SystemConfigViewModel : PagedPageViewModelBase
         }
 
         _toasts.Show(result.Message ?? "Đã lưu cấu hình SMTP.", ToastKind.Success, "Email SMTP");
-        SmtpPassword = _smtpPassword.Length > 0 ? PasswordMask : string.Empty;
+        _hasStoredSmtpPassword = !string.IsNullOrWhiteSpace(_smtpPassword);
+        _draft = settings.Clone();
+        _draft.ClearSmtpPassword = false;
+        _draft.SmtpPassword = _hasStoredSmtpPassword ? PasswordMask : string.Empty;
+        SmtpPassword = _draft.SmtpPassword;
     }
 
     private async Task TestEmailAsync()

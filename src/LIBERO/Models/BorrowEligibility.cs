@@ -7,4 +7,5 @@ public sealed record BorrowEligibility(
     int OverdueLoans,
     decimal UnpaidFines,
     bool IsEligible,
-    string? Reason);
+    string? Reason,
+    int? MaxLoans = null);
