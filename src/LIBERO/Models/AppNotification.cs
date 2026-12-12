@@ -20,8 +20,10 @@ public sealed class AppNotification
         string date,
         bool isRead,
         AppRoute? targetRoute,
-        object? targetParameter = null)
+        object? targetParameter = null,
+        string? id = null)
     {
+        Id = id;
         Kind = kind;
         Title = title;
         Message = message;
@@ -33,6 +35,7 @@ public sealed class AppNotification
         TargetParameter = targetParameter;
     }
 
+    public string? Id { get; }
     public NotificationKind Kind { get; }
     public string Title { get; }
     public string Message { get; }

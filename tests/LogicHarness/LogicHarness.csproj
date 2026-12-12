@@ -39,6 +39,10 @@
     <Compile Include="$(LiberoSrc)/ViewModels/Auth/LoginFormViewModel.cs" />
     <Compile Include="$(LiberoSrc)/ViewModels/Auth/RegisterFormViewModel.cs" />
     <Compile Include="$(LiberoSrc)/ViewModels/Auth/ForgotPasswordViewModel.cs" />
+    <Compile Include="$(LiberoSrc)/ViewModels/Auth/OpeningHoursViewModel.cs" />
+    <Compile Include="$(LiberoSrc)/Services/Notifications/*.cs" />
+    <Compile Include="$(LiberoSrc)/ViewModels/Shell/NotificationItemViewModel.cs" />
+    <Compile Include="$(LiberoSrc)/ViewModels/Shell/NotificationDrawerViewModel.cs" />
     <Compile Include="$(LiberoSrc)/Services/Navigation/INavigationService.cs" />
     <Compile Include="$(LiberoSrc)/Services/Navigation/RouteCatalog.cs" />
     <Compile Include="$(LiberoSrc)/ViewModels/Admin/*.cs" />

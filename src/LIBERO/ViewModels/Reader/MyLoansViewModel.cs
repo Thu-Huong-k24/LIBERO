@@ -32,13 +32,20 @@ public sealed class MyLoansViewModel : AsyncPageViewModelBase
     private string _keyword = string.Empty;
     private int _selectedTab;
 
-    public MyLoansViewModel(ILoanService loans, ISessionContext session, IToastService toasts, INavigationService navigation, IClock? clock = null)
+    public MyLoansViewModel(
+        ILoanService loans,
+        ISessionContext session,
+        IToastService toasts,
+        INavigationService navigation,
+        IClock? clock = null,
+        int initialTab = 0)
     {
         _clock = clock ?? MockClock.Instance;
         _loans = loans;
         _session = session;
         _toasts = toasts;
         _navigation = navigation;
+        _selectedTab = Math.Clamp(initialTab, 0, 2);
 
         RenewCommand = new AsyncRelayCommand(RenewAsync);
         OpenBookCommand = new RelayCommand(parameter =>

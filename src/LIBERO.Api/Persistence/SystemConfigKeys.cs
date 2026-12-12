@@ -19,5 +19,9 @@ public static class SystemConfigKeys
     /// <summary>App Password đã mã hóa bằng <see cref="ISecretProtector"/> (NFR-05). Không bao giờ trả ra response hay ghi Audit Log.</summary>
     public const string SmtpPasswordEncrypted = "SmtpPasswordEncrypted";
 
+    public const string OpenTime = "OpenTime";
+    public const string CloseTime = "CloseTime";
+
     internal static readonly string[] Smtp = [SmtpHost, SmtpPort, SmtpSenderEmail, SmtpEnableSsl, SmtpPasswordEncrypted];
+    internal static readonly string[] OpeningHours = [OpenTime, CloseTime];
 }
