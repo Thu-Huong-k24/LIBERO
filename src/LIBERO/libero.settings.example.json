@@ -8,6 +8,7 @@
     "UseReservations": false,
     "UseLoans": false,
     "UseUsers": false,
-    "UseConfig": false
+    "UseConfig": false,
+    "UseReports": false
   }
 }

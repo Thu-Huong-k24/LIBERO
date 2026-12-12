@@ -5,6 +5,7 @@ using System.Text.Json;
 using LIBERO.Config;
 using LIBERO.Controls;
 using LIBERO.Contracts.Common;
+using LIBERO.Contracts.Dashboard;
 using LIBERO.Data.Mock;
 using LIBERO.Models;
 using LIBERO.Services.Api;
@@ -12,6 +13,7 @@ using LIBERO.Services.Auth;
 using LIBERO.Services.Data;
 using LIBERO.Services.Navigation;
 using LIBERO.Services.Session;
+using LIBERO.Services.Time;
 using LIBERO.Services.Toasts;
 using LIBERO.ViewModels.Librarian;
 using LIBERO.ViewModels.Reader;
@@ -26,6 +28,7 @@ using CategoryDto = LIBERO.Contracts.Books.CategoryDto;
 using ContractCopyCondition = LIBERO.Contracts.Books.CopyCondition;
 using ContractCopyStatus = LIBERO.Contracts.Books.CopyStatus;
 using ContractPagedBooks = LIBERO.Contracts.Common.PagedResult<LIBERO.Contracts.Books.BookSummaryDto>;
+using ContractRole = LIBERO.Contracts.Users.UserRole;
 using CreateBookRequest = LIBERO.Contracts.Books.CreateBookRequest;
 using InventoryStatsDto = LIBERO.Contracts.Books.InventoryStatsDto;
 using UiRole = LIBERO.Models.UserRole;
@@ -56,6 +59,7 @@ public static class ApiBookServiceTests
         BookModelBackwardCompatibilityAndGuards();
         ErrorMappingAndFailures();
         CancellationAndFallbackDelegation();
+        DashboardBooksMappingErrorsAndViewModels();
         CatalogFlagSelection();
         ViewModelsWithApiBookService();
         AddEditBookViewModelWithApiBookService();
@@ -727,9 +731,105 @@ public static class ApiBookServiceTests
         Eq(0, toasts.Shown.Count, "hủy chủ động không bắn toast lỗi");
 
         stub.Requests.Clear();
-        Check(Await(svc.GetLowStockBooksAsync(3)).Success, "GetLowStockBooksAsync ủy quyền fallback thành công");
-        Check(Await(svc.GetFeaturedBooksAsync(5)).Success, "GetFeaturedBooksAsync ủy quyền fallback thành công");
-        Eq(0, stub.Requests.Count, "các hàm fallback không gửi HTTP request sai");
+        Check(Await(svc.GetCopiesAsync("B001")).Success, "GetCopiesAsync vẫn ủy quyền fallback thành công");
+        Eq(0, stub.Requests.Count, "hàm fallback bản sao lẻ không gửi HTTP request sai");
+    }
+
+    private static void DashboardBooksMappingErrorsAndViewModels()
+    {
+        Group("BE-307 · GetLowStockBooksAsync & GetFeaturedBooksAsync gọi GET /api/dashboard");
+
+        var low1 = SampleBookDto(id: 21, title: "Sách Hết Hàng", availableCopies: 0, totalCopies: 3);
+        var low2 = SampleBookDto(id: 22, title: "Sách Còn Ít", availableCopies: 3, totalCopies: 5);
+        var lowAbove = SampleBookDto(id: 23, title: "Sách Vượt Ngưỡng", availableCopies: 4, totalCopies: 5);
+        var libDashboard = new DashboardDto
+        {
+            Role = ContractRole.Librarian,
+            Librarian = new LibrarianDashboardDto
+            {
+                BorrowsToday = 2,
+                ReturnsToday = 1,
+                PendingReservationCount = 0,
+                OverdueLoanCount = 0,
+                PendingReservations = [],
+                LowStockBooks = [low1, low2, lowAbove]
+            }
+        };
+
+        var (libSvc, _, _, _, libStub) = NewService(req =>
+            Task.FromResult(req.RequestUri!.PathAndQuery == "/api/dashboard"
+                ? JsonResponse(HttpStatusCode.OK, libDashboard)
+                : JsonResponse(HttpStatusCode.NotFound, new ApiError { Status = 404, Message = "404" })));
+
+        var lowRes = Await(libSvc.GetLowStockBooksAsync(3));
+        Check(lowRes.Success && lowRes.Value is not null, "GetLowStockBooksAsync → thành công");
+        Eq(2, lowRes.Value!.Count, "lọc đúng AvailableCopies <= maxAvailable (3)");
+        Check(lowRes.Value[0].Id == "21" && lowRes.Value[1].Id == "22", "giữ thứ tự từ API và đổi id int → string");
+        Eq("/api/dashboard", libStub.Requests.Single().RequestUri!.PathAndQuery, "gọi GET /api/dashboard");
+
+        var new1 = SampleBookDto(id: 31, title: "Sách Mới 1", availableCopies: 5, totalCopies: 5);
+        var new2 = SampleBookDto(id: 32, title: "Sách Mới 2", availableCopies: 2, totalCopies: 2);
+        var new3 = SampleBookDto(id: 33, title: "Sách Mới 3", availableCopies: 4, totalCopies: 4);
+        var readerDashboard = new DashboardDto
+        {
+            Role = ContractRole.Reader,
+            Reader = new ReaderDashboardDto
+            {
+                ActiveLoanCount = 1,
+                MaxLoans = 5,
+                ActiveReservationCount = 0,
+                UnpaidFineAmount = 0m,
+                DueSoonLoans = [],
+                NewArrivals = [new1, new2, new3]
+            }
+        };
+
+        var (readerSvc, _, _, _, readerStub) = NewService(_ => Task.FromResult(JsonResponse(HttpStatusCode.OK, readerDashboard)));
+        var zeroFeatured = Await(readerSvc.GetFeaturedBooksAsync(0));
+        Check(zeroFeatured.Success && zeroFeatured.Value!.Count == 0 && readerStub.Requests.Count == 0,
+            "GetFeaturedBooksAsync(0) → danh sách rỗng, không gọi HTTP");
+
+        var featured = Await(readerSvc.GetFeaturedBooksAsync(2));
+        Check(featured.Success && featured.Value!.Count == 2, "GetFeaturedBooksAsync(2) → cắt đúng 2 cuốn");
+        Check(featured.Value![0].Id == "31" && featured.Value[1].Title == "Sách Mới 2", "ánh xạ NewArrivals → Book");
+        Eq(1, readerStub.Requests.Count, "chỉ gọi GET /api/dashboard một lần");
+
+        // Sai vai trò / thiếu nhánh
+        Eq(ApiBookService.InvalidDashboardResponseMessage, Await(readerSvc.GetLowStockBooksAsync(3)).Message,
+            "GetLowStockBooksAsync khi vai trò là Reader → InvalidDashboardResponseMessage");
+        Eq(ApiBookService.InvalidDashboardResponseMessage, Await(libSvc.GetFeaturedBooksAsync(5)).Message,
+            "GetFeaturedBooksAsync khi vai trò là Librarian → InvalidDashboardResponseMessage");
+
+        // Lỗi 401, 403, 500, mất mạng
+        var (s401, sess401, tok401, _, _) = NewService(_ => Task.FromResult(JsonResponse(HttpStatusCode.Unauthorized, new ApiError { Status = 401, Message = "401" })));
+        Check(!Await(s401.GetLowStockBooksAsync(3)).Success && !sess401.IsSignedIn && tok401.Token is null, "GetLowStockBooksAsync 401 → Fail + đăng xuất");
+
+        var (s403, sess403, _, _, _) = NewService(_ => Task.FromResult(JsonResponse(HttpStatusCode.Forbidden, new ApiError { Status = 403, Code = ApiErrorCodes.AccountLocked, Message = "Khóa" })));
+        var r403 = Await(s403.GetFeaturedBooksAsync(5));
+        Check(!r403.Success && r403.ErrorCode == ApiErrorCodes.AccountLocked && !sess403.IsSignedIn, "GetFeaturedBooksAsync 403 ACCOUNT_LOCKED → Fail + đăng xuất");
+
+        var (s500, _, _, _, _) = NewService(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError)));
+        Eq(ApiFailure.ServerMessage, Await(s500.GetLowStockBooksAsync(3)).Message, "GetLowStockBooksAsync 500 → ServerMessage");
+        Eq(ApiFailure.ServerMessage, Await(s500.GetFeaturedBooksAsync(5)).Message, "GetFeaturedBooksAsync 500 → ServerMessage");
+
+        var (sNet, _, _, _, _) = NewService(_ => throw new HttpRequestException("offline"));
+        Eq(ApiFailure.NetworkMessage, Await(sNet.GetLowStockBooksAsync(3)).Message, "GetLowStockBooksAsync mất mạng → NetworkMessage");
+        Eq(ApiFailure.NetworkMessage, Await(sNet.GetFeaturedBooksAsync(5)).Message, "GetFeaturedBooksAsync mất mạng → NetworkMessage");
+
+        // Tích hợp LibrarianDashboardViewModel & ReaderDashboardViewModel không đổi ViewModel
+        var libSession = new DemoSessionContext();
+        libSession.SignIn(new AuthenticatedUser("2", "Nguyễn Thị Lan", "lan@libero.local", UiRole.Librarian));
+        var libVm = new LibrarianDashboardViewModel(libSvc, new MockLoanService(), new MockReservationService(), libSession, new V.FakeNav(), MockClock.Instance);
+        V.WaitIdle(() => libVm.IsLoading);
+        Eq(2, libVm.LowStockBooks.Count, "LibrarianDashboardViewModel nạp LowStockBooks từ API");
+        Eq("Sách Hết Hàng", libVm.LowStockBooks[0].Title, "LibrarianDashboardViewModel hiển thị đúng tên sách sắp hết");
+
+        var readerSession = new DemoSessionContext();
+        readerSession.SignIn(new AuthenticatedUser("3", "Lê Minh Anh", "anh@libero.local", UiRole.Reader));
+        var readerVm = new ReaderDashboardViewModel(readerSvc, new MockLoanService(), new MockReservationService(), readerSession, new V.FakeNav(), MockClock.Instance);
+        V.WaitIdle(() => readerVm.IsLoading);
+        Eq(3, readerVm.FeaturedBooks.Count, "ReaderDashboardViewModel nạp FeaturedBooks từ NewArrivals của API");
+        Eq("Sách Mới 1", readerVm.FeaturedBooks[0].Title, "ReaderDashboardViewModel hiển thị đúng sách mới nhập");
     }
 
     private static void InventoryStatsMappingAndErrors()
@@ -842,10 +942,35 @@ public static class ApiBookServiceTests
             .ToArray();
 
         var failDetail = false;
+        var dashboardRole = ContractRole.Reader;
         var (svc, _, _, _, stub) = NewService(req =>
         {
             if (req.RequestUri!.AbsolutePath == "/api/categories")
                 return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleCategories()));
+
+            if (req.RequestUri.AbsolutePath == "/api/dashboard")
+            {
+                var dash = dashboardRole == ContractRole.Reader
+                    ? new DashboardDto
+                    {
+                        Role = ContractRole.Reader,
+                        Reader = new ReaderDashboardDto
+                        {
+                            ActiveLoanCount = 0, MaxLoans = 5, ActiveReservationCount = 0, UnpaidFineAmount = 0m,
+                            DueSoonLoans = [], NewArrivals = allCategoryBooks.Take(5).ToArray()
+                        }
+                    }
+                    : new DashboardDto
+                    {
+                        Role = ContractRole.Librarian,
+                        Librarian = new LibrarianDashboardDto
+                        {
+                            BorrowsToday = 1, ReturnsToday = 0, PendingReservationCount = 0, OverdueLoanCount = 0,
+                            PendingReservations = [], LowStockBooks = [SampleBookDto(id: 77, title: "Kinh tế học vi mô", category: "Kinh tế", totalCopies: 4, availableCopies: 1, status: BookAvailabilityStatus.Limited)]
+                        }
+                    };
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, dash));
+            }
 
             if (req.RequestUri.AbsolutePath == "/api/books/inventory/stats")
             {
@@ -936,10 +1061,12 @@ public static class ApiBookServiceTests
             && manage.TotalCopiesText == "18" && manage.AvailableCopiesText == "11" &&manage.InUseCopiesText == "5",
             "ManageBooksViewModel tải được danh sách + 4 thẻ thống kê kho từ API");
 
+        dashboardRole = ContractRole.Reader;
         var readerDash = new ReaderDashboardViewModel(svc, new MockLoanService(), new MockReservationService(), new V.FakeSession(), new V.FakeNav());
         V.WaitFor(() => !readerDash.IsLoading);
         Check(!readerDash.HasError && readerDash.FeaturedBooks.Count > 0, "ReaderDashboardViewModel không lỗi khi bật ApiBookService");
 
+        dashboardRole = ContractRole.Librarian;
         var librarianDash = new LibrarianDashboardViewModel(svc, new MockLoanService(), new MockReservationService(), new V.FakeSession(), new V.FakeNav());
         V.WaitFor(() => !librarianDash.IsLoading);
         Check(!librarianDash.HasError, "LibrarianDashboardViewModel không lỗi khi bật ApiBookService");
