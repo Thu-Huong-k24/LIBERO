@@ -53,6 +53,9 @@ public sealed class BookCover : FrameworkElement
 
     private ImageSource? _image;
 
+    /// <summary>URL gốc của API để phân giải đường dẫn ảnh tương đối như <c>/covers/...</c> khi bật API.</summary>
+    public static Uri? RemoteImageBaseUri { get; set; }
+
     public BookCoverStyle CoverStyle
     {
         get => (BookCoverStyle)GetValue(CoverStyleProperty);
@@ -88,31 +91,93 @@ public sealed class BookCover : FrameworkElement
     private static void OnCoverImagePathChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         var cover = (BookCover)d;
-        cover._image = LoadImage(e.NewValue as string);
+        cover.LoadImage(e.NewValue as string);
     }
 
-    private static ImageSource? LoadImage(string? path)
+    private void LoadImage(string? path)
     {
-        if (string.IsNullOrWhiteSpace(path))
+        _image = null;
+        var uri = ResolveImageUri(path);
+        if (uri is null)
         {
-            return null;
+            return;
         }
 
         try
         {
             var image = new BitmapImage();
             image.BeginInit();
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.UriSource = new Uri(path, UriKind.RelativeOrAbsolute);
+            if (uri.Scheme is "http" or "https")
+            {
+                image.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
+            }
+            else
+            {
+                image.CacheOption = BitmapCacheOption.OnLoad;
+            }
+            image.UriSource = uri;
             image.EndInit();
-            image.Freeze();
-            return image;
+
+            if (image.IsDownloading)
+            {
+                // BitmapImage tải qua HTTP bất đồng bộ: chỉ đóng băng và vẽ lại khi tải xong để tránh Freeze() ném lỗi.
+                image.DownloadCompleted += (_, _) =>
+                {
+                    if (image.CanFreeze)
+                    {
+                        image.Freeze();
+                    }
+
+                    if (ReferenceEquals(_image, image))
+                    {
+                        InvalidateVisual();
+                    }
+                };
+                image.DownloadFailed += (_, _) =>
+                {
+                    if (ReferenceEquals(_image, image))
+                    {
+                        _image = null;
+                        InvalidateVisual();
+                    }
+                };
+                _image = image;
+                return;
+            }
+
+            if (image.CanFreeze)
+            {
+                image.Freeze();
+            }
+
+            _image = image;
         }
         catch (Exception)
         {
-            // Đường dẫn hỏng: quay về bìa thiết kế
+            // Đường dẫn hỏng hoặc định dạng không hỗ trợ: quay về bìa thiết kế
+            _image = null;
+        }
+    }
+
+    private static Uri? ResolveImageUri(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
             return null;
         }
+
+        var trimmed = path.Trim();
+        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var absolute))
+        {
+            return absolute;
+        }
+
+        if (trimmed.StartsWith('/') && RemoteImageBaseUri is { } baseUri && Uri.TryCreate(baseUri, trimmed, out var remote))
+        {
+            return remote;
+        }
+
+        return Uri.TryCreate(trimmed, UriKind.RelativeOrAbsolute, out var relative) ? relative : null;
     }
 
     protected override Size MeasureOverride(Size availableSize)
@@ -133,9 +198,13 @@ public sealed class BookCover : FrameworkElement
 
         dc.PushClip(CreateRoundedRect(new Rect(0, 0, width, height), CornerRadius));
 
-        if (_image != null)
+        var readyImage = _image is BitmapSource bs
+            ? (!bs.IsDownloading && bs.Width > 0 && bs.Height > 0 ? bs : null)
+            : (_image is { Width: > 0, Height: > 0 } ? _image : null);
+
+        if (readyImage != null)
         {
-            DrawImageFill(dc, _image, width, height);
+            DrawImageFill(dc, readyImage, width, height);
         }
         else
         {

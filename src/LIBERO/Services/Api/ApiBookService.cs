@@ -1,4 +1,8 @@
 using System.Globalization;
+using System.IO;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using LIBERO.Contracts.Common;
 using LIBERO.Models;
 using LIBERO.Services.Data;
 using BookAvailabilityStatus = LIBERO.Contracts.Books.BookAvailabilityStatus;
@@ -253,6 +257,74 @@ public sealed class ApiBookService(
         return ServiceResult<Book>.Ok(book, message);
     }
 
+    public async Task<ServiceResult<Book>> UploadCoverAsync(string bookId, string filePath, CancellationToken cancellationToken = default)
+    {
+        if (!ApiIds.TryToApi(bookId, out var apiBookId))
+            return ServiceResult<Book>.Fail("Mã sách không hợp lệ.");
+
+        if (string.IsNullOrWhiteSpace(filePath))
+            return ServiceResult<Book>.Fail("Vui lòng chọn tệp ảnh bìa.");
+
+        var normalizedPath = filePath.Trim();
+        if (!File.Exists(normalizedPath))
+            return ServiceResult<Book>.Fail("Không tìm thấy tệp ảnh bìa đã chọn.");
+
+        var mediaType = Path.GetExtension(normalizedPath).ToLowerInvariant() switch
+        {
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".png" => "image/png",
+            ".webp" => "image/webp",
+            _ => null
+        };
+        if (mediaType is null)
+            return ServiceResult<Book>.Fail("Chỉ chấp nhận ảnh định dạng JPG, PNG hoặc WEBP.");
+
+        long length;
+        try
+        {
+            length = new FileInfo(normalizedPath).Length;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return ServiceResult<Book>.Fail("Không đọc được tệp ảnh bìa đã chọn.");
+        }
+
+        if (length == 0)
+            return ServiceResult<Book>.Fail("Tệp ảnh bìa rỗng.");
+        if (length > ValidationLimits.CoverImageMaxBytes)
+            return ServiceResult<Book>.Fail("Ảnh vượt quá 5 MB.");
+
+        // Mở luồng tệp ngay trước khi gửi để xác nhận quyền đọc tệp trước khi đi qua HttpClient.
+        FileStream stream;
+        try
+        {
+            stream = new FileStream(normalizedPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return ServiceResult<Book>.Fail("Không đọc được tệp ảnh bìa đã chọn.");
+        }
+
+        var fileName = Path.GetFileName(normalizedPath);
+        var result = await _api.PostMultipartAsync<BookDetailDto>(
+            $"api/books/{apiBookId.ToString(CultureInfo.InvariantCulture)}/cover",
+            () =>
+            {
+                var form = new MultipartFormDataContent();
+                var fileContent = new StreamContent(stream);
+                fileContent.Headers.ContentType = MediaTypeHeaderValue.Parse(mediaType);
+                form.Add(fileContent, "file", fileName);
+                return form;
+            },
+            cancellationToken);
+
+        if (!result.IsSuccess)
+            return result.Failure!.ToServiceResult<Book>();
+
+        var book = MapBook(result.Value!);
+        return ServiceResult<Book>.Ok(book, $"Đã cập nhật ảnh bìa cho “{book.Title}”.");
+    }
+
     public Task<ServiceResult<Book>> AddCopiesAsync(string bookId, int copies, CancellationToken cancellationToken = default)
         => AddCopiesAsync(bookId, copies, startBarcode: null, cancellationToken);
 
@@ -334,10 +406,10 @@ public sealed class ApiBookService(
     }
 
     public Task<ServiceResult<BookCopy>> SetCopyConditionAsync(string barcode, CopyCondition condition, string note, CancellationToken cancellationToken = default)
-        => _fallback.SetCopyConditionAsync(barcode, condition, note, cancellationToken);
+        => Task.FromResult(ServiceResult<BookCopy>.Fail("Chức năng sửa bản sao lẻ chưa hỗ trợ khi bật chế độ API."));
 
     public Task<ServiceResult<BookCopy>> UpdateCopyAsync(string barcode, string location, string note, CancellationToken cancellationToken = default)
-        => _fallback.UpdateCopyAsync(barcode, location, note, cancellationToken);
+        => Task.FromResult(ServiceResult<BookCopy>.Fail("Chức năng sửa bản sao lẻ chưa hỗ trợ khi bật chế độ API."));
 
     public async Task<ServiceResult<IReadOnlyList<Book>>> GetFeaturedBooksAsync(int count, CancellationToken cancellationToken = default)
     {
@@ -403,7 +475,7 @@ public sealed class ApiBookService(
         return ServiceResult<UiPagedBooks>.Ok(new UiPagedBooks(collected, firstPayload.TotalCount, requestedPage, requestedPageSize));
     }
 
-    private static void AppendSlice(List<Book> target, IReadOnlyList<BookSummaryDto> source, int skip, int take)
+    private void AppendSlice(List<Book> target, IReadOnlyList<BookSummaryDto> source, int skip, int take)
     {
         for (var i = skip; i < source.Count && take > 0; i++)
         {
@@ -473,7 +545,7 @@ public sealed class ApiBookService(
         return "api/books/search?" + string.Join('&', parameters);
     }
 
-    private static Book MapBook(BookSummaryDto dto) => new()
+    private Book MapBook(BookSummaryDto dto) => new()
     {
         Id = ApiIds.ToUi(dto.BookId),
         Title = dto.Title,
@@ -482,14 +554,29 @@ public sealed class ApiBookService(
         Category = dto.CategoryName,
         Year = dto.PublishYear ?? 0,
         CallNumber = dto.CallNumber ?? string.Empty,
-        CoverImagePath = string.IsNullOrWhiteSpace(dto.CoverImageUrl) ? null : dto.CoverImageUrl,
+        CoverImagePath = ResolveCoverUrl(dto.CoverImageUrl),
         TotalCopies = dto.TotalCopies,
         AvailableCopies = dto.AvailableCopies,
         StockStatus = MapStatus(dto.AvailabilityStatus),
         Rating = (double)dto.RatingAverage
     };
 
-    private static Book MapBook(BookDetailDto dto)
+    private string? ResolveCoverUrl(string? rawUrl)
+    {
+        if (string.IsNullOrWhiteSpace(rawUrl))
+            return null;
+
+        var trimmed = rawUrl.Trim();
+        if (Uri.TryCreate(trimmed, UriKind.Absolute, out _))
+            return trimmed;
+
+        if (_api.BaseAddress is { } baseUri && Uri.TryCreate(baseUri, trimmed, out var resolved))
+            return resolved.AbsoluteUri;
+
+        return trimmed;
+    }
+
+    private Book MapBook(BookDetailDto dto)
     {
         var book = MapBook((BookSummaryDto)dto);
         book.Publisher = dto.Publisher ?? string.Empty;

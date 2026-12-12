@@ -1,4 +1,5 @@
 using LIBERO.Models;
+using LIBERO.Services.Api;
 using LIBERO.Services.Data;
 using LIBERO.Services.Dialogs;
 using LIBERO.Services.Session;
@@ -36,6 +37,7 @@ public sealed class PageFactory : IPageFactory
     private readonly IReportExportService _reportExport;
     private readonly IAuditLogService _audit;
     private readonly ISystemSettingsService _settings;
+    private readonly bool _canEditBookCopies;
 
     /// <param name="navigation">
     /// Trả về NavigationService. Truyền dạng hàm để tránh vòng phụ thuộc (NavigationService cần PageFactory).
@@ -56,9 +58,11 @@ public sealed class PageFactory : IPageFactory
         IAuditLogService audit,
         ISystemSettingsService settings,
         Func<INavigationService> navigation,
-        IClock? clock = null)
+        IClock? clock = null,
+        bool? canEditBookCopies = null)
     {
         _clock = clock ?? MockClock.Instance;
+        _canEditBookCopies = canEditBookCopies ?? books is not ApiBookService;
         _reports = reports;
         _reportExport = reportExport;
         _audit = audit;
@@ -136,7 +140,7 @@ public sealed class PageFactory : IPageFactory
     {
         AppRoute.Dashboard => new LibrarianDashboardViewModel(_books, _loans, _reservations, _session, _navigation(), _clock),
         AppRoute.Desk => new DeskViewModel(_loans, _books, _reservations, _dialogs, _toasts, parameter is int tab ? tab : 0, _clock),
-        AppRoute.BookManagement => new ManageBooksViewModel(_books, _export, _files, _toasts, _navigation(), _dialogs),
+        AppRoute.BookManagement => new ManageBooksViewModel(_books, _export, _files, _toasts, _navigation(), _dialogs, _canEditBookCopies),
         AppRoute.AddEditBook => new AddEditBookViewModel(_books, _files, _toasts, _navigation(), parameter as string),
         AppRoute.Reports => new ReportsViewModel(_reports, _reportExport, _files, _toasts),
         _ => null
