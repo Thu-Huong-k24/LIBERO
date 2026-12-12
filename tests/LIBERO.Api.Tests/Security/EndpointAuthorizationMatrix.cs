@@ -80,6 +80,7 @@ public static class EndpointAuthorizationMatrix
         new(17, "PUT", "api/books/{id:int}", $"/api/books/{Missing}", Librarian),
         new(20, "GET", "api/categories", "/api/categories", ReaderOrLibrarian),
         new(50, "GET", "api/books/inventory/stats", "/api/books/inventory/stats", Librarian),
+        new(52, "POST", "api/books/{id:int}/cover", $"/api/books/{Missing}/cover", Librarian),
 
         // Đặt giữ
         new(21, "POST", "api/reservations", "/api/reservations", Reader),

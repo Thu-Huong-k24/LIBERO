@@ -1029,6 +1029,7 @@ public static class ApiLoanServiceTests
         public Task<ServiceResult<ScannedCopy?>> FindCopyAsync(string barcode, CancellationToken cancellationToken = default) => _mock.FindCopyAsync(barcode, cancellationToken);
         public Task<ServiceResult<Book>> AddBookAsync(BookDraft draft, CancellationToken cancellationToken = default) => _mock.AddBookAsync(draft, cancellationToken);
         public Task<ServiceResult<Book>> UpdateBookAsync(string id, BookDraft draft, CancellationToken cancellationToken = default) => _mock.UpdateBookAsync(id, draft, cancellationToken);
+        public Task<ServiceResult<Book>> UploadCoverAsync(string bookId, string filePath, CancellationToken cancellationToken = default) => _mock.UploadCoverAsync(bookId, filePath, cancellationToken);
         public Task<ServiceResult<Book>> AddCopiesAsync(string bookId, int copies, CancellationToken cancellationToken = default) => _mock.AddCopiesAsync(bookId, copies, cancellationToken);
         public Task<ServiceResult<Book>> AddCopiesAsync(string bookId, int copies, string? startBarcode, CancellationToken cancellationToken = default) => _mock.AddCopiesAsync(bookId, copies, startBarcode, cancellationToken);
         public Task<ServiceResult<IReadOnlyList<BookCopy>>> GetCopiesAsync(string bookId, CancellationToken cancellationToken = default) => _mock.GetCopiesAsync(bookId, cancellationToken);

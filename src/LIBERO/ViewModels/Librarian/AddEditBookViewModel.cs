@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows.Input;
+using LIBERO.Contracts.Common;
 using LIBERO.Controls;
 using LIBERO.Models;
 using LIBERO.Services.Data;
@@ -29,7 +30,7 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
     private readonly IFileDialogService _files;
     private readonly IToastService _toasts;
     private readonly INavigationService _navigation;
-    private readonly string? _editingBookId;
+    private string? _editingBookId;
 
     private string? _foundBookId;
     private string _bookTitle = string.Empty;
@@ -47,6 +48,8 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
     private string _copiesText = "1";
     private string _startBarcode = string.Empty;
     private string? _coverPath;
+    private string? _savedCoverPath;
+    private bool _hasPendingCoverUpload;
     private string _lookupNote = string.Empty;
     private BadgeKind _lookupKind = BadgeKind.Info;
 
@@ -58,6 +61,7 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
     private string _priceError = string.Empty;
     private string _copiesError = string.Empty;
     private string _barcodeError = string.Empty;
+    private string _coverError = string.Empty;
     private bool _isSaving;
 
     public AddEditBookViewModel(
@@ -77,7 +81,7 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
         LookupCommand = new AsyncRelayCommand(LookupAsync, _ => !IsEditMode);
         ResetLookupCommand = new RelayCommand(_ => ResetLookup());
         PickCoverCommand = new RelayCommand(_ => PickCover());
-        ClearCoverCommand = new RelayCommand(_ => CoverPath = null);
+        ClearCoverCommand = new RelayCommand(_ => ClearCover());
         SaveCommand = new AsyncRelayCommand(SaveAsync, _ => !_isSaving);
         CancelCommand = new RelayCommand(_ => _navigation.GoBack());
 
@@ -163,11 +167,15 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
             if (SetProperty(ref _coverPath, value))
             {
                 OnPropertyChanged(nameof(HasCover));
+                OnPropertyChanged(nameof(CanClearCover));
             }
         }
     }
 
     public bool HasCover => !string.IsNullOrEmpty(_coverPath);
+
+    /// <summary>Chỉ cho phép "Bỏ ảnh" khi có ảnh mới chọn chưa tải lên (hoặc đang tạo mới chưa có ảnh đã lưu).</summary>
+    public bool CanClearCover => _hasPendingCoverUpload || (_savedCoverPath == null && HasCover);
 
     public string LookupNote { get => _lookupNote; private set { if (SetProperty(ref _lookupNote, value)) OnPropertyChanged(nameof(HasLookupNote)); } }
 
@@ -183,6 +191,18 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
     public string PriceError { get => _priceError; private set => SetProperty(ref _priceError, value); }
     public string CopiesError { get => _copiesError; private set => SetProperty(ref _copiesError, value); }
     public string BarcodeError { get => _barcodeError; private set => SetProperty(ref _barcodeError, value); }
+    public string CoverError
+    {
+        get => _coverError;
+        private set
+        {
+            if (SetProperty(ref _coverError, value))
+            {
+                OnPropertyChanged(nameof(HasCoverError));
+            }
+        }
+    }
+    public bool HasCoverError => _coverError.Length > 0;
 
     protected override async Task LoadCoreAsync(CancellationToken cancellationToken)
     {
@@ -268,6 +288,9 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
         Description = string.Empty;
         CopiesText = "1";
         StartBarcode = string.Empty;
+        _savedCoverPath = null;
+        _hasPendingCoverUpload = false;
+        CoverError = string.Empty;
         CoverPath = null;
         RaiseModeChanged();
     }
@@ -277,12 +300,22 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
         var path = _files.PickImage(out var error);
         if (error != null)
         {
+            CoverError = error;
             _toasts.Show(error, ToastKind.Warning, "Ảnh bìa");
         }
         else if (path != null)
         {
+            CoverError = string.Empty;
+            _hasPendingCoverUpload = true;
             CoverPath = path;
         }
+    }
+
+    private void ClearCover()
+    {
+        CoverError = string.Empty;
+        _hasPendingCoverUpload = false;
+        CoverPath = _savedCoverPath;
     }
 
     private async Task SaveAsync(object? parameter)
@@ -311,15 +344,80 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
                 result = await _books.AddBookAsync(draft);
             }
 
-            if (result.Success)
-            {
-                _toasts.Show(result.Message ?? "Đã lưu.", ToastKind.Success, "Quản lý sách");
-                _navigation.GoBack();
-            }
-            else
+            if (!result.Success)
             {
                 ApplyFailureToFields(result);
+                return;
             }
+
+            var savedBook = result.Value!;
+            if (_foundBookId == null)
+            {
+                var transitionedToEdit = _editingBookId == null;
+                if (transitionedToEdit)
+                {
+                    // Sách vừa được tạo: chuyển sang chế độ sửa sách này để nếu bước tải ảnh bìa lỗi,
+                    // người dùng bấm Lưu lại sẽ không gọi POST /api/books gây trùng ISBN hoặc cộng bản sao lần hai.
+                    _editingBookId = savedBook.Id;
+                    foreach (var name in new[]
+                    {
+                        nameof(IsEditMode), nameof(Heading), nameof(SubHeading), nameof(SaveButtonText),
+                        nameof(CopiesLabel), nameof(ShowLookup)
+                    })
+                    {
+                        OnPropertyChanged(name);
+                    }
+                }
+
+                // Xóa số bản nhập thêm và mã vạch đã lưu thành công (cả thêm mới lẫn sửa sách)
+                // để tránh gửi trùng mã vạch / cộng bản sao lần hai nếu bước tải ảnh bìa lỗi và người dùng bấm Lưu lại.
+                if (transitionedToEdit || draft.Copies > 0)
+                {
+                    _copiesText = "0";
+                    _startBarcode = string.Empty;
+                    _copiesError = string.Empty;
+                    _barcodeError = string.Empty;
+                    foreach (var name in new[] { nameof(CopiesText), nameof(StartBarcode), nameof(CopiesError), nameof(BarcodeError) })
+                    {
+                        OnPropertyChanged(name);
+                    }
+                }
+            }
+
+            if (_foundBookId == null && _hasPendingCoverUpload && !string.IsNullOrWhiteSpace(_coverPath))
+            {
+                CoverError = string.Empty;
+                var uploadResult = await _books.UploadCoverAsync(savedBook.Id, _coverPath);
+                if (!uploadResult.Success)
+                {
+                    ApplyFailureToFields(uploadResult);
+                    if (string.IsNullOrEmpty(CoverError) && !string.IsNullOrWhiteSpace(uploadResult.Message))
+                    {
+                        CoverError = uploadResult.Message;
+                    }
+
+                    if (uploadResult.ErrorCode is null or ApiErrorCodes.ValidationFailed)
+                    {
+                        _toasts.Show(
+                            $"Đã lưu thông tin sách nhưng tải ảnh bìa thất bại: {CoverError}",
+                            ToastKind.Warning,
+                            "Ảnh bìa");
+                    }
+
+                    return;
+                }
+
+                savedBook = uploadResult.Value ?? savedBook;
+                _savedCoverPath = savedBook.CoverImagePath;
+                _coverPath = savedBook.CoverImagePath;
+                _hasPendingCoverUpload = false;
+                OnPropertyChanged(nameof(CoverPath));
+                OnPropertyChanged(nameof(HasCover));
+                OnPropertyChanged(nameof(CanClearCover));
+            }
+
+            _toasts.Show(result.Message ?? "Đã lưu.", ToastKind.Success, "Quản lý sách");
+            _navigation.GoBack();
         }
         finally
         {
@@ -393,6 +491,7 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
                     case "Price": PriceError = first; break;
                     case "CopyCount" or "AdditionalCopies": CopiesError = first; break;
                     case "StartBarcode": BarcodeError = first; break;
+                    case "File": CoverError = first; break;
                     default: unmapped ??= first; break;
                 }
             }
@@ -431,7 +530,10 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
         _priceText = book.Price > 0 ? book.Price.ToString("0", CultureInfo.InvariantCulture) : string.Empty;
         _callNumber = book.CallNumber;
         _description = book.Description;
+        _savedCoverPath = book.CoverImagePath;
         _coverPath = book.CoverImagePath;
+        _hasPendingCoverUpload = false;
+        _coverError = string.Empty;
 
         var parts = book.Shelf.Split(" · ", 2);
         _floor = parts.Length == 2 && FloorOptions.Contains(parts[0]) ? parts[0] : FloorOptions[2];
@@ -440,7 +542,8 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
         foreach (var name in new[]
         {
             nameof(BookTitle), nameof(Author), nameof(Isbn), nameof(SelectedCategory), nameof(Publisher), nameof(YearText),
-            nameof(PriceText), nameof(CallNumber), nameof(Description), nameof(CoverPath), nameof(HasCover), nameof(Floor), nameof(Shelf), nameof(IsNewCategory)
+            nameof(PriceText), nameof(CallNumber), nameof(Description), nameof(CoverPath), nameof(HasCover), nameof(CanClearCover),
+            nameof(CoverError), nameof(HasCoverError), nameof(Floor), nameof(Shelf), nameof(IsNewCategory)
         })
         {
             OnPropertyChanged(name);
