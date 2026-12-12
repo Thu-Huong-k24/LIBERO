@@ -117,7 +117,15 @@ public static class EndpointAuthorizationMatrix
 
         // Dashboard và báo cáo
         new(39, "GET", "api/dashboard", "/api/dashboard", All),
-        new(40, "GET", "api/reports/summary", "/api/reports/summary", LibrarianOrAdmin)
+        new(40, "GET", "api/reports/summary", "/api/reports/summary", LibrarianOrAdmin),
+
+        // Thông báo trong ứng dụng
+        new(46, "GET", "api/notifications", "/api/notifications", All),
+        new(47, "PUT", "api/notifications/{id:int}/read", $"/api/notifications/{Missing}/read", All),
+        new(48, "PUT", "api/notifications/read-all", "/api/notifications/read-all", All),
+
+        // Thông tin công khai
+        new(49, "GET", "api/public/opening-hours", "/api/public/opening-hours", Public)
     ];
 
     public static IEnumerable<EndpointCase> Protected => Endpoints.Where(e => !e.IsPublic);

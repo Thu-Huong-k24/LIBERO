@@ -9,6 +9,7 @@
     "UseLoans": false,
     "UseUsers": false,
     "UseConfig": false,
-    "UseReports": false
+    "UseReports": false,
+    "UseNotifications": false
   }
 }

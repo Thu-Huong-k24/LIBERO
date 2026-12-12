@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Text.Json;
 using LIBERO.Api.Data;
+using LIBERO.Contracts.Common;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using NpgsqlTypes;
@@ -48,6 +50,27 @@ public sealed class SystemConfigStore(LiberoDbContext db, TimeProvider clock)
             ReadString(rows, SystemConfigKeys.SmtpSenderEmail) ?? string.Empty,
             ReadBool(rows, SystemConfigKeys.SmtpEnableSsl) ?? true,
             string.IsNullOrWhiteSpace(password) ? null : password);
+    }
+
+    /// <summary>Đọc giờ mở/đóng cửa từ <c>system_configs</c> (BE-110, BR-37, D-13). Thiếu khóa thì dùng mặc định 07:30–20:00, Thứ 2–Thứ 7.</summary>
+    public async Task<LibraryHoursDto> ReadOpeningHoursAsync(CancellationToken ct = default)
+    {
+        var rows = await db.SystemConfigs
+            .AsNoTracking()
+            .Where(c => SystemConfigKeys.OpeningHours.Contains(c.ConfigKey))
+            .ToDictionaryAsync(c => c.ConfigKey, c => c.ConfigValue, ct);
+
+        var openTime = ReadTime(rows, SystemConfigKeys.OpenTime) ?? new TimeOnly(7, 30);
+        var closeTime = ReadTime(rows, SystemConfigKeys.CloseTime) ?? new TimeOnly(20, 0);
+        if (closeTime <= openTime)
+            throw new InvalidOperationException($"Giờ đóng cửa ({closeTime:HH:mm}) phải sau giờ mở cửa ({openTime:HH:mm}).");
+
+        return new LibraryHoursDto
+        {
+            OpenTime = openTime,
+            CloseTime = closeTime,
+            OpenIsoWeekdays = [1, 2, 3, 4, 5, 6]
+        };
     }
 
     /// <summary>Chặn các lần ghi cấu hình khác tới hết transaction hiện tại. Phải gọi trong transaction.</summary>
@@ -112,6 +135,17 @@ public sealed class SystemConfigStore(LiberoDbContext db, TimeProvider clock)
         return doc.RootElement.ValueKind == JsonValueKind.Number && doc.RootElement.TryGetInt32(out var port) && port is >= 1 and <= 65535
             ? port
             : throw Invalid(SystemConfigKeys.SmtpPort, "số nguyên 1–65535", json);
+    }
+
+    private static TimeOnly? ReadTime(Dictionary<string, string> rows, string key)
+    {
+        var raw = ReadString(rows, key);
+        if (raw is null)
+            return null;
+
+        return TimeOnly.TryParseExact(raw, ["HH:mm", "H:mm", "HH:mm:ss"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+            ? parsed
+            : throw Invalid(key, "giờ HH:mm", raw);
     }
 
     private static InvalidOperationException Invalid(string key, string expected, string json)

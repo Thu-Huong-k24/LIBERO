@@ -19,7 +19,12 @@ public sealed class AuthViewModel : ViewModelBase
     private bool _isForgotMode;
     private ViewModelBase _currentForm;
 
-    public AuthViewModel(IAuthService authService, IThemeService theme, IToastService toasts, TimeProvider timeProvider)
+    public AuthViewModel(
+        IAuthService authService,
+        IThemeService theme,
+        IToastService toasts,
+        TimeProvider timeProvider,
+        IOpeningHoursService? openingHoursService = null)
     {
         _theme = theme;
         _toasts = toasts;
@@ -27,7 +32,7 @@ public sealed class AuthViewModel : ViewModelBase
         Login = new LoginFormViewModel(authService);
         Register = new RegisterFormViewModel(authService);
         Forgot = new ForgotPasswordViewModel(authService);
-        OpeningHours = new OpeningHoursViewModel(timeProvider);
+        OpeningHours = new OpeningHoursViewModel(timeProvider, openingHoursService);
         _currentForm = Login;
 
         Login.SignedIn += user => SignedIn?.Invoke(user);
