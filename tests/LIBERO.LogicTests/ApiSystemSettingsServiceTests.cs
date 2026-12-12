@@ -288,10 +288,17 @@ public static class ApiSystemSettingsServiceTests
             "bấm Lưu SMTP không đổi mật khẩu: gửi AppPassword = null, không gửi ********");
         Check(!puts[1].Contains("********"), "không bao giờ gửi chuỗi che mật khẩu lên server");
 
+        vm.SmtpPassword = string.Empty;
+        vm.SaveSmtpCommand.Execute(null);
+        Phase7VmTests.WaitFor(() => puts.Count == 3);
+        Check(!vm.HasSmtpError && puts[2].Contains("\"clearAppPassword\":true") && puts[2].Contains("\"appPassword\":null"),
+            "Issue #38 · chủ động xóa trống ô App Password đã lưu: gửi ClearAppPassword = true");
+
         var (failing, _) = New(Respond(HttpStatusCode.InternalServerError, Error(500, "boom")));
         var errorVm = new SystemConfigViewModel(failing, new MockAuditLogService(), new Phase7VmTests.FakeDialogs(), new Phase7VmTests.FakeToasts());
         Phase7VmTests.WaitIdle(() => errorVm.IsLoading);
         Check(errorVm.HasError, "API lỗi 500: màn Cấu hình ở trạng thái lỗi, không hiện số liệu mặc định như thể của server");
+        LoanPolicy.ResetDefaults();
     }
 
     // ---------- Cờ ----------

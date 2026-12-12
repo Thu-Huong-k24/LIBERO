@@ -30,9 +30,9 @@ public class SkeletonTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public void BE_001_NFR_13_ContractsVersion_Is_2_1_0()
+    public void BE_001_NFR_13_ContractsVersion_Is_2_2_0()
     {
-        Assert.Equal("2.1.0", ContractVersion.Current);
+        Assert.Equal("2.2.0", ContractVersion.Current);
     }
 
     [Fact]

@@ -20,6 +20,7 @@ public sealed class SystemSettings
     public bool SmtpUseSsl { get; set; } = true;
     public string SmtpUser { get; set; } = "no-reply@library.edu.vn";
     public string SmtpPassword { get; set; } = "********";
+    public bool ClearSmtpPassword { get; set; }
     public string SmtpSenderName { get; set; } = "Thư viện LIBERO";
 
     public SystemSettings Clone() => (SystemSettings)MemberwiseClone();

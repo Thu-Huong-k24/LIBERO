@@ -37,4 +37,10 @@ public interface ILoanService
 
     /// <summary>Kiểm tra trước từng phiếu đang mượn của độc giả có gia hạn được không (Success = được; Message = lý do nếu không).</summary>
     Task<ServiceResult<IReadOnlyDictionary<string, ServiceResult>>> GetRenewalChecksAsync(string userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Danh sách khoản phạt đã ghi nhận của độc giả đang đăng nhập (tách riêng từng khoản thay vì gộp theo phiếu).</summary>
+    Task<ServiceResult<IReadOnlyList<FineItem>>> GetMyFinesAsync(string userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Số sách tối đa được mượn đồng thời theo cấu hình hiện hành.</summary>
+    Task<ServiceResult<int>> GetMaxActiveLoansAsync(CancellationToken cancellationToken = default);
 }

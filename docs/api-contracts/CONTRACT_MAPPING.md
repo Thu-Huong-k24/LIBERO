@@ -2,7 +2,7 @@
 
 ## Phiên bản có hiệu lực
 
-**`LIBERO.Contracts` v2.1.0** (24/10/2026) là hợp đồng duy nhất mà FE agent và BE agent phải tuân theo. Số phiên bản có ở `LIBERO.Contracts.csproj` (`<Version>`) và `ContractVersion.Current`. Mọi thay đổi sau này phải ghi vào `CONTRACT_CHANGELOG.md` và tăng phiên bản; agent không tự đổi DTO, route, mã lỗi hay quy tắc nghiệp vụ.
+**`LIBERO.Contracts` v2.2.0** (12/12/2026) là hợp đồng duy nhất mà FE agent và BE agent phải tuân theo. Số phiên bản có ở `LIBERO.Contracts.csproj` (`<Version>`) và `ContractVersion.Current`. Mọi thay đổi sau này phải ghi vào `CONTRACT_CHANGELOG.md` và tăng phiên bản; agent không tự đổi DTO, route, mã lỗi hay quy tắc nghiệp vụ.
 
 > **Hoàn thành hợp đồng ≠ đã triển khai/kiểm thử.** Tất cả endpoint dưới đây ở trạng thái *chưa triển khai*; chưa có test nào được chạy. Trạng thái triển khai chỉ được đổi sang *đã triển khai* khi có code BE và test đạt (xem `PARALLEL_WORK_HANDOFF.md` §Tiêu chí).
 > Route/quyền lấy từ SDD §4 (cột **Nguồn** = SDD); **ĐỀ XUẤT** = do contract thêm (Provisional). Mã `D-xx` xem `ARCHITECTURE_DECISIONS.md`. Chi tiết yêu cầu ↔ contract: `CONTRACT_TRACEABILITY_MATRIX.md`.

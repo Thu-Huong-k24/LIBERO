@@ -53,7 +53,40 @@ public sealed class ApiLoanService(ApiClient api, IBookService books) : ILoanSer
                 Role = UserRole.Reader
             };
             return ServiceResult<BorrowEligibility>.Ok(new BorrowEligibility(
-                member, dto.ActiveLoanCount, OverdueLoans: 0, dto.UnpaidFineAmount, IsEligible: true, Reason: null));
+                member, dto.ActiveLoanCount, OverdueLoans: 0, dto.UnpaidFineAmount, IsEligible: true, Reason: null, MaxLoans: dto.MaxLoans));
+        }
+
+        // 409 READER_HAS_UNPAID_FINES: lấy thêm danh sách khoản phạt chưa thu (#54) để hiện thẻ độc giả và nút "Thu tiền mặt" (BR-16).
+        if (result.Failure!.Kind == ApiFailureKind.Conflict && result.Failure.Code == ApiErrorCodes.ReaderHasUnpaidFines)
+        {
+            var encodedCode = Uri.EscapeDataString(code);
+            var finesResult = await ApiPaging.FetchAllAsync<FineDto>(
+                api,
+                page => $"api/fines?userCode={encodedCode}&status=Unpaid&page={page}&pageSize={ApiPaging.PageSize}",
+                dto => dto.FineId,
+                $"Danh sách khoản phạt chưa thu của độc giả quá dài (hơn {ApiPaging.MaxItems} khoản).",
+                cancellationToken);
+
+            if (!finesResult.IsSuccess)
+            {
+                if (finesResult.Failure!.Kind is not (ApiFailureKind.NotFound or ApiFailureKind.Conflict))
+                    return finesResult.Failure.ToServiceResult<BorrowEligibility>();
+            }
+            else if (finesResult.Value!.Count > 0)
+            {
+                var unpaidFines = finesResult.Value!;
+                var first = unpaidFines[0];
+                var member = new LibraryUser
+                {
+                    Id = string.IsNullOrWhiteSpace(first.ReaderUserCode) ? code : first.ReaderUserCode,
+                    FullName = string.IsNullOrWhiteSpace(first.ReaderName) ? code : first.ReaderName,
+                    Email = string.Empty,
+                    Role = UserRole.Reader
+                };
+                return ServiceResult<BorrowEligibility>.Ok(new BorrowEligibility(
+                    member, ActiveLoans: 0, OverdueLoans: 0, UnpaidFines: unpaidFines.Sum(f => f.Amount), IsEligible: false, Reason: result.Failure.Message))
+                    with { ErrorCode = result.Failure.Code };
+            }
         }
 
         // 404 và 409 (mã BR-07) là kết quả nghiệp vụ "không đủ điều kiện", không phải lỗi tải: thẻ hiện lý do.
@@ -220,6 +253,48 @@ public sealed class ApiLoanService(ApiClient api, IBookService books) : ILoanSer
         }
 
         return ServiceResult<IReadOnlyDictionary<string, ServiceResult>>.Ok(checks);
+    }
+
+    public async Task<ServiceResult<IReadOnlyList<FineItem>>> GetMyFinesAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        var fetched = await FetchAllFinesAsync(cancellationToken);
+        if (!fetched.IsSuccess)
+            return fetched.Failure!.ToServiceResult<IReadOnlyList<FineItem>>();
+
+        var items = fetched.Value!
+            .Select(dto => new FineItem
+            {
+                Id = ApiIds.ToUi(dto.FineId),
+                LoanId = dto.LoanCode,
+                LoanCode = dto.LoanCode,
+                Reason = !string.IsNullOrWhiteSpace(dto.Reason) ? dto.Reason : dto.FineType switch
+                {
+                    FineType.Lost => "Làm mất sách",
+                    FineType.Damaged => "Làm hỏng sách",
+                    _ => dto.OverdueDays is { } d ? $"Trả sách quá hạn {d} ngày" : "Phạt quá hạn"
+                },
+                Amount = dto.Amount,
+                IsPaid = dto.Status == ContractFineStatus.Paid,
+                IsProvisional = false,
+                CreatedAt = dto.CreatedAt.LocalDateTime,
+                PaidAt = dto.PaidAt?.LocalDateTime
+            })
+            .ToList();
+
+        return ServiceResult<IReadOnlyList<FineItem>>.Ok(items);
+    }
+
+    public async Task<ServiceResult<int>> GetMaxActiveLoansAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await api.GetAsync<DashboardDto>("api/dashboard", cancellationToken);
+        if (!result.IsSuccess)
+            return result.Failure!.ToServiceResult<int>();
+
+        var dto = result.Value;
+        if (dto is null || dto.Role != ContractRole.Reader || dto.Reader is null)
+            return ServiceResult<int>.Fail(InvalidDashboardResponseMessage);
+
+        return ServiceResult<int>.Ok(dto.Reader.MaxLoans);
     }
 
     // ===== Trả sách (#34, #35) & Gia hạn (#37) =====
@@ -418,6 +493,7 @@ public sealed class ApiLoanService(ApiClient api, IBookService books) : ILoanSer
     {
         // Id số của API (không phải mã TX-xxxx): trả sách/gia hạn dùng đúng id này. Mã hiển thị: LoanDto.LoanCode.
         Id = ApiIds.ToUi(dto.LoanId),
+        LoanCode = dto.LoanCode,
         BookId = ApiIds.ToUi(dto.BookId),
         BookTitle = dto.BookTitle,
         BorrowerId = dto.ReaderUserCode,

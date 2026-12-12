@@ -45,6 +45,7 @@ public sealed class SystemConfigViewModel : PagedPageViewModelBase
     private int _tabIndex;
     private SystemSettings _draft = new();
     private string _smtpPassword = string.Empty;
+    private bool _hasStoredSmtpPassword;
     private string _testRecipient = string.Empty;
     private string _businessError = string.Empty;
     private string _smtpError = string.Empty;
@@ -173,13 +174,15 @@ public sealed class SystemConfigViewModel : PagedPageViewModelBase
     private void LoadDraft(SystemSettings source)
     {
         _draft = source.Clone();
+        LoanPolicy.Apply(source);
         MaxLoansText = source.MaxActiveLoans.ToString();
         LoanDaysText = source.LoanDays.ToString();
         FineRateText = ((long)source.FinePerDay).ToString();
         HoldHoursText = source.ReservationHoldHours.ToString();
         OpeningHours = source.OpeningHours;
         SmtpPortText = source.SmtpPort.ToString();
-        _smtpPassword = source.SmtpPassword.Length > 0 ? PasswordMask : string.Empty;
+        _hasStoredSmtpPassword = source.SmtpPassword.Length > 0;
+        _smtpPassword = _hasStoredSmtpPassword ? PasswordMask : string.Empty;
         foreach (var name in new[]
         {
             nameof(MaxLoansText), nameof(LoanDaysText), nameof(FineRateText), nameof(HoldHoursText), nameof(OpeningHours), nameof(SmtpEnabled),
@@ -223,6 +226,7 @@ public sealed class SystemConfigViewModel : PagedPageViewModelBase
             }
 
             _draft = settings;
+            LoanPolicy.Apply(settings);
             _toasts.Show(result.Message ?? "Đã lưu tham số nghiệp vụ.", ToastKind.Success, "Cấu hình hệ thống");
             StartLoad();
         }
@@ -253,6 +257,10 @@ public sealed class SystemConfigViewModel : PagedPageViewModelBase
         current.FinePerDay = defaults.FinePerDay;
         current.ReservationHoldHours = defaults.ReservationHoldHours;
         var result = await _settings.SaveBusinessAsync(current);
+        if (result.Success)
+        {
+            LoanPolicy.Apply(current);
+        }
         _toasts.Show(result.Message ?? (result.Success ? "Đã khôi phục mặc định." : "Không thể khôi phục."), result.Success ? ToastKind.Success : ToastKind.Warning, "Cấu hình hệ thống");
         MaxLoansText = string.Empty;
         BusinessError = string.Empty;
@@ -270,6 +278,7 @@ public sealed class SystemConfigViewModel : PagedPageViewModelBase
 
         settings.SmtpPort = port;
         settings.SmtpPassword = _smtpPassword;
+        settings.ClearSmtpPassword = _hasStoredSmtpPassword && string.IsNullOrWhiteSpace(_smtpPassword);
         return true;
     }
 
@@ -285,7 +294,11 @@ public sealed class SystemConfigViewModel : PagedPageViewModelBase
         }
 
         _toasts.Show(result.Message ?? "Đã lưu cấu hình SMTP.", ToastKind.Success, "Email SMTP");
-        SmtpPassword = _smtpPassword.Length > 0 ? PasswordMask : string.Empty;
+        _hasStoredSmtpPassword = !string.IsNullOrWhiteSpace(_smtpPassword);
+        _draft = settings.Clone();
+        _draft.ClearSmtpPassword = false;
+        _draft.SmtpPassword = _hasStoredSmtpPassword ? PasswordMask : string.Empty;
+        SmtpPassword = _draft.SmtpPassword;
     }
 
     private async Task TestEmailAsync()

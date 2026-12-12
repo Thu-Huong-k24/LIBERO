@@ -243,6 +243,23 @@ public class AdminConfigWriteEndpointTests(PostgresFixture postgres, MailpitFixt
     }
 
     [Fact]
+    public async Task D_19_PutSmtp_ClearAppPassword_ClearsStoredPassword_And_RejectsConflictWithNewPassword()
+    {
+        await PutOkAsync(SmtpRequest(appPassword: AppPassword));
+
+        var conflict = await AdminClient().PutAsJsonAsync(Route, SmtpRequest(appPassword: AppPassword, clearAppPassword: true), Web);
+        var conflictError = await ReadErrorAsync(conflict, HttpStatusCode.BadRequest);
+        Assert.True(conflictError.FieldErrors!.ContainsKey("Smtp.AppPassword"));
+
+        var cleared = await PutOkAsync(SmtpRequest(appPassword: null, clearAppPassword: true));
+
+        Assert.False(cleared.Smtp.IsAppPasswordSet);
+        Assert.Equal(string.Empty, await StoredPasswordAsync());
+        var logs = await AuditAsync(AuditActions.ConfigChanged);
+        Assert.Contains(logs, l => l.Details is not null && l.Details.Contains("đã xóa App Password"));
+    }
+
+    [Fact]
     public async Task FR_CFG_01_PutSmtp_DoesNotTouchBusinessParameters_AndViceVersa()
     {
         await PutOkAsync(BusinessRequest(maxBooks: 8));
@@ -376,8 +393,8 @@ public class AdminConfigWriteEndpointTests(PostgresFixture postgres, MailpitFixt
         => new() { Business = new UpdateBusinessParametersRequest { MaxBooks = maxBooks, LoanDays = loanDays, FineRate = fineRate, ReserveHours = reserveHours } };
 
     private static UpdateSystemConfigRequest SmtpRequest(
-        string server = "smtp.gmail.com", int port = 587, string sender = "thuvien@example.com", bool enableSsl = true, string? appPassword = null)
-        => new() { Smtp = new UpdateSmtpSettingsRequest { Server = server, Port = port, SenderEmail = sender, EnableSsl = enableSsl, AppPassword = appPassword } };
+        string server = "smtp.gmail.com", int port = 587, string sender = "thuvien@example.com", bool enableSsl = true, string? appPassword = null, bool clearAppPassword = false)
+        => new() { Smtp = new UpdateSmtpSettingsRequest { Server = server, Port = port, SenderEmail = sender, EnableSsl = enableSsl, AppPassword = appPassword, ClearAppPassword = clearAppPassword } };
 
     private static AesGcmSecretProtector Protector()
         => new(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [AesGcmSecretProtector.ConfigKey] = ApiFactory.TestEncryptionKey }).Build());
