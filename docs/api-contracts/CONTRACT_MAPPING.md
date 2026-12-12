@@ -62,7 +62,7 @@
 | 49 | GET | `/api/public/opening-hours` | Public | ĐỀ XUẤT | — | LibraryHoursDto | — | 3 | Chưa triển khai | D-13 |
 | 50 | GET | `/api/books/inventory/stats` | Librarian | ĐỀ XUẤT | — | InventoryStatsDto | 401; 403 | 1 | Đã triển khai | D-07 |
 | 51 | GET | `/api/books/{id}/loans` | Librarian | ĐỀ XUẤT | PagedQuery | PagedResult<LoanDto> | 401; 403; 404 | 2 | Chưa triển khai | D-21 |
-| 52 | POST | `/api/books/{id}/cover` | Librarian | ĐỀ XUẤT | (multipart `file`) | BookDetailDto | 400 (loại/ >5 MB); 401; 403; 404 | 2 | Chưa triển khai | D-08 |
+| 52 | POST | `/api/books/{id}/cover` | Librarian | ĐỀ XUẤT | (multipart `file`) | BookDetailDto | 400 (loại/ >5 MB); 401; 403; 404 | 2 | Đã triển khai | D-08 |
 | 53 | GET | `/api/books/import/template` | Librarian | ĐỀ XUẤT | — | File tải xuống (.xlsx) | 401; 403 | 3 | Chưa triển khai | D-08 |
 | 54 | GET | `/api/fines` | Librarian | ĐỀ XUẤT | FineSearchQuery | PagedResult<FineDto> | 401; 403 | 1 | Đã triển khai | D-01 |
 | 55 | PUT | `/api/fines/{id}/collect` | Librarian | ĐỀ XUẤT | — | FineDto | 401; 403; 404; 409 FINE_ALREADY_PAID | 1 | Đã triển khai | D-01 |

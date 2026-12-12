@@ -96,6 +96,7 @@ Dùng mã D-xx tiếp theo trong `docs/phu-luc-b-*.md`; thêm cả dòng vào Ph
 
 | PR | Loại | Tiêu đề | Ngày | Trạng thái | Log |
 | --- | --- | --- | --- | --- | --- |
+| #48 | feat | [BE-210] Triển khai upload ảnh bìa sách (#52 POST /api/books/{id}/cover) và khóa sửa bản sao lẻ khi bật API | 12/12/2026 | Review | [PR-48.md](PR-48.md) |
 | #47 | fix | [M1–M5] Sửa các lỗi test tay #38, #39, #40, #41, #42, #43 | 12/12/2026 | Review | [PR-47.md](PR-47.md) |
 | #46 | feat | [Role C, BE-307 nối UI] Tăng cường kiểm tra dữ liệu dashboard/báo cáo WPF, mở rộng test LogicHarness và giải quyết conflict sau PR #45 | 12/12/2026 | Review | [PR-46.md](PR-46.md) |
 | #45 | feat | [Role C, BE-307 nối UI] Thêm ApiReportService, cờ Api:UseReports và thay fallback mock trên 3 dashboard WPF | 12/12/2026 | Draft | [PR-45.md](PR-45.md) |

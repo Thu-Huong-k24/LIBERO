@@ -49,10 +49,12 @@
                     <TextBlock Text="Ảnh bìa" Style="{StaticResource Label}" />
                     <controls:BookCover Width="260" Height="360" CornerRadius="12" HorizontalAlignment="Left"
                                         CoverStyle="Generic" Title="{Binding BookTitle}" Author="{Binding Author}" CoverImagePath="{Binding CoverPath}" />
-                    <TextBlock Text="JPG hoặc PNG, tối đa 5 MB. Để trống thì dùng bìa mặc định." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,8" />
+                    <TextBlock Text="JPG, PNG hoặc WEBP, tối đa 5 MB. Để trống thì dùng bìa mặc định." Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,8" />
+                    <TextBlock Text="{Binding CoverError}" Foreground="{DynamicResource DangerBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"
+                               Visibility="{Binding HasCoverError, Converter={StaticResource BoolToVis}}" />
                     <StackPanel Orientation="Horizontal" IsEnabled="{Binding AreMetadataEditable}">
                         <Button Style="{StaticResource OutlineButtonSmall}" Content="Chọn ảnh" Margin="0,0,8,0" Command="{Binding PickCoverCommand}" />
-                        <Button Style="{StaticResource OutlineButtonSmall}" Content="Bỏ ảnh" Command="{Binding ClearCoverCommand}" Visibility="{Binding HasCover, Converter={StaticResource BoolToVis}}" />
+                        <Button Style="{StaticResource OutlineButtonSmall}" Content="Bỏ ảnh" Command="{Binding ClearCoverCommand}" Visibility="{Binding CanClearCover, Converter={StaticResource BoolToVis}}" />
                     </StackPanel>
                 </StackPanel>
 

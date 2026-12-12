@@ -21,7 +21,7 @@ builder.Services.AddLiberoDatabase(builder.Configuration);
 builder.Services.AddLiberoAuditing();
 builder.Services.AddLiberoNotifications();
 builder.Services.AddLiberoAdmin();
-builder.Services.AddLiberoCatalog();
+builder.Services.AddLiberoCatalog(builder.Configuration);
 builder.Services.AddLiberoReservations();
 builder.Services.AddLiberoLoans();
 builder.Services.AddLiberoReports();
@@ -39,6 +39,8 @@ await app.Services.BootstrapLiberoAdminAsync();
 
 // Đặt đầu pipeline và trước xác thực: bắt ngoại lệ, đổi 401/403/404… thành ApiError (BE-004).
 app.UseLiberoErrorHandling();
+// Phục vụ ảnh bìa đã tải lên (/covers/...) không yêu cầu JWT.
+app.UseLiberoCoverStorage();
 // Thứ tự: IP thật (forwarded headers) → giới hạn tần suất → xác thực, để request bị chặn không tốn truy vấn DB của hook D-27.
 app.UseLiberoForwardedHeaders();
 app.UseRateLimiter();
