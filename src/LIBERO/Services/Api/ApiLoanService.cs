@@ -21,7 +21,7 @@ namespace LIBERO.Services.Api;
 /// lập phiếu (<c>POST /api/loans</c>), xem trước trả (<c>GET /api/loans/by-barcode/{barcode}</c>), xác nhận trả
 /// (<c>POST /api/loans/{id}/return</c>), phiếu và phạt của độc giả (<c>GET /api/loans/mine</c>, <c>GET /api/fines/mine</c>),
 /// gia hạn (<c>POST /api/loans/{id}/renew</c>), thu phạt tồn đọng (<c>GET /api/fines</c>, <c>PUT /api/fines/{id}/collect</c>)
-/// và tổng quan thủ thư (<c>GET /api/dashboard</c>).
+/// và số liệu tổng quan thủ thư (<c>GET /api/dashboard</c>, BE-307).
 /// </summary>
 /// <param name="books">Dịch vụ sách dùng để quét mã vạch bản sao thành <see cref="ScannedCopy"/> (<c>GET /api/books/lookup?barcode=</c>).</param>
 public sealed class ApiLoanService(ApiClient api, IBookService books) : ILoanService
