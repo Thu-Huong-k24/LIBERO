@@ -4,6 +4,7 @@ namespace LIBERO.Models;
 public sealed class Loan
 {
     public required string Id { get; init; }
+    public string LoanCode { get; init; } = string.Empty;
     public required string BookId { get; init; }
     public required string BookTitle { get; init; }
     public required string BorrowerId { get; init; }
@@ -75,4 +76,21 @@ public sealed class Loan
 
         return DaysUntilDue(today) <= LoanPolicy.DueSoonDays ? LoanDisplayStatus.DueSoon : LoanDisplayStatus.Borrowing;
     }
+}
+
+/// <summary>Một khoản phạt hiển thị trong tab Tiền phạt của độc giả (tách riêng theo từng khoản thay vì gộp theo phiếu).</summary>
+public sealed class FineItem
+{
+    public required string Id { get; init; }
+    public required string LoanId { get; init; }
+    public string LoanCode { get; init; } = string.Empty;
+    public string BookId { get; init; } = string.Empty;
+    public string BookTitle { get; init; } = string.Empty;
+    public string Reason { get; init; } = string.Empty;
+    public decimal Amount { get; init; }
+    public bool IsPaid { get; init; }
+    public bool IsProvisional { get; init; }
+    public DateTime CreatedAt { get; init; }
+    public DateTime? PaidAt { get; init; }
+    public Book? Book { get; init; }
 }
