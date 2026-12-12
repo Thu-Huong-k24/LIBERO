@@ -107,11 +107,7 @@ public sealed class BookCover : FrameworkElement
         {
             var image = new BitmapImage();
             image.BeginInit();
-            if (uri.Scheme is "http" or "https")
-            {
-                image.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
-            }
-            else
+            if (uri.Scheme is not ("http" or "https"))
             {
                 image.CacheOption = BitmapCacheOption.OnLoad;
             }

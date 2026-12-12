@@ -1746,6 +1746,45 @@ public static class ApiBookServiceTests
             V.WaitFor(() => navEdit2.BackCount == 1);
             Eq(1, stub.Requests.Count(r => r.Method == HttpMethod.Post && r.RequestUri!.AbsolutePath == "/api/books/88/cover"),
                 "chọn ảnh mới và Lưu → gọi POST /api/books/88/cover");
+
+            // 3. Chế độ sửa kèm nhập thêm bản sao + đổi ảnh: PUT ok nhưng POST /cover lỗi → đặt lại CopiesText=0 & StartBarcode=""
+            //    để bấm Lưu lại không gửi trùng mã vạch / cộng bản sao lần hai.
+            stub.Requests.Clear();
+            stub.RequestBodies.Clear();
+            var navEditCopies = new TrackingNav();
+            var vmEditCopies = new AddEditBookViewModel(svc, files, toasts, navEditCopies, editingBookId: "105");
+            V.WaitFor(() => !vmEditCopies.IsLoading);
+
+            vmEditCopies.CopiesText = "3";
+            vmEditCopies.StartBarcode = "LB-009001";
+            files.NextImagePath = img1;
+            vmEditCopies.PickCoverCommand.Execute(null);
+            failCoverUpload = true;
+            vmEditCopies.SaveCommand.Execute(null);
+            V.WaitFor(() => vmEditCopies.HasCoverError);
+            Eq(0, navEditCopies.BackCount, "sửa sách kèm bản sao nhưng upload ảnh lỗi → ở lại form");
+            Eq("0", vmEditCopies.CopiesText, "chế độ sửa đặt lại CopiesText=0 sau khi PUT đã lưu bản sao");
+            Eq(string.Empty, vmEditCopies.StartBarcode, "chế độ sửa xóa StartBarcode sau khi PUT đã lưu bản sao");
+
+            failCoverUpload = false;
+            files.NextImagePath = img2;
+            vmEditCopies.PickCoverCommand.Execute(null);
+            vmEditCopies.SaveCommand.Execute(null);
+            V.WaitFor(() => navEditCopies.BackCount == 1);
+
+            var putBodies = stub.Requests
+                .Select((r, idx) => (Req: r, Body: stub.RequestBodies[idx]))
+                .Where(x => x.Req.Method == HttpMethod.Put && x.Req.RequestUri!.AbsolutePath == "/api/books/105")
+                .Select(x => x.Body!)
+                .ToList();
+            Eq(2, putBodies.Count, "gọi PUT /api/books/105 hai lần");
+            using (var secondPut = JsonDocument.Parse(putBodies[1]))
+            {
+                Eq(0, secondPut.RootElement.GetProperty("additionalCopies").GetInt32(),
+                    "lần Lưu thứ hai gửi additionalCopies=0, không nhập trùng bản sao");
+                Check(secondPut.RootElement.GetProperty("startBarcode").ValueKind == JsonValueKind.Null,
+                    "lần Lưu thứ hai không gửi lại StartBarcode");
+            }
         }
         finally
         {
