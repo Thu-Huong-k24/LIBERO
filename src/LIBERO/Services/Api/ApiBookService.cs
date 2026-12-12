@@ -305,6 +305,8 @@ public sealed class ApiBookService(
             return ServiceResult<Book>.Fail("Không đọc được tệp ảnh bìa đã chọn.");
         }
 
+        await using var _ = stream;
+
         var fileName = Path.GetFileName(normalizedPath);
         var result = await _api.PostMultipartAsync<BookDetailDto>(
             $"api/books/{apiBookId.ToString(CultureInfo.InvariantCulture)}/cover",

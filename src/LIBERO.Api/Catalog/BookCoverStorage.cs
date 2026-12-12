@@ -228,10 +228,13 @@ public static class CoverStorageApplicationExtensions
         var directory = options.ResolveDirectory(app.Environment);
         Directory.CreateDirectory(directory);
 
-        var contentTypes = new FileExtensionContentTypeProvider();
-        contentTypes.Mappings[".jpg"] = "image/jpeg";
-        contentTypes.Mappings[".png"] = "image/png";
-        contentTypes.Mappings[".webp"] = "image/webp";
+        var contentTypes = new FileExtensionContentTypeProvider(
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [".jpg"] = "image/jpeg",
+                [".png"] = "image/png",
+                [".webp"] = "image/webp"
+            });
 
         app.UseStaticFiles(new StaticFileOptions
         {

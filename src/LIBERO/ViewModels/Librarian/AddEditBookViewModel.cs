@@ -351,23 +351,36 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
             }
 
             var savedBook = result.Value!;
-            if (_foundBookId == null && _editingBookId == null)
+            if (_foundBookId == null)
             {
-                // Sách vừa được tạo: chuyển sang chế độ sửa sách này để nếu bước tải ảnh bìa lỗi,
-                // người dùng bấm Lưu lại sẽ không gọi POST /api/books gây trùng ISBN hoặc cộng bản sao lần hai.
-                _editingBookId = savedBook.Id;
-                _copiesText = "0";
-                _startBarcode = string.Empty;
-                _copiesError = string.Empty;
-                _barcodeError = string.Empty;
-                foreach (var name in new[]
+                var transitionedToEdit = _editingBookId == null;
+                if (transitionedToEdit)
                 {
-                    nameof(IsEditMode), nameof(Heading), nameof(SubHeading), nameof(SaveButtonText),
-                    nameof(CopiesLabel), nameof(ShowLookup), nameof(CopiesText), nameof(StartBarcode),
-                    nameof(CopiesError), nameof(BarcodeError)
-                })
+                    // Sách vừa được tạo: chuyển sang chế độ sửa sách này để nếu bước tải ảnh bìa lỗi,
+                    // người dùng bấm Lưu lại sẽ không gọi POST /api/books gây trùng ISBN hoặc cộng bản sao lần hai.
+                    _editingBookId = savedBook.Id;
+                    foreach (var name in new[]
+                    {
+                        nameof(IsEditMode), nameof(Heading), nameof(SubHeading), nameof(SaveButtonText),
+                        nameof(CopiesLabel), nameof(ShowLookup)
+                    })
+                    {
+                        OnPropertyChanged(name);
+                    }
+                }
+
+                // Xóa số bản nhập thêm và mã vạch đã lưu thành công (cả thêm mới lẫn sửa sách)
+                // để tránh gửi trùng mã vạch / cộng bản sao lần hai nếu bước tải ảnh bìa lỗi và người dùng bấm Lưu lại.
+                if (transitionedToEdit || draft.Copies > 0)
                 {
-                    OnPropertyChanged(name);
+                    _copiesText = "0";
+                    _startBarcode = string.Empty;
+                    _copiesError = string.Empty;
+                    _barcodeError = string.Empty;
+                    foreach (var name in new[] { nameof(CopiesText), nameof(StartBarcode), nameof(CopiesError), nameof(BarcodeError) })
+                    {
+                        OnPropertyChanged(name);
+                    }
                 }
             }
 
