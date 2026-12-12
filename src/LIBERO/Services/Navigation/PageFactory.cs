@@ -163,7 +163,7 @@ public sealed class PageFactory : IPageFactory
         AppRoute.Browse => new BrowseBooksViewModel(_books, _navigation(), parameter as string),
         AppRoute.BookDetail => new BookDetailViewModel(_books, _reservations, _favorites, _session, _dialogs, _toasts, _navigation(), parameter, _clock),
         AppRoute.Reservations => new ReservationsViewModel(_reservations, _session, _dialogs, _toasts, _navigation(), _clock),
-        AppRoute.MyLoans => new MyLoansViewModel(_loans, _session, _toasts, _navigation(), _clock),
+        AppRoute.MyLoans => new MyLoansViewModel(_loans, _session, _toasts, _navigation(), _clock, parameter is int tab ? tab : 0),
         AppRoute.Wishlist => new WishlistViewModel(_favorites, _books, _session, _toasts, _navigation()),
         AppRoute.Account => new AccountViewModel(_users, _loans, _session, _toasts),
         _ => null

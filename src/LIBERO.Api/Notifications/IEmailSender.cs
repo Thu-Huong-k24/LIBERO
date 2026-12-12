@@ -34,8 +34,8 @@ public sealed record EmailMessage(string To, string Subject, string Body, int? U
 /// <summary>
 /// Gửi email nghiệp vụ (BR-11). Đây là hàng đợi, <b>không</b> gửi đồng bộ và không bao giờ làm hỏng giao dịch nghiệp vụ vì lỗi SMTP (D-29):
 /// giao dịch chỉ xếp email vào hàng đợi, việc gửi và thử lại do worker làm sau commit (BE-009).
-/// Bản mặc định hiện tại là <see cref="LoggingEmailSender"/> (chỉ ghi log, không gửi); <see cref="OutboxEmailSender"/> ghi vào bảng
-/// <c>email_outbox</c> và sẽ thành bản mặc định khi worker có mặt.
+/// Bản mặc định hiện tại là <see cref="OutboxEmailSender"/> (ghi vào bảng <c>email_outbox</c> để <see cref="EmailOutboxWorker"/> gửi sau commit);
+/// <see cref="LoggingEmailSender"/> chỉ là bản dự phòng/test ghi log khi cần tắt gửi thật.
 /// </summary>
 public interface IEmailSender
 {

@@ -14,6 +14,7 @@ public static class NotificationsExtensions
     {
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<INotificationService, NotificationService>();
+        services.TryAddScoped<INotificationReadService, NotificationReadService>();
         services.TryAddScoped<IEmailSender, OutboxEmailSender>();
 
         services.TryAddSingleton<ISecretProtector, AesGcmSecretProtector>();

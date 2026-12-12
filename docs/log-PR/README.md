@@ -96,6 +96,7 @@ Dùng mã D-xx tiếp theo trong `docs/phu-luc-b-*.md`; thêm cả dòng vào Ph
 
 | PR | Loại | Tiêu đề | Ngày | Trạng thái | Log |
 | --- | --- | --- | --- | --- | --- |
+| #51 | feat | [Ngày 13 Role A, BE-111, BE-110] Triển khai API & WPF cho thông báo (#46–#48) và giờ mở cửa công khai (#49) | 12/12/2026 | Draft | [PR-51.md](PR-51.md) |
 | #50 | fix | [Ngày 13 Role C] Sửa 3 test locale ngày, hiện '—' thay 0/5 giả khi nợ phạt 409 và chạy xanh toàn bộ test | 12/12/2026 | Draft | [PR-50.md](PR-50.md) |
 | #49 | feat | [BE-104] Hoàn thiện verify-otp (#4), reset-password (#5) và nối Quên mật khẩu WPF | 12/12/2026 | Review | [PR-49.md](PR-49.md) |
 | #48 | feat | [BE-210] Triển khai upload ảnh bìa sách (#52 POST /api/books/{id}/cover) và khóa sửa bản sao lẻ khi bật API | 12/12/2026 | Review | [PR-48.md](PR-48.md) |

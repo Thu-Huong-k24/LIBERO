@@ -56,10 +56,10 @@
 | 43 | PUT | `/api/admin/config` | Admin | SDD | UpdateSystemConfigRequest | SystemConfigDto | 400; 403 | 3 | Đã triển khai |  |
 | 44 | POST | `/api/admin/config/smtp-test` | Admin | SDD | — (không body) | 200 trống | 401; 403; 502 SMTP_TEST_FAILED | 3 | Đã triển khai | D-15 |
 | 45 | GET | `/api/admin/audit-logs` | Admin | SDD | PagedQuery | PagedResult<AuditLogDto> | 401; 403 | 3 | Đã triển khai | D-16 |
-| 46 | GET | `/api/notifications` | All | SDD | NotificationQuery | NotificationListDto | 401 | 2 | Chưa triển khai | D-17 |
-| 47 | PUT | `/api/notifications/{id}/read` | All | SDD | — | 200 trống | 401; 404 | 2 | Chưa triển khai |  |
-| 48 | PUT | `/api/notifications/read-all` | All | SDD | — | 200 trống | 401 | 2 | Chưa triển khai |  |
-| 49 | GET | `/api/public/opening-hours` | Public | ĐỀ XUẤT | — | LibraryHoursDto | — | 3 | Chưa triển khai | D-13 |
+| 46 | GET | `/api/notifications` | All | SDD | NotificationQuery | NotificationListDto | 401 | 2 | Đã triển khai | D-17 |
+| 47 | PUT | `/api/notifications/{id}/read` | All | SDD | — | 200 trống | 401; 404 | 2 | Đã triển khai |  |
+| 48 | PUT | `/api/notifications/read-all` | All | SDD | — | 200 trống | 401 | 2 | Đã triển khai |  |
+| 49 | GET | `/api/public/opening-hours` | Public | ĐỀ XUẤT | — | LibraryHoursDto | — | 3 | Đã triển khai | D-13 |
 | 50 | GET | `/api/books/inventory/stats` | Librarian | ĐỀ XUẤT | — | InventoryStatsDto | 401; 403 | 1 | Đã triển khai | D-07 |
 | 51 | GET | `/api/books/{id}/loans` | Librarian | ĐỀ XUẤT | PagedQuery | PagedResult<LoanDto> | 401; 403; 404 | 2 | Chưa triển khai | D-21 |
 | 52 | POST | `/api/books/{id}/cover` | Librarian | ĐỀ XUẤT | (multipart `file`) | BookDetailDto | 400 (loại/ >5 MB); 401; 403; 404 | 2 | Đã triển khai | D-08 |
