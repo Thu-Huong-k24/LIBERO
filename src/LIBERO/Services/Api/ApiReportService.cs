@@ -1,4 +1,3 @@
-using System.Globalization;
 using LIBERO.Contracts.Dashboard;
 using LIBERO.Contracts.Reports;
 using LIBERO.Models;
@@ -73,17 +72,16 @@ public sealed class ApiReportService(ApiClient api) : IReportService
         if (admin is null)
             return ServiceResult<AdminOverview>.Fail(InvalidResponseMessage);
 
-        var (readers, readersErr) = await FetchRoleCountAsync(ContractRole.Reader, cancellationToken);
-        if (readersErr is not null)
-            return readersErr;
+        var readersTask = FetchRoleCountAsync(ContractRole.Reader, cancellationToken);
+        var librariansTask = FetchRoleCountAsync(ContractRole.Librarian, cancellationToken);
+        var adminsTask = FetchRoleCountAsync(ContractRole.Admin, cancellationToken);
+        await Task.WhenAll(readersTask, librariansTask, adminsTask);
 
-        var (librarians, librariansErr) = await FetchRoleCountAsync(ContractRole.Librarian, cancellationToken);
-        if (librariansErr is not null)
-            return librariansErr;
-
-        var (admins, adminsErr) = await FetchRoleCountAsync(ContractRole.Admin, cancellationToken);
-        if (adminsErr is not null)
-            return adminsErr;
+        var (readers, readersErr) = readersTask.Result;
+        var (librarians, librariansErr) = librariansTask.Result;
+        var (admins, adminsErr) = adminsTask.Result;
+        if ((readersErr ?? librariansErr ?? adminsErr) is { } roleErr)
+            return roleErr;
 
         var months = (admin.MonthlyTrend ?? [])
             .OrderBy(m => m.Year)
