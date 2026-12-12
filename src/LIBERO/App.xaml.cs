@@ -52,12 +52,13 @@ public partial class App : Application
         var reservations = ServiceSelector.Pick<IReservationService>("Reservations", apiOptions.UseReservations, () => new MockReservationService(), api: () => new ApiReservationService(api));
         var settings = ServiceSelector.Pick<ISystemSettingsService>("Config", apiOptions.UseConfig, () => new MockSystemSettingsService(), api: () => new ApiSystemSettingsService(api));
         var auditLogs = ServiceSelector.Pick<IAuditLogService>("Config", apiOptions.UseConfig, () => new MockAuditLogService(), api: () => new ApiAuditLogService(api));
+        var reports = ServiceSelector.Pick<IReportService>("Reports", apiOptions.UseReports, () => new MockReportService(), api: () => new ApiReportService(api));
 
         INavigationService? navigation = null;
         var pageFactory = new PageFactory(
             session, toasts, dialogs, books, loans, users,
             reservations, favorites, new CsvBookExportService(), new FileDialogService(),
-            new MockReportService(), new CsvReportExportService(), auditLogs, settings, () => navigation!,
+            reports, new CsvReportExportService(), auditLogs, settings, () => navigation!,
             // Có nhóm nào nối API thật thì dùng giờ máy; toàn mock thì dùng đồng hồ của dữ liệu mẫu để số liệu mock nhất quán.
             apiOptions.AnyEnabled ? SystemClock.Instance : MockClock.Instance);
         navigation = new NavigationService(pageFactory);

@@ -28,7 +28,7 @@ public static class ApiFoundationTests
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     private static readonly string[] AllFlags =
-        ["UseAuth", "UseCatalog", "UseBooks", "UseReservations", "UseLoans", "UseUsers", "UseConfig"];
+        ["UseAuth", "UseCatalog", "UseBooks", "UseReservations", "UseLoans", "UseUsers", "UseConfig", "UseReports"];
 
     public static void RunAll()
     {
