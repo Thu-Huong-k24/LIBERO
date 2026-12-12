@@ -22,8 +22,7 @@ public sealed record AuthResult(bool Success, string? ErrorMessage = null, Authe
 public sealed record RegistrationRequest(string FullName, string Email, string Phone, string IdNumber, string Password);
 
 /// <summary>
-/// Hợp đồng xác thực phía giao diện. Hiện chỉ có bản mock (MockAuthService); khi backend sẵn sàng sẽ
-/// thêm bản gọi API mà không phải sửa ViewModel/View.
+/// Hợp đồng xác thực phía giao diện (đăng nhập, đăng ký, khôi phục mật khẩu 3 bước).
 /// </summary>
 public interface IAuthService
 {
@@ -36,5 +35,5 @@ public interface IAuthService
 
     Task<AuthResult> VerifyOtpAsync(string email, string otp, CancellationToken cancellationToken = default);
 
-    Task<AuthResult> ResetPasswordAsync(string email, string newPassword, CancellationToken cancellationToken = default);
+    Task<AuthResult> ResetPasswordAsync(string email, string otp, string newPassword, CancellationToken cancellationToken = default);
 }

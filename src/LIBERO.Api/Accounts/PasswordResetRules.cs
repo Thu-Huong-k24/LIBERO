@@ -2,8 +2,10 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using LIBERO.Api.Data.Entities;
+using LIBERO.Api.Middleware;
 using LIBERO.Api.Notifications;
 using LIBERO.Api.Persistence;
+using LIBERO.Contracts.Auth;
 using LIBERO.Contracts.Common;
 
 namespace LIBERO.Api.Accounts;
@@ -35,6 +37,10 @@ public static partial class PasswordResetRules
     public const string EmailNotFoundMessage = "Email không tồn tại trong hệ thống.";
     public const string InvalidOtpMessage = "Mã OTP không đúng hoặc đã hết hạn.";
     public const string OtpEmailSubject = "Mã OTP khôi phục mật khẩu LIBERO";
+
+    internal static ApiException InvalidOtp()
+        => new(StatusCodes.Status400BadRequest, InvalidOtpMessage, ApiErrorCodes.InvalidOtp,
+            new Dictionary<string, string[]> { [nameof(VerifyOtpRequest.Otp)] = [InvalidOtpMessage] });
 
     [GeneratedRegex(ValidationLimits.OtpPattern)]
     private static partial Regex OtpRegex();

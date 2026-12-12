@@ -44,4 +44,28 @@ public sealed class AuthController(
         await forgotPassword.RequestAsync(request, ct);
         return Ok();
     }
+
+    /// <summary>
+    /// Xác thực mã OTP khôi phục mật khẩu (CONTRACT_MAPPING #4, UC-03, FR-AUTH-07, BR-31, D-11):
+    /// kiểm OTP chưa hết hạn, còn lượt thử (&lt; 5 lần sai), không tiêu thụ OTP. Công khai, giới hạn tần suất theo IP.
+    /// </summary>
+    [HttpPost("verify-otp")]
+    [EnableRateLimiting(RateLimitPolicies.PublicAuth)]
+    public async Task<IActionResult> VerifyOtp([FromBody] VerifyOtpRequest request, CancellationToken ct)
+    {
+        await forgotPassword.VerifyOtpAsync(request, ct);
+        return Ok();
+    }
+
+    /// <summary>
+    /// Đặt lại mật khẩu mới bằng OTP hợp lệ (CONTRACT_MAPPING #5, UC-03, FR-AUTH-07, BR-31, BR-36, D-11):
+    /// kiểm lại OTP, tiêu thụ OTP một lần, cập nhật mật khẩu và ghi Audit Log. Công khai, giới hạn tần suất theo IP.
+    /// </summary>
+    [HttpPost("reset-password")]
+    [EnableRateLimiting(RateLimitPolicies.PublicAuth)]
+    public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request, CancellationToken ct)
+    {
+        await forgotPassword.ResetPasswordAsync(request, ct);
+        return Ok();
+    }
 }

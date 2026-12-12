@@ -72,9 +72,11 @@ public sealed class MockAuthService : IAuthService
             : AuthResult.Fail("Mã OTP không đúng hoặc đã hết hạn.");
     }
 
-    public async Task<AuthResult> ResetPasswordAsync(string email, string newPassword, CancellationToken cancellationToken = default)
+    public async Task<AuthResult> ResetPasswordAsync(string email, string otp, string newPassword, CancellationToken cancellationToken = default)
     {
         await Task.Delay(Latency, cancellationToken);
-        return AuthResult.Ok();
+        return otp.Trim() == DemoOtp
+            ? AuthResult.Ok()
+            : AuthResult.Fail("Mã OTP không đúng hoặc đã hết hạn.");
     }
 }
