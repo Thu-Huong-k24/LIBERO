@@ -282,6 +282,19 @@ public sealed class ApiLoanService(ApiClient api, IBookService books) : ILoanSer
         return ServiceResult<IReadOnlyList<FineItem>>.Ok(items);
     }
 
+    public async Task<ServiceResult<int>> GetMaxActiveLoansAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await api.GetAsync<DashboardDto>("api/dashboard", cancellationToken);
+        if (!result.IsSuccess)
+            return result.Failure!.ToServiceResult<int>();
+
+        var reader = result.Value?.Reader;
+        if (reader is null)
+            return ServiceResult<int>.Fail("Máy chủ trả về dữ liệu tổng quan độc giả không hợp lệ. Vui lòng thử lại.");
+
+        return ServiceResult<int>.Ok(reader.MaxLoans);
+    }
+
     // ===== Trả sách (#34, #35) & Gia hạn (#37) =====
 
     public async Task<ServiceResult<Loan>> FindActiveLoanAsync(string code, CancellationToken cancellationToken = default)

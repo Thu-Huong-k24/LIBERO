@@ -390,6 +390,12 @@ public sealed class MockLoanService : ILoanService
         return ServiceResult<IReadOnlyList<FineItem>>.Ok(items);
     }
 
+    public async Task<ServiceResult<int>> GetMaxActiveLoansAsync(CancellationToken cancellationToken = default)
+    {
+        await Task.Delay(Latency, cancellationToken);
+        return ServiceResult<int>.Ok(LoanPolicy.MaxActiveLoans);
+    }
+
     private static FineItem NewMockFineItem(Loan loan, string id, string reason, decimal amount, DateTime createdAt) => new()
     {
         Id = id,
