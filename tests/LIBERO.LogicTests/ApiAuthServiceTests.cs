@@ -40,7 +40,8 @@ public static class ApiAuthServiceTests
         MalformedResponses();
         ProfileFetch();
         Register();
-        NotConnectedMethods();
+        PasswordResetFlow();
+        ForgotPasswordViewModelIntegration();
         LoginFormIntegration();
         FlagSelection();
     }
@@ -514,25 +515,122 @@ public static class ApiAuthServiceTests
         form.ConfirmPassword = "Mat khau 1!";
     }
 
-    // ---------- Phương thức chưa nối ----------
+    // ---------- BE-104 · Quên mật khẩu 3 bước (#3, #4, #5) ----------
 
-    private static void NotConnectedMethods()
+    private static void PasswordResetFlow()
     {
-        Group("FE-101 · Phương thức chưa có endpoint trả thất bại rõ ràng");
+        Group("BE-104 · Quên mật khẩu (#3 forgot-password, #4 verify-otp, #5 reset-password)");
 
-        var stub = RespondJson(HttpStatusCode.OK, Ok(1, ContractRole.Reader));
-        var (service, _, _) = NewService(stub);
+        var emptyOk = new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));
+        var (service, _, _) = NewService(emptyOk);
 
-        var results = new[]
+        var r1 = Await(service.RequestPasswordResetAsync("  user@uit.edu.vn "));
+        var r2 = Await(service.VerifyOtpAsync(" user@uit.edu.vn ", " 123456 "));
+        var r3 = Await(service.ResetPasswordAsync(" user@uit.edu.vn ", " 123456 ", "  MatKhauMoi  "));
+
+        Check(r1.Success && r2.Success && r3.Success, "cả 3 bước thành công với HTTP 200 rỗng");
+        Eq(3, emptyOk.Requests.Count, "gọi đúng 3 request HTTP");
+        Eq("/api/auth/forgot-password", emptyOk.Requests[0].RequestUri!.AbsolutePath, "route #3");
+        Eq("/api/auth/verify-otp", emptyOk.Requests[1].RequestUri!.AbsolutePath, "route #4");
+        Eq("/api/auth/reset-password", emptyOk.Requests[2].RequestUri!.AbsolutePath, "route #5");
+
+        using (var d1 = JsonDocument.Parse(emptyOk.Bodies[0]))
+            Eq("user@uit.edu.vn", d1.RootElement.GetProperty("email").GetString()!, "#3 cắt khoảng trắng email");
+        using (var d2 = JsonDocument.Parse(emptyOk.Bodies[1]))
         {
-            Await(service.RequestPasswordResetAsync("a@b.vn")),
-            Await(service.VerifyOtpAsync("a@b.vn", "123456")),
-            Await(service.ResetPasswordAsync("a@b.vn", "mk12345678"))
-        };
+            Eq("user@uit.edu.vn", d2.RootElement.GetProperty("email").GetString()!, "#4 cắt khoảng trắng email");
+            Eq("123456", d2.RootElement.GetProperty("otp").GetString()!, "#4 cắt khoảng trắng otp");
+        }
+        using (var d3 = JsonDocument.Parse(emptyOk.Bodies[2]))
+        {
+            Eq("user@uit.edu.vn", d3.RootElement.GetProperty("email").GetString()!, "#5 cắt khoảng trắng email");
+            Eq("123456", d3.RootElement.GetProperty("otp").GetString()!, "#5 gửi kèm otp");
+            Eq("  MatKhauMoi  ", d3.RootElement.GetProperty("newPassword").GetString()!, "#5 giữ nguyên văn mật khẩu mới");
+        }
 
-        Check(results.All(r => !r.Success && r.ErrorMessage == ApiAuthService.NotConnectedMessage),
-            "quên mật khẩu/OTP/đặt lại mật khẩu: thất bại kèm hướng dẫn tắt cờ, không giả thành công");
-        Eq(0, stub.Requests.Count, "không gọi API cho các phương thức chưa có endpoint");
+        // Lỗi 404, 400 INVALID_OTP, 400 VALIDATION_FAILED, 429, mất mạng
+        var (notFound, _, _) = NewService(RespondJson(HttpStatusCode.NotFound, Error(404, "Email không tồn tại trong hệ thống.")));
+        var nf = Await(notFound.RequestPasswordResetAsync("a@b.vn"));
+        Check(!nf.Success && nf.ErrorMessage == "Email không tồn tại trong hệ thống.", "404: giữ nguyên thông báo email không tồn tại");
+
+        var (badOtp, _, _) = NewService(RespondJson(HttpStatusCode.BadRequest,
+            Error(400, "Mã OTP không đúng hoặc đã hết hạn.", ApiErrorCodes.InvalidOtp,
+                new Dictionary<string, string[]> { ["Otp"] = ["Mã OTP không đúng hoặc đã hết hạn."] })));
+        var bo = Await(badOtp.VerifyOtpAsync("a@b.vn", "000000"));
+        Check(!bo.Success && bo.ErrorMessage == "Mã OTP không đúng hoặc đã hết hạn.", "400 INVALID_OTP: hiện thông báo OTP sai/hết hạn");
+
+        var (weakPass, _, _) = NewService(RespondJson(HttpStatusCode.BadRequest,
+            Error(400, "Dữ liệu không hợp lệ.", ApiErrorCodes.ValidationFailed,
+                new Dictionary<string, string[]> { ["NewPassword"] = ["Mật khẩu tối thiểu 8 ký tự."] })));
+        var wp = Await(weakPass.ResetPasswordAsync("a@b.vn", "123456", "123"));
+        Check(!wp.Success && wp.ErrorMessage == "Mật khẩu tối thiểu 8 ký tự.", "400 VALIDATION_FAILED: ưu tiên thông báo FieldErrors");
+
+        var (rateLimited, _, _) = NewService(RespondJson(HttpStatusCode.TooManyRequests, Error(429, "Quá nhiều yêu cầu.")));
+        var rl = Await(rateLimited.VerifyOtpAsync("a@b.vn", "123456"));
+        Check(!rl.Success && rl.ErrorMessage is { Length: > 0 }, "429: trả thất bại rõ ràng");
+
+        var (offline, _, _) = NewService(Throw(new HttpRequestException("offline")));
+        var off = Await(offline.ResetPasswordAsync("a@b.vn", "123456", "MatKhauMoi@1"));
+        Check(!off.Success && off.ErrorMessage == ApiFailure.NetworkMessage, "mất mạng: trả NetworkMessage");
+    }
+
+    private static void ForgotPasswordViewModelIntegration()
+    {
+        Group("BE-104 · ForgotPasswordViewModel nối API & ẩn gợi ý OTP mẫu");
+
+        var savedDemo = AppConfig.IsDemoMode;
+        try
+        {
+            AppConfig.IsDemoMode = true;
+
+            var stub = new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));
+            var (apiAuth, _, _) = NewService(stub);
+
+            var apiVm = new ForgotPasswordViewModel(apiAuth);
+            var mockVm = new ForgotPasswordViewModel(new MockAuthService());
+            Check(!apiVm.ShowDemoOtpHint, "dùng ApiAuthService (Api:UseAuth=true): ẩn gợi ý mã OTP mẫu");
+            Check(mockVm.ShowDemoOtpHint, "dùng MockAuthService: vẫn hiện gợi ý mã OTP mẫu");
+
+            var completed = false;
+            apiVm.Completed += () => completed = true;
+
+            // Bước 1 -> Bước 2
+            apiVm.Email = "reader@uit.edu.vn";
+            apiVm.SendOtpCommand.Execute(null);
+            V.WaitFor(() => apiVm.IsStep2);
+
+            // Bước 2 -> Bước 3
+            apiVm.Otp = "654321";
+            apiVm.VerifyOtpCommand.Execute(null);
+            V.WaitFor(() => apiVm.IsStep3);
+
+            // Bước 3 -> Hoàn tất, gửi đúng Email + Otp + NewPassword
+            apiVm.NewPassword = "NewPassword@1";
+            apiVm.ConfirmPassword = "NewPassword@1";
+            apiVm.ResetPasswordCommand.Execute(null);
+            V.WaitFor(() => completed);
+
+            Eq(3, stub.Requests.Count, "VM đi trọn 3 bước gọi đủ 3 API");
+            using var resetJson = JsonDocument.Parse(stub.Bodies[2]);
+            Eq("reader@uit.edu.vn", resetJson.RootElement.GetProperty("email").GetString()!, "reset gửi email đúng");
+            Eq("654321", resetJson.RootElement.GetProperty("otp").GetString()!, "reset gửi otp từ bước 2");
+            Eq("NewPassword@1", resetJson.RootElement.GetProperty("newPassword").GetString()!, "reset gửi mật khẩu mới");
+
+            // API trả lỗi ở bước 2 -> hiện GeneralError, giữ nguyên ở bước 2
+            var (failApi, _, _) = NewService(RespondJson(HttpStatusCode.BadRequest,
+                Error(400, "Mã OTP không đúng hoặc đã hết hạn.", ApiErrorCodes.InvalidOtp,
+                    new Dictionary<string, string[]> { ["Otp"] = ["Mã OTP không đúng hoặc đã hết hạn."] })));
+            var failVm = new ForgotPasswordViewModel(failApi) { Email = "a@b.vn" };
+            failVm.GetType(); // giữ tham chiếu
+            failVm.SendOtpCommand.Execute(null);
+            V.WaitFor(() => failVm.HasGeneralError);
+            Eq("Mã OTP không đúng hoặc đã hết hạn.", failVm.GeneralError, "lỗi API hiện vào GeneralError");
+            Check(failVm.IsStep1, "bước 1 thất bại không chuyển sang bước 2");
+        }
+        finally
+        {
+            AppConfig.IsDemoMode = savedDemo;
+        }
     }
 
     // ---------- Form đăng nhập ----------

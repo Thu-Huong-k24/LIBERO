@@ -18,6 +18,7 @@ public static class AuditActions
     // Bảo mật
     public const string PasswordChanged = "Đổi mật khẩu";
     public const string PasswordChangeFailed = "Đổi mật khẩu thất bại";
+    public const string PasswordReset = "Đặt lại mật khẩu";
 
     // Cấu hình
     public const string ConfigChanged = "Đổi cấu hình";
