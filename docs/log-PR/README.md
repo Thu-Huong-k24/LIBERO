@@ -96,6 +96,7 @@ Dùng mã D-xx tiếp theo trong `docs/phu-luc-b-*.md`; thêm cả dòng vào Ph
 
 | PR | Loại | Tiêu đề | Ngày | Trạng thái | Log |
 | --- | --- | --- | --- | --- | --- |
+| #46 | feat | [Role C, BE-307 nối UI] Tăng cường kiểm tra dữ liệu dashboard/báo cáo WPF, mở rộng test LogicHarness và giải quyết conflict sau PR #45 | 12/12/2026 | Review | [PR-46.md](PR-46.md) |
 | #45 | feat | [Role C, BE-307 nối UI] Thêm ApiReportService, cờ Api:UseReports và thay fallback mock trên 3 dashboard WPF | 12/12/2026 | Draft | [PR-45.md](PR-45.md) |
 | #44 | feat | [BE-104 phần 11/12] Quy tắc OTP và endpoint POST /api/auth/forgot-password | 11/12/2026 | Review | [PR-44.md](PR-44.md) |
 | #37 | fix | [FE-105, FE-101] Hiển thị mã người dùng (mã thẻ) và CCCD/thẻ SV trên WPF; báo mã khi đăng ký; kế hoạch phần còn lại | 11/12/2026 | Review | [PR-37.md](PR-37.md) |
