@@ -9,9 +9,10 @@ using BookSummaryDto = LIBERO.Contracts.Books.BookSummaryDto;
 using CategoryDto = LIBERO.Contracts.Books.CategoryDto;
 using ContractCopyCondition = LIBERO.Contracts.Books.CopyCondition;
 using ContractCopyStatus = LIBERO.Contracts.Books.CopyStatus;
-using DashboardDto = LIBERO.Contracts.Dashboard.DashboardDto;
 using ContractPagedBooks = LIBERO.Contracts.Common.PagedResult<LIBERO.Contracts.Books.BookSummaryDto>;
+using ContractRole = LIBERO.Contracts.Users.UserRole;
 using CreateBookRequest = LIBERO.Contracts.Books.CreateBookRequest;
+using DashboardDto = LIBERO.Contracts.Dashboard.DashboardDto;
 using InventoryStatsDto = LIBERO.Contracts.Books.InventoryStatsDto;
 using UiPagedBooks = LIBERO.Models.PagedResult<LIBERO.Models.Book>;
 using UpdateBookRequest = LIBERO.Contracts.Books.UpdateBookRequest;
@@ -20,7 +21,7 @@ namespace LIBERO.Services.Api;
 
 /// <summary>
 /// Adapter <see cref="IBookService"/> gọi <c>LIBERO.Api</c>.
-/// FE-201/FE-203: nối tìm kiếm/lọc phân trang (<c>GET /api/books/search</c>), thể loại (<c>GET /api/categories</c>),
+/// FE-201/FE-203/BE-307: nối tìm kiếm/lọc phân trang (<c>GET /api/books/search</c>), thể loại (<c>GET /api/categories</c>),
 /// chi tiết (<c>GET /api/books/{id}</c>), tra cứu ISBN/Barcode (<c>GET /api/books/lookup</c>), thêm sách (<c>POST /api/books</c>),
 /// sửa sách / nhập thêm bản sao (<c>PUT /api/books/{id}</c>), thống kê tồn kho (<c>GET /api/books/inventory/stats</c>),
 /// sách sắp hết kho và sách mới nhập trên dashboard (<c>GET /api/dashboard</c>, BE-307).
@@ -32,6 +33,7 @@ public sealed class ApiBookService(
     TimeProvider? timeProvider = null) : IBookService
 {
     public const int MaxPageSize = 100;
+    public const string InvalidDashboardResponseMessage = "Máy chủ trả về dữ liệu dashboard không hợp lệ. Vui lòng thử lại.";
     private static readonly TimeSpan CategoryCacheTtl = TimeSpan.FromMinutes(5);
 
     private readonly ApiClient _api = api ?? throw new ArgumentNullException(nameof(api));
@@ -157,11 +159,11 @@ public sealed class ApiBookService(
         if (!result.IsSuccess)
             return result.Failure!.ToServiceResult<IReadOnlyList<Book>>();
 
-        var lowStock = result.Value?.Librarian?.LowStockBooks;
-        if (lowStock is null)
-            return ServiceResult<IReadOnlyList<Book>>.Fail("Máy chủ trả về danh sách sách sắp hết không hợp lệ. Vui lòng thử lại.");
+        var dto = result.Value;
+        if (dto is null || dto.Role != ContractRole.Librarian || dto.Librarian?.LowStockBooks is null)
+            return ServiceResult<IReadOnlyList<Book>>.Fail(InvalidDashboardResponseMessage);
 
-        var books = lowStock
+        var books = dto.Librarian.LowStockBooks
             .Select(MapBook)
             .Where(b => b.AvailableCopies <= maxAvailable)
             .ToList();
@@ -346,11 +348,11 @@ public sealed class ApiBookService(
         if (!result.IsSuccess)
             return result.Failure!.ToServiceResult<IReadOnlyList<Book>>();
 
-        var arrivals = result.Value?.Reader?.NewArrivals;
-        if (arrivals is null)
-            return ServiceResult<IReadOnlyList<Book>>.Fail("Máy chủ trả về danh sách sách mới nhập không hợp lệ. Vui lòng thử lại.");
+        var dto = result.Value;
+        if (dto is null || dto.Role != ContractRole.Reader || dto.Reader?.NewArrivals is null)
+            return ServiceResult<IReadOnlyList<Book>>.Fail(InvalidDashboardResponseMessage);
 
-        var books = arrivals
+        var books = dto.Reader.NewArrivals
             .Take(count)
             .Select(MapBook)
             .ToList();
