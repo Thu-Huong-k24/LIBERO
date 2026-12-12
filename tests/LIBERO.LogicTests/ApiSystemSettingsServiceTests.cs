@@ -298,6 +298,7 @@ public static class ApiSystemSettingsServiceTests
         var errorVm = new SystemConfigViewModel(failing, new MockAuditLogService(), new Phase7VmTests.FakeDialogs(), new Phase7VmTests.FakeToasts());
         Phase7VmTests.WaitIdle(() => errorVm.IsLoading);
         Check(errorVm.HasError, "API lỗi 500: màn Cấu hình ở trạng thái lỗi, không hiện số liệu mặc định như thể của server");
+        LoanPolicy.ResetDefaults();
     }
 
     // ---------- Cờ ----------

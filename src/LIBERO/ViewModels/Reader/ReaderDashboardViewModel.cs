@@ -28,6 +28,7 @@ public sealed class ReaderDashboardViewModel : AsyncPageViewModelBase
 
     private string _heroKeyword = string.Empty;
     private int _activeLoans;
+    private int _maxLoans = LoanPolicy.MaxActiveLoans;
     private int _dueSoon;
     private int _overdue;
     private int _activeReservations;
@@ -101,7 +102,7 @@ public sealed class ReaderDashboardViewModel : AsyncPageViewModelBase
         set => SetProperty(ref _heroKeyword, value);
     }
 
-    public string ActiveLoansText => $"{_activeLoans} / {LoanPolicy.MaxActiveLoans}";
+    public string ActiveLoansText => $"{_activeLoans} / {_maxLoans}";
 
     public string DueSoonText => _dueSoon.ToString();
 
@@ -123,8 +124,11 @@ public sealed class ReaderDashboardViewModel : AsyncPageViewModelBase
         var loansTask = _loans.GetLoansAsync(new LoanQuery(BorrowerId: userId, PageSize: 200), cancellationToken);
         var reservationsTask = _reservations.GetReservationsAsync(userId, new ReservationQuery(), cancellationToken);
         var featuredTask = _books.GetFeaturedBooksAsync(5, cancellationToken);
-        await Task.WhenAll(loansTask, reservationsTask, featuredTask);
+        var maxLoansTask = _loans.GetMaxActiveLoansAsync(cancellationToken);
+        await Task.WhenAll(loansTask, reservationsTask, featuredTask, maxLoansTask);
         cancellationToken.ThrowIfCancellationRequested();
+
+        _maxLoans = maxLoansTask.Result.ValueOrThrow();
 
         var now = _clock.Now;
         var rows = loansTask.Result.ValueOrThrow().Items

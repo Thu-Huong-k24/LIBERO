@@ -28,6 +28,7 @@ public sealed class MyLoansViewModel : AsyncPageViewModelBase
 
     private List<LoanRowViewModel> _all = new();
     private List<FineRowViewModel> _allFines = new();
+    private int _maxLoans = LoanPolicy.MaxActiveLoans;
     private string _keyword = string.Empty;
     private int _selectedTab;
 
@@ -104,7 +105,7 @@ public sealed class MyLoansViewModel : AsyncPageViewModelBase
     public bool IsFineTab => SelectedTab == 2;
 
     public string RulesText =>
-        $"Mượn tối đa {LoanPolicy.MaxActiveLoans} cuốn · {LoanPolicy.LoanDays} ngày · gia hạn {LoanPolicy.MaxRenewals} lần (+{LoanPolicy.RenewDays} ngày)";
+        $"Mượn tối đa {_maxLoans} cuốn · {LoanPolicy.LoanDays} ngày · gia hạn {LoanPolicy.MaxRenewals} lần (+{LoanPolicy.RenewDays} ngày)";
 
     public string ActiveTabText => $"Đang mượn ({_all.Count(l => l.DisplayStatus != LoanDisplayStatus.Returned)})";
 
@@ -151,9 +152,11 @@ public sealed class MyLoansViewModel : AsyncPageViewModelBase
         var loansTask = _loans.GetLoansAsync(new LoanQuery(BorrowerId: userId, PageSize: 200), cancellationToken);
         var checksTask = _loans.GetRenewalChecksAsync(userId, cancellationToken);
         var finesTask = _loans.GetMyFinesAsync(userId, cancellationToken);
-        await Task.WhenAll(loansTask, checksTask, finesTask);
+        var maxLoansTask = _loans.GetMaxActiveLoansAsync(cancellationToken);
+        await Task.WhenAll(loansTask, checksTask, finesTask, maxLoansTask);
         cancellationToken.ThrowIfCancellationRequested();
 
+        _maxLoans = maxLoansTask.Result.ValueOrThrow();
         var checks = checksTask.Result.ValueOrThrow();
         _all = loansTask.Result.ValueOrThrow().Items
             .Select(l => new LoanRowViewModel(l, _clock.Now, checks.TryGetValue(l.Id, out var check) ? check : null))
@@ -225,6 +228,7 @@ public sealed class MyLoansViewModel : AsyncPageViewModelBase
         Replace(HistoryRows, visible.Where(l => l.DisplayStatus == LoanDisplayStatus.Returned).OrderByDescending(l => l.Loan.ReturnDate));
         Replace(FineRows, visibleFines);
 
+        OnPropertyChanged(nameof(RulesText));
         OnPropertyChanged(nameof(ActiveTabText));
         OnPropertyChanged(nameof(HistoryTabText));
         OnPropertyChanged(nameof(FineTabText));

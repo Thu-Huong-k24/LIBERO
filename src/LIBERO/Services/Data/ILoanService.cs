@@ -40,4 +40,7 @@ public interface ILoanService
 
     /// <summary>Danh sách khoản phạt đã ghi nhận của độc giả đang đăng nhập (tách riêng từng khoản thay vì gộp theo phiếu).</summary>
     Task<ServiceResult<IReadOnlyList<FineItem>>> GetMyFinesAsync(string userId, CancellationToken cancellationToken = default);
+
+    /// <summary>Số sách tối đa được mượn đồng thời theo cấu hình hiện hành.</summary>
+    Task<ServiceResult<int>> GetMaxActiveLoansAsync(CancellationToken cancellationToken = default);
 }

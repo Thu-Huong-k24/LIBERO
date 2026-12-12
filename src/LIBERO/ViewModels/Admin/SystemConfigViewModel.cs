@@ -174,6 +174,7 @@ public sealed class SystemConfigViewModel : PagedPageViewModelBase
     private void LoadDraft(SystemSettings source)
     {
         _draft = source.Clone();
+        LoanPolicy.Apply(source);
         MaxLoansText = source.MaxActiveLoans.ToString();
         LoanDaysText = source.LoanDays.ToString();
         FineRateText = ((long)source.FinePerDay).ToString();
@@ -225,6 +226,7 @@ public sealed class SystemConfigViewModel : PagedPageViewModelBase
             }
 
             _draft = settings;
+            LoanPolicy.Apply(settings);
             _toasts.Show(result.Message ?? "Đã lưu tham số nghiệp vụ.", ToastKind.Success, "Cấu hình hệ thống");
             StartLoad();
         }
@@ -255,6 +257,10 @@ public sealed class SystemConfigViewModel : PagedPageViewModelBase
         current.FinePerDay = defaults.FinePerDay;
         current.ReservationHoldHours = defaults.ReservationHoldHours;
         var result = await _settings.SaveBusinessAsync(current);
+        if (result.Success)
+        {
+            LoanPolicy.Apply(current);
+        }
         _toasts.Show(result.Message ?? (result.Success ? "Đã khôi phục mặc định." : "Không thể khôi phục."), result.Success ? ToastKind.Success : ToastKind.Warning, "Cấu hình hệ thống");
         MaxLoansText = string.Empty;
         BusinessError = string.Empty;

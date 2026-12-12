@@ -19,6 +19,7 @@ using BookLookupResultDto = LIBERO.Contracts.Books.BookLookupResultDto;
 using BookSummaryDto = LIBERO.Contracts.Books.BookSummaryDto;
 using DashboardDto = LIBERO.Contracts.Dashboard.DashboardDto;
 using LibrarianDashboardDto = LIBERO.Contracts.Dashboard.LibrarianDashboardDto;
+using ReaderDashboardDto = LIBERO.Contracts.Dashboard.ReaderDashboardDto;
 using ReservationDto = LIBERO.Contracts.Reservations.ReservationDto;
 using ContractCopyCondition = LIBERO.Contracts.Books.CopyCondition;
 using ContractCopyStatus = LIBERO.Contracts.Books.CopyStatus;
@@ -1133,6 +1134,22 @@ public static class ApiLoanServiceTests
         var (svc, _, _) = Create(req =>
         {
             var path = req.RequestUri!.PathAndQuery;
+            if (path == "/api/dashboard")
+            {
+                return Json(HttpStatusCode.OK, new DashboardDto
+                {
+                    Role = LIBERO.Contracts.Users.UserRole.Reader,
+                    Reader = new ReaderDashboardDto
+                    {
+                        ActiveLoanCount = 1,
+                        MaxLoans = 2,
+                        ActiveReservationCount = 0,
+                        UnpaidFineAmount = 415_000m,
+                        DueSoonLoans = Array.Empty<LoanDto>(),
+                        NewArrivals = Array.Empty<BookSummaryDto>()
+                    }
+                });
+            }
             if (path.StartsWith("/api/loans/mine", StringComparison.Ordinal))
                 return Json(HttpStatusCode.OK, new ContractPagedLoans { Items = [loan], Page = 1, PageSize = 100, TotalCount = 1 });
             if (path.StartsWith("/api/fines/mine", StringComparison.Ordinal))
@@ -1164,11 +1181,40 @@ public static class ApiLoanServiceTests
 
         Eq(2, vm.FineRows.Count, "hiển thị 2 dòng phạt riêng biệt cho cùng phiếu TX-2401");
         Eq("Tiền phạt (2)", vm.FineTabText, "nhãn tab đếm đủ 2 khoản phạt");
+        Check(vm.RulesText.Contains("tối đa 2 cuốn"), "MyLoansViewModel đồng bộ MaxBooks = 2 từ /api/dashboard");
         Check(vm.FineRows.All(r => r.Id == "TX-2401" && r.Title == "Clean Architecture" && r.BookId == "2"), "giữ đúng LoanCode và BookId trên từng dòng phạt");
         Check(vm.FineRows.Any(r => r.Amount == 15_000m && r.FineReason.Contains("quá hạn"))
               && vm.FineRows.Any(r => r.Amount == 400_000m && r.FineReason.Contains("hỏng")),
             "tách đúng khoản 15.000 ₫ quá hạn và 400.000 ₫ đền bù");
         Check(vm.UnpaidFineText.Contains("415"), "tổng nợ chưa thanh toán vẫn là 415.000 ₫");
+
+        var (readerLoansSvc, _, _) = Create(req =>
+        {
+            var path = req.RequestUri!.PathAndQuery;
+            if (path == "/api/dashboard")
+            {
+                return Json(HttpStatusCode.OK, new DashboardDto
+                {
+                    Role = LIBERO.Contracts.Users.UserRole.Reader,
+                    Reader = new ReaderDashboardDto
+                    {
+                        ActiveLoanCount = 1,
+                        MaxLoans = 2,
+                        ActiveReservationCount = 0,
+                        UnpaidFineAmount = 0m,
+                        DueSoonLoans = Array.Empty<LoanDto>(),
+                        NewArrivals = Array.Empty<BookSummaryDto>()
+                    }
+                });
+            }
+            if (path.StartsWith("/api/loans/mine", StringComparison.Ordinal))
+                return Json(HttpStatusCode.OK, new ContractPagedLoans { Items = [SampleLoan(5, "LB-5", 2)], Page = 1, PageSize = 100, TotalCount = 1 });
+            return Err(HttpStatusCode.NotFound, null, "404");
+        });
+        var readerDash = new ReaderDashboardViewModel(
+            new MockBookService(), readerLoansSvc, new MockReservationService(), new V.FakeSession(), new V.FakeNav());
+        V.WaitIdle(() => readerDash.IsLoading);
+        Eq("1 / 2", readerDash.ActiveLoansText, "ReaderDashboardViewModel đồng bộ MaxBooks = 2 từ /api/dashboard");
     }
 
     private static void FeatureFlagSelection()
