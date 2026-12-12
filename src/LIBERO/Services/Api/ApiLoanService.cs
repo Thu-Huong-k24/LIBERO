@@ -84,7 +84,7 @@ public sealed class ApiLoanService(ApiClient api, IBookService books) : ILoanSer
                     Role = UserRole.Reader
                 };
                 return ServiceResult<BorrowEligibility>.Ok(new BorrowEligibility(
-                    member, ActiveLoans: 0, OverdueLoans: 0, UnpaidFines: unpaidFines.Sum(f => f.Amount), IsEligible: false, Reason: result.Failure.Message))
+                    member, ActiveLoans: 0, OverdueLoans: 0, UnpaidFines: unpaidFines.Sum(f => f.Amount), IsEligible: false, Reason: result.Failure.Message, IsActiveLoansKnown: false))
                     with { ErrorCode = result.Failure.Code };
             }
         }
