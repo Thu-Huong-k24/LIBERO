@@ -4,10 +4,13 @@ using System.Text;
 using System.Text.Json;
 using LIBERO.Config;
 using LIBERO.Contracts.Common;
+using LIBERO.Contracts.Dashboard;
 using LIBERO.Contracts.Loans;
 using LIBERO.Models;
 using LIBERO.Services.Api;
+using LIBERO.Services.Auth;
 using LIBERO.Services.Data;
+using LIBERO.Services.Session;
 using LIBERO.Services.Time;
 using LIBERO.ViewModels.Librarian;
 using LIBERO.ViewModels.Reader;
@@ -17,9 +20,6 @@ using BookCopyDto = LIBERO.Contracts.Books.BookCopyDto;
 using BookDetailDto = LIBERO.Contracts.Books.BookDetailDto;
 using BookLookupResultDto = LIBERO.Contracts.Books.BookLookupResultDto;
 using BookSummaryDto = LIBERO.Contracts.Books.BookSummaryDto;
-using DashboardDto = LIBERO.Contracts.Dashboard.DashboardDto;
-using LibrarianDashboardDto = LIBERO.Contracts.Dashboard.LibrarianDashboardDto;
-using ReaderDashboardDto = LIBERO.Contracts.Dashboard.ReaderDashboardDto;
 using ReservationDto = LIBERO.Contracts.Reservations.ReservationDto;
 using ContractCopyCondition = LIBERO.Contracts.Books.CopyCondition;
 using ContractCopyStatus = LIBERO.Contracts.Books.CopyStatus;
@@ -29,8 +29,10 @@ using ContractLoanStatus = LIBERO.Contracts.Loans.LoanStatus;
 using ContractPagedFines = LIBERO.Contracts.Common.PagedResult<LIBERO.Contracts.Loans.FineDto>;
 using ContractPagedLoans = LIBERO.Contracts.Common.PagedResult<LIBERO.Contracts.Loans.LoanDto>;
 using ContractReturnCondition = LIBERO.Contracts.Loans.ReturnCondition;
+using ContractRole = LIBERO.Contracts.Users.UserRole;
 using UiLoanStatus = LIBERO.Models.LoanStatus;
 using UiReturnCondition = LIBERO.Models.ReturnCondition;
+using UiRole = LIBERO.Models.UserRole;
 using V = LIBERO.LogicTests.Phase7VmTests;
 
 namespace LIBERO.LogicTests;
@@ -59,7 +61,7 @@ public static class ApiLoanServiceTests
         GetLoansAndFinesMappingAndErrors();
         GetRenewalChecksMappingAndErrors();
         CollectFinesMappingAndErrors();
-        GetSummaryMappingAndErrors();
+        GetSummaryAsyncMappingErrorsAndDashboardVm();
         FeatureFlagSelection();
         ManageBooksInUseCopiesUsesBorrowedAndReservedOnly();
         BorrowDeskUnpaidFinesShowsCollectDebtButtonAndUnlocks();
@@ -911,52 +913,82 @@ public static class ApiLoanServiceTests
         Eq(ApiFailure.NetworkMessage, Await(netErr.CollectFinesAsync("RD0001")).Message, "mất mạng → NetworkMessage");
     }
 
-    // ===== Tổng quan thủ thư (#39, BE-307) =====
+    // ===== #39 GetSummaryAsync (BE-307) =====
 
-    private static void GetSummaryMappingAndErrors()
+    private static void GetSummaryAsyncMappingErrorsAndDashboardVm()
     {
-        Group("FE-302 / BE-307 · ApiLoanService.GetSummaryAsync gọi GET /api/dashboard");
+        Group("BE-307 · ApiLoanService.GetSummaryAsync gọi GET /api/dashboard");
 
-        var (svc, stub, _) = Create(req =>
+        var dashboard = new DashboardDto
         {
-            if (req.RequestUri!.PathAndQuery == "/api/dashboard")
+            Role = ContractRole.Librarian,
+            Librarian = new LibrarianDashboardDto
             {
-                return Json(HttpStatusCode.OK, new DashboardDto
-                {
-                    Role = LIBERO.Contracts.Users.UserRole.Librarian,
-                    Librarian = new LibrarianDashboardDto
+                BorrowsToday = 7,
+                ReturnsToday = 4,
+                PendingReservationCount = 2,
+                OverdueLoanCount = 3,
+                PendingReservations = [],
+                LowStockBooks =
+                [
+                    new BookSummaryDto
                     {
-                        BorrowsToday = 4,
-                        ReturnsToday = 3,
-                        PendingReservationCount = 2,
-                        OverdueLoanCount = 5,
-                        PendingReservations = Array.Empty<ReservationDto>(),
-                        LowStockBooks = Array.Empty<BookSummaryDto>()
+                        BookId = 10, Title = "Sách Sắp Hết", Isbn = "9786040001010", AuthorName = "Tác giả A",
+                        CategoryName = "CNTT", PublishYear = 2024, TotalCopies = 4, AvailableCopies = 2,
+                        AvailabilityStatus = BookAvailabilityStatus.Limited, RatingAverage = 4.5m
                     }
-                });
+                ]
             }
+        };
 
-            return Json(HttpStatusCode.NotFound, new LIBERO.Contracts.Common.ApiError { Status = 404, Message = "Not found" });
-        });
+        var (svc, stub, _) = Create(req => req.RequestUri!.PathAndQuery == "/api/dashboard"
+            ? Json(HttpStatusCode.OK, dashboard)
+            : Err(HttpStatusCode.NotFound, null, "404"));
 
         var summary = Await(svc.GetSummaryAsync());
-        Check(summary.Success, "GetSummaryAsync thành công từ API");
-        Eq(1, stub.Requests.Count, "gọi đúng 1 request GET /api/dashboard");
-        Eq("/api/dashboard", stub.Requests[0].PathAndQuery, "đúng route api/dashboard");
-        Eq(4, summary.Value!.BorrowedToday, "ánh xạ BorrowsToday");
-        Eq(3, summary.Value.ReturnedToday, "ánh xạ ReturnsToday");
-        Eq(5, summary.Value.OverdueLoans, "ánh xạ OverdueLoanCount");
+        Check(summary.Success && summary.Value is not null, "200 → LoanSummary thành công");
+        Eq(7, summary.Value!.BorrowedToday, "BorrowsToday → BorrowedToday");
+        Eq(4, summary.Value.ReturnedToday, "ReturnsToday → ReturnedToday");
+        Eq(3, summary.Value.OverdueLoans, "OverdueLoanCount → OverdueLoans");
+        Eq("/api/dashboard", stub.Requests.Single().PathAndQuery, "gọi GET /api/dashboard");
 
-        var (missingBranch, _, _) = Create(_ => Json(HttpStatusCode.OK, new DashboardDto
+        // Sai vai trò hoặc thiếu nhánh Librarian → Fail rõ ràng
+        var (wrongRole, _, _) = Create(_ => Json(HttpStatusCode.OK, new DashboardDto
         {
-            Role = LIBERO.Contracts.Users.UserRole.Reader,
-            Librarian = null
+            Role = ContractRole.Reader,
+            Reader = new ReaderDashboardDto
+            {
+                ActiveLoanCount = 1, MaxLoans = 5, ActiveReservationCount = 0, UnpaidFineAmount = 0m,
+                DueSoonLoans = [], NewArrivals = []
+            }
         }));
-        var invalid = Await(missingBranch.GetSummaryAsync());
-        Check(!invalid.Success && invalid.Message!.Contains("không hợp lệ"), "thiếu nhánh Librarian → Fail rõ ràng");
+        Eq(ApiLoanService.InvalidDashboardResponseMessage, Await(wrongRole.GetSummaryAsync()).Message, "vai trò Reader → InvalidDashboardResponseMessage");
+
+        var (nullLibrarian, _, _) = Create(_ => Json(HttpStatusCode.OK, new DashboardDto { Role = ContractRole.Librarian, Librarian = null }));
+        Eq(ApiLoanService.InvalidDashboardResponseMessage, Await(nullLibrarian.GetSummaryAsync()).Message, "Librarian=null → InvalidDashboardResponseMessage");
+
+        // Lỗi 401, 403, 500, mất mạng
+        var (unauth, _, f401) = Create(_ => Err(HttpStatusCode.Unauthorized, null, "401"));
+        Check(!Await(unauth.GetSummaryAsync()).Success && f401.Failures.Single().Kind == ApiFailureKind.Unauthorized, "401 → Unauthorized");
+
+        var (forbid, _, _) = Create(_ => Err(HttpStatusCode.Forbidden, ApiErrorCodes.AccountLocked, "Khóa"));
+        Eq(ApiErrorCodes.AccountLocked, Await(forbid.GetSummaryAsync()).ErrorCode, "403 ACCOUNT_LOCKED → ErrorCode");
+
+        var (srvErr, _, _) = Create(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        Eq(ApiFailure.ServerMessage, Await(srvErr.GetSummaryAsync()).Message, "500 → ServerMessage");
 
         var (netErr, _, _) = Create(_ => throw new HttpRequestException("down"));
         Eq(ApiFailure.NetworkMessage, Await(netErr.GetSummaryAsync()).Message, "mất mạng → NetworkMessage");
+
+        // Tích hợp LibrarianDashboardViewModel không đổi ViewModel
+        var session = new DemoSessionContext();
+        session.SignIn(new LIBERO.Services.Auth.AuthenticatedUser("2", "Nguyễn Thị Lan", "lan@libero.local", UiRole.Librarian));
+        var vm = new LibrarianDashboardViewModel(
+            new MockBookService(), svc, new MockReservationService(), session, new V.FakeNav(), MockClock.Instance);
+        V.WaitIdle(() => vm.IsLoading);
+        Eq("7", vm.BorrowedTodayText, "LibrarianDashboardViewModel hiển thị BorrowsToday từ API");
+        Eq("4", vm.ReturnedTodayText, "LibrarianDashboardViewModel hiển thị ReturnsToday từ API");
+        Eq("3", vm.OverdueText, "LibrarianDashboardViewModel hiển thị OverdueLoanCount từ API");
     }
 
     private static void ManageBooksInUseCopiesUsesBorrowedAndReservedOnly()
