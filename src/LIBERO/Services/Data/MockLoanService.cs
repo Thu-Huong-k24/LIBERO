@@ -86,7 +86,7 @@ public sealed class MockLoanService : ILoanService
             reason = $"Đã mượn tối đa {LoanPolicy.MaxActiveLoans}/{LoanPolicy.MaxActiveLoans} cuốn.";
         }
 
-        return new BorrowEligibility(member, active, overdue.Count, recordedDebt, reason == null, reason);
+        return new BorrowEligibility(member, active, overdue.Count, recordedDebt, reason == null, reason, LoanPolicy.MaxActiveLoans);
     }
 
     /// <summary>true nếu mã trông như ISBN hoặc trùng ISBN/mã của một đầu sách (không phải mã vạch bản sao).</summary>
@@ -357,6 +357,54 @@ public sealed class MockLoanService : ILoanService
             .Where(l => l.BorrowerId == userId && l.Status != LoanStatus.Returned)
             .ToDictionary(l => l.Id, EvaluateRenewal));
     }
+
+    public async Task<ServiceResult<IReadOnlyList<FineItem>>> GetMyFinesAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        await Task.Delay(Latency, cancellationToken);
+        var items = new List<FineItem>();
+        foreach (var loan in MockDataSeed.Loans.Where(l => l.BorrowerId == userId && l.ReturnDate != null && l.Fine > 0))
+        {
+            var returned = loan.ReturnDate!.Value;
+            var late = LoanPolicy.LateFine(loan.DueDate, returned, loan.FinePerDay);
+            var comp = loan.ReturnCondition is null or ReturnCondition.Good || loan.Book == null
+                ? 0m
+                : LoanPolicy.Compensation(loan.Book.Price, loan.ProcessingFee);
+
+            if (late > 0m && comp > 0m && late + comp == loan.Fine)
+            {
+                items.Add(NewMockFineItem(loan, $"{loan.Id}-late", $"Trả trễ {Math.Max(1, (returned.Date - loan.DueDate.Date).Days)} ngày", late, returned));
+                items.Add(NewMockFineItem(loan, $"{loan.Id}-comp", loan.ReturnCondition == ReturnCondition.Lost ? "Làm mất sách" : "Làm hỏng sách", comp, returned));
+            }
+            else
+            {
+                var reason = loan.ReturnCondition switch
+                {
+                    ReturnCondition.Lost => "Làm mất sách",
+                    ReturnCondition.Damaged => "Làm hỏng sách",
+                    _ => $"Trả trễ {Math.Max(1, (returned.Date - loan.DueDate.Date).Days)} ngày"
+                };
+                items.Add(NewMockFineItem(loan, loan.Id, reason, loan.Fine, returned));
+            }
+        }
+
+        return ServiceResult<IReadOnlyList<FineItem>>.Ok(items);
+    }
+
+    private static FineItem NewMockFineItem(Loan loan, string id, string reason, decimal amount, DateTime createdAt) => new()
+    {
+        Id = id,
+        LoanId = loan.Id,
+        LoanCode = loan.Id,
+        BookId = loan.BookId,
+        BookTitle = loan.BookTitle,
+        Reason = reason,
+        Amount = amount,
+        IsPaid = loan.IsFinePaid,
+        IsProvisional = false,
+        CreatedAt = createdAt,
+        PaidAt = loan.FinePaidAt,
+        Book = loan.Book
+    };
 
     /// <summary>BR-03: tối đa 1 lần; phiếu chưa quá hạn; (SRS) tài khoản không có sách quá hạn/nợ phạt; sách không bị độc giả khác đặt giữ.</summary>
     private static ServiceResult EvaluateRenewal(Loan loan)

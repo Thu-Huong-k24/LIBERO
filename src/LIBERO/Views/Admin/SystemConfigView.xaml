@@ -59,7 +59,7 @@
         <md:Card Style="{StaticResource AppCard}" Visibility="{Binding IsSmtpTab, Converter={StaticResource BoolToVis}}">
             <StackPanel>
                 <TextBlock Text="Máy chủ email (SMTP)" Style="{StaticResource SectionTitle}" />
-                <TextBlock Text="Dùng để gửi OTP, thông báo đặt giữ và nhắc hạn. Việc gửi thực tế sẽ có khi nối backend; hiện là mô phỏng." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,16" />
+                <TextBlock Text="Dùng để gửi OTP, thông báo đặt giữ và nhắc hạn. Nhấn Lưu cấu hình trước khi Gửi email thử." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,16" />
                 <CheckBox Content="Bật gửi email" IsChecked="{Binding SmtpEnabled}" Margin="0,0,0,14" />
                 <UniformGrid Columns="2">
                     <controls:FormField Label="Máy chủ SMTP" Margin="0,0,8,14">

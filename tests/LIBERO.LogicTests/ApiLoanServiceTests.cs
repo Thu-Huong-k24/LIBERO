@@ -10,6 +10,7 @@ using LIBERO.Services.Api;
 using LIBERO.Services.Data;
 using LIBERO.Services.Time;
 using LIBERO.ViewModels.Librarian;
+using LIBERO.ViewModels.Reader;
 using static LIBERO.LogicTests.T;
 using BookAvailabilityStatus = LIBERO.Contracts.Books.BookAvailabilityStatus;
 using BookCopyDto = LIBERO.Contracts.Books.BookCopyDto;
@@ -60,6 +61,9 @@ public static class ApiLoanServiceTests
         GetSummaryMappingAndErrors();
         FeatureFlagSelection();
         ManageBooksInUseCopiesUsesBorrowedAndReservedOnly();
+        BorrowDeskUnpaidFinesShowsCollectDebtButtonAndUnlocks();
+        BorrowDeskUsesServerMaxLoans();
+        MyLoansSplitsMultipleFinesPerLoan();
         ScreensUseServerValuesAndInjectedClock();
     }
 
@@ -977,6 +981,7 @@ public static class ApiLoanServiceTests
         Eq("18", vm.TotalCopiesText, "TotalCopiesText");
         Eq("11", vm.AvailableCopiesText, "AvailableCopiesText");
         Eq("5", vm.InUseCopiesText, "InUseCopiesText = 5 (không cộng 2 bản Hỏng/Mất)");
+        Eq("2", vm.UnavailableCopiesText, "Issue #42 · UnavailableCopiesText = 2 (Hỏng / mất)");
     }
 
     private sealed class FixedStockBookService(BookStockSummary summary) : IBookService
@@ -997,6 +1002,173 @@ public static class ApiLoanServiceTests
         public Task<ServiceResult<BookCopy>> SetCopyConditionAsync(string barcode, LIBERO.Models.CopyCondition condition, string note, CancellationToken cancellationToken = default) => _mock.SetCopyConditionAsync(barcode, condition, note, cancellationToken);
         public Task<ServiceResult<BookCopy>> UpdateCopyAsync(string barcode, string location, string note, CancellationToken cancellationToken = default) => _mock.UpdateCopyAsync(barcode, location, note, cancellationToken);
         public Task<ServiceResult<IReadOnlyList<Book>>> GetFeaturedBooksAsync(int count = 5, CancellationToken cancellationToken = default) => _mock.GetFeaturedBooksAsync(count, cancellationToken);
+    }
+
+    private static void BorrowDeskUnpaidFinesShowsCollectDebtButtonAndUnlocks()
+    {
+        Group("Issue #40 · Quầy mượn hiện thẻ độc giả và nút Thu tiền mặt khi 409 READER_HAS_UNPAID_FINES");
+
+        var paid = false;
+        var (svc, _, _) = Create(req =>
+        {
+            var path = req.RequestUri!.PathAndQuery;
+            if (path == "/api/readers/22520001/eligibility")
+            {
+                return paid
+                    ? Json(HttpStatusCode.OK, new ReaderEligibilityDto
+                    {
+                        UserCode = "22520001", FullName = "Lê Minh Anh", ActiveLoanCount = 1, MaxLoans = 5, UnpaidFineAmount = 0m
+                    })
+                    : Err(HttpStatusCode.Conflict, ApiErrorCodes.ReaderHasUnpaidFines, "Tài khoản nợ phạt 415.000 ₫. Cần thanh toán trước khi mượn.");
+            }
+
+            if (path.StartsWith("/api/fines?userCode=22520001&status=Unpaid", StringComparison.Ordinal))
+            {
+                var items = paid
+                    ? Array.Empty<FineDto>()
+                    : new[]
+                    {
+                        new FineDto
+                        {
+                            FineId = 1, LoanCode = "TX-2401", ReaderUserCode = "22520001", ReaderName = "Lê Minh Anh",
+                            FineType = ContractFineType.Overdue, OverdueDays = 3, Amount = 15_000m,
+                            Reason = "Trả sách quá hạn 3 ngày", Status = ContractFineStatus.Unpaid, CreatedAt = DateTimeOffset.UtcNow
+                        },
+                        new FineDto
+                        {
+                            FineId = 2, LoanCode = "TX-2401", ReaderUserCode = "22520001", ReaderName = "Lê Minh Anh",
+                            FineType = ContractFineType.Damaged, Amount = 400_000m,
+                            Reason = "Đền bù làm hỏng sách", Status = ContractFineStatus.Unpaid, CreatedAt = DateTimeOffset.UtcNow
+                        }
+                    };
+                return Json(HttpStatusCode.OK, new ContractPagedFines { Items = items, Page = 1, PageSize = 100, TotalCount = items.Length });
+            }
+
+            if (path is "/api/fines/1/collect" or "/api/fines/2/collect")
+            {
+                paid = true;
+                return Json(HttpStatusCode.OK, new FineDto
+                {
+                    FineId = path.Contains("/1/") ? 1 : 2, LoanCode = "TX-2401", ReaderUserCode = "22520001", ReaderName = "Lê Minh Anh",
+                    FineType = path.Contains("/1/") ? ContractFineType.Overdue : ContractFineType.Damaged,
+                    Amount = path.Contains("/1/") ? 15_000m : 400_000m,
+                    Reason = "Đã thu", Status = ContractFineStatus.Paid, CreatedAt = DateTimeOffset.UtcNow, PaidAt = DateTimeOffset.UtcNow
+                });
+            }
+
+            return Err(HttpStatusCode.NotFound, null, "404");
+        });
+
+        var dialogs = new V.FakeDialogs { ConfirmResult = true };
+        var vm = new BorrowDeskViewModel(svc, new V.FakeToasts(), dialogs);
+        vm.MemberCode = "22520001";
+        vm.VerifyMemberCommand.Execute(null);
+        V.WaitFor(() => vm.HasIneligibleReason || vm.HasMember);
+
+        Check(vm.HasMember, "409 READER_HAS_UNPAID_FINES vẫn hiện thẻ độc giả");
+        Check(vm.HasDebt && vm.DebtText.Contains("415"), "hiện đúng tổng nợ 415.000 ₫ để bật nút Thu tiền mặt");
+        Check(!vm.IsEligible, "vẫn khóa mượn khi chưa thu nợ");
+
+        if (vm.CollectDebtCommand.CanExecute(null))
+        {
+            vm.CollectDebtCommand.Execute(null);
+            V.WaitFor(() => vm.IsEligible);
+        }
+        Check(vm.IsEligible && !vm.HasDebt, "thu tiền mặt xong → hết nợ và mở khóa mượn");
+    }
+
+    private static void BorrowDeskUsesServerMaxLoans()
+    {
+        Group("Issue #43 · Quầy mượn hiển thị và kiểm tra theo MaxLoans từ server thay vì hằng số 5");
+
+        var atLimit = false;
+        var (svc, _, _) = Create(req =>
+        {
+            var path = req.RequestUri!.PathAndQuery;
+            if (path == "/api/readers/22520002/eligibility")
+            {
+                return Json(HttpStatusCode.OK, new ReaderEligibilityDto
+                {
+                    UserCode = "22520002", FullName = "Trần Thị B", ActiveLoanCount = atLimit ? 2 : 1, MaxLoans = 2, UnpaidFineAmount = 0m
+                });
+            }
+
+            if (path.StartsWith("/api/books/lookup", StringComparison.Ordinal))
+                return Json(HttpStatusCode.OK, Lookup(90, "LB-B002-2", 9));
+
+            return Err(HttpStatusCode.NotFound, null, "404");
+        });
+
+        var toasts = new V.FakeToasts();
+        var vm = new BorrowDeskViewModel(svc, toasts, new V.FakeDialogs());
+        vm.MemberCode = "22520002";
+        vm.VerifyMemberCommand.Execute(null);
+        V.WaitFor(() => vm.HasMember);
+
+        Eq("1 / 2", vm.ActiveLoansText, "hiển thị / 2 theo MaxLoans của server");
+
+        atLimit = true;
+        vm.VerifyMemberCommand.Execute(null);
+        V.WaitFor(() => vm.ActiveLoansText == "2 / 2");
+        vm.BookCode = "LB-B002-2";
+        vm.AddBookCommand.Execute(null);
+        V.WaitFor(() => toasts.Shown.Any(t => t.Message.Contains("2/2")));
+        Check(toasts.Shown.Any(t => t.Kind == ToastKind.Danger && t.Message.Contains("2/2")), "chặn quét thêm sách khi đạt hạn mức 2/2");
+    }
+
+    private static void MyLoansSplitsMultipleFinesPerLoan()
+    {
+        Group("Issue #41 · Tab Tiền phạt tách riêng từng khoản phạt thay vì gộp theo phiếu");
+
+        var now = new DateTimeOffset(2026, 12, 12, 4, 0, 0, TimeSpan.Zero);
+        var loan = new LoanDto
+        {
+            LoanId = 1, LoanCode = "TX-2401", ReaderUserCode = "22520001", ReaderName = "Lê Minh Anh",
+            BookCopyId = 10, Barcode = "LB-B002-1", BookId = 2, BookTitle = "Clean Architecture", Isbn = "9780134494166",
+            BorrowDate = now.AddDays(-17), DueDate = now.AddDays(-3), ReturnDate = now,
+            RenewCount = 0, Status = ContractLoanStatus.Returned, ReturnCondition = ContractReturnCondition.Damaged,
+            OverdueDays = 3, FineAmount = 415_000m, CanRenew = false
+        };
+
+        var (svc, _, _) = Create(req =>
+        {
+            var path = req.RequestUri!.PathAndQuery;
+            if (path.StartsWith("/api/loans/mine", StringComparison.Ordinal))
+                return Json(HttpStatusCode.OK, new ContractPagedLoans { Items = [loan], Page = 1, PageSize = 100, TotalCount = 1 });
+            if (path.StartsWith("/api/fines/mine", StringComparison.Ordinal))
+            {
+                return Json(HttpStatusCode.OK, new ContractPagedFines
+                {
+                    Items =
+                    [
+                        new FineDto
+                        {
+                            FineId = 1, LoanCode = "TX-2401", FineType = ContractFineType.Overdue, OverdueDays = 3,
+                            Amount = 15_000m, Reason = "Trả sách quá hạn 3 ngày", Status = ContractFineStatus.Unpaid, CreatedAt = now
+                        },
+                        new FineDto
+                        {
+                            FineId = 2, LoanCode = "TX-2401", FineType = ContractFineType.Damaged,
+                            Amount = 400_000m, Reason = "Đền bù làm hỏng sách", Status = ContractFineStatus.Unpaid, CreatedAt = now
+                        }
+                    ],
+                    Page = 1, PageSize = 100, TotalCount = 2
+                });
+            }
+
+            return Err(HttpStatusCode.NotFound, null, "404");
+        });
+
+        var vm = new MyLoansViewModel(svc, new V.FakeSession(), new V.FakeToasts(), new V.FakeNav());
+        V.WaitIdle(() => vm.IsLoading);
+
+        Eq(2, vm.FineRows.Count, "hiển thị 2 dòng phạt riêng biệt cho cùng phiếu TX-2401");
+        Eq("Tiền phạt (2)", vm.FineTabText, "nhãn tab đếm đủ 2 khoản phạt");
+        Check(vm.FineRows.All(r => r.Id == "TX-2401" && r.Title == "Clean Architecture" && r.BookId == "2"), "giữ đúng LoanCode và BookId trên từng dòng phạt");
+        Check(vm.FineRows.Any(r => r.Amount == 15_000m && r.FineReason.Contains("quá hạn"))
+              && vm.FineRows.Any(r => r.Amount == 400_000m && r.FineReason.Contains("hỏng")),
+            "tách đúng khoản 15.000 ₫ quá hạn và 400.000 ₫ đền bù");
+        Check(vm.UnpaidFineText.Contains("415"), "tổng nợ chưa thanh toán vẫn là 415.000 ₫");
     }
 
     private static void FeatureFlagSelection()

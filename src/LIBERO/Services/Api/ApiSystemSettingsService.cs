@@ -84,15 +84,20 @@ public sealed class ApiSystemSettingsService(ApiClient api) : ISystemSettingsSer
         ReserveHours = s.ReservationHoldHours
     };
 
-    /// <summary>Ô mật khẩu rỗng hoặc còn là giá trị giữ chỗ → <c>AppPassword = null</c> (giữ mật khẩu đã lưu, D-19).</summary>
-    public static UpdateSmtpSettingsRequest ToSmtpRequest(SystemSettings s) => new()
+    /// <summary>Ô mật khẩu rỗng hoặc còn là giá trị giữ chỗ → <c>AppPassword = null</c> (giữ mật khẩu đã lưu), trừ khi <see cref="SystemSettings.ClearSmtpPassword"/> = true để xóa mật khẩu đã lưu.</summary>
+    public static UpdateSmtpSettingsRequest ToSmtpRequest(SystemSettings s)
     {
-        Server = (s.SmtpHost ?? string.Empty).Trim(),
-        Port = s.SmtpPort,
-        SenderEmail = (s.SmtpUser ?? string.Empty).Trim(),
-        EnableSsl = s.SmtpUseSsl,
-        AppPassword = string.IsNullOrWhiteSpace(s.SmtpPassword) || s.SmtpPassword == PasswordPlaceholder ? null : s.SmtpPassword
-    };
+        var clear = s.ClearSmtpPassword && string.IsNullOrWhiteSpace(s.SmtpPassword);
+        return new UpdateSmtpSettingsRequest
+        {
+            Server = (s.SmtpHost ?? string.Empty).Trim(),
+            Port = s.SmtpPort,
+            SenderEmail = (s.SmtpUser ?? string.Empty).Trim(),
+            EnableSsl = s.SmtpUseSsl,
+            AppPassword = clear || string.IsNullOrWhiteSpace(s.SmtpPassword) || s.SmtpPassword == PasswordPlaceholder ? null : s.SmtpPassword,
+            ClearAppPassword = clear
+        };
+    }
 
     private async Task<ServiceResult> PutAsync(UpdateSystemConfigRequest request, string successMessage, CancellationToken ct)
     {

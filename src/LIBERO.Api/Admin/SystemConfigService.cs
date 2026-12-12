@@ -115,6 +115,7 @@ public sealed class SystemConfigService(
         var server = request.Server.Trim();
         var sender = request.SenderEmail.Trim();
         var replacePassword = !string.IsNullOrWhiteSpace(request.AppPassword);
+        var clearPassword = !replacePassword && request.ClearAppPassword && before.IsPasswordSet;
 
         if (before.Host != server) changes[SystemConfigKeys.SmtpHost] = server;
         if (before.Port != request.Port) changes[SystemConfigKeys.SmtpPort] = request.Port;
@@ -122,17 +123,21 @@ public sealed class SystemConfigService(
         if (before.EnableSsl != request.EnableSsl) changes[SystemConfigKeys.SmtpEnableSsl] = request.EnableSsl;
         if (replacePassword)
             changes[SystemConfigKeys.SmtpPasswordEncrypted] = protector.Protect(request.AppPassword!, DbSmtpSettingsProvider.PasswordPurpose);
+        else if (clearPassword)
+            changes[SystemConfigKeys.SmtpPasswordEncrypted] = string.Empty;
 
         var fieldsChanged = before.Host != server || before.Port != request.Port || before.SenderEmail != sender || before.EnableSsl != request.EnableSsl;
-        if (!fieldsChanged && !replacePassword)
+        if (!fieldsChanged && !replacePassword && !clearPassword)
             return;
 
-        // D-19: không bao giờ ghi App Password (kể cả bản mã) vào Audit Log; chỉ ghi chú là đã thay.
+        // D-19: không bao giờ ghi App Password (kể cả bản mã) vào Audit Log; chỉ ghi chú là đã thay/xóa.
         audit.Add(new AuditEntry(AuditActions.ConfigChanged, "SystemConfig", "Smtp", new
         {
             before = new { server = before.Host, port = before.Port, senderEmail = before.SenderEmail, enableSsl = before.EnableSsl },
             after = new { server, port = request.Port, senderEmail = sender, enableSsl = request.EnableSsl },
-            note = replacePassword ? "Cấu hình SMTP; đã thay App Password." : "Cấu hình SMTP; giữ nguyên App Password."
+            note = clearPassword
+                ? "Cấu hình SMTP; đã xóa App Password."
+                : replacePassword ? "Cấu hình SMTP; đã thay App Password." : "Cấu hình SMTP; giữ nguyên App Password."
         }));
     }
 
@@ -159,6 +164,8 @@ public sealed class SystemConfigService(
             errors["Smtp.SenderEmail"] = ["Email gửi không hợp lệ."];
         if (s.AppPassword is { Length: > AppPasswordMaxLength })
             errors["Smtp.AppPassword"] = [$"App Password tối đa {AppPasswordMaxLength} ký tự."];
+        else if (s.ClearAppPassword && !string.IsNullOrWhiteSpace(s.AppPassword))
+            errors["Smtp.AppPassword"] = ["Không thể vừa đặt mật khẩu mới vừa xóa mật khẩu đã lưu."];
     }
 
     private static SystemConfigDto ToDto(BusinessParameters business, StoredSmtpConfig smtp) => new()
