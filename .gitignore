@@ -366,3 +366,6 @@ FodyWeavers.xsd
 
 # Cấu hình cục bộ của WPF (cờ Api:*), sao chép từ libero.settings.example.json
 libero.settings.json
+
+# Thư mục lưu ảnh bìa upload khi chạy cục bộ
+src/LIBERO.Api/storage/

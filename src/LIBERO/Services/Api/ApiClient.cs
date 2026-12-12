@@ -18,11 +18,19 @@ public sealed class ApiClient(HttpClient http, IApiFailureHandler? failureHandle
     // Khớp quy ước JSON của API (CONTRACT_MAPPING §3): camelCase; enum là chuỗi do [JsonConverter] trên từng enum của Contracts.
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    public Uri? BaseAddress => http.BaseAddress;
+
     public Task<ApiResult<T>> GetAsync<T>(string path, CancellationToken ct = default)
         => SendAsync<T>(HttpMethod.Get, path, null, ct);
 
     public Task<ApiResult<T>> PostAsync<T>(string path, object? body, CancellationToken ct = default)
         => SendAsync<T>(HttpMethod.Post, path, body, ct);
+
+    public Task<ApiResult<T>> PostMultipartAsync<T>(string path, Func<HttpContent> buildContent, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(buildContent);
+        return SendContentAsync<T>(HttpMethod.Post, path, buildContent, ct);
+    }
 
     public Task<ApiResult<T>> PutAsync<T>(string path, object? body, CancellationToken ct = default)
         => SendAsync<T>(HttpMethod.Put, path, body, ct);
@@ -39,27 +47,38 @@ public sealed class ApiClient(HttpClient http, IApiFailureHandler? failureHandle
     public Task<ApiResult> DeleteAsync(string path, CancellationToken ct = default)
         => SendNoContentAsync(HttpMethod.Delete, path, null, ct);
 
-    private async Task<ApiResult<T>> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken ct)
+    private Task<ApiResult<T>> SendAsync<T>(HttpMethod method, string path, object? body, CancellationToken ct)
+        => SendContentAsync<T>(
+            method,
+            path,
+            body is not null ? () => JsonContent.Create(body, body.GetType(), options: Json) : null,
+            ct);
+
+    private async Task<ApiResult<T>> SendContentAsync<T>(
+        HttpMethod method, string path, Func<HttpContent>? buildContent, CancellationToken ct)
     {
-        var (value, failure) = await ExecuteAsync<T>(method, path, body, readBody: true, ct);
+        var (value, failure) = await ExecuteAsync<T>(method, path, buildContent, readBody: true, ct);
         return failure is null ? ApiResult<T>.Ok(value!) : ApiResult<T>.Fail(failure);
     }
 
     private async Task<ApiResult> SendNoContentAsync(HttpMethod method, string path, object? body, CancellationToken ct)
     {
-        var (_, failure) = await ExecuteAsync<object>(method, path, body, readBody: false, ct);
+        Func<HttpContent>? buildContent = body is not null
+            ? () => JsonContent.Create(body, body.GetType(), options: Json)
+            : null;
+        var (_, failure) = await ExecuteAsync<object>(method, path, buildContent, readBody: false, ct);
         return failure is null ? ApiResult.Ok() : ApiResult.Fail(failure);
     }
 
     private async Task<(T? Value, ApiFailure? Failure)> ExecuteAsync<T>(
-        HttpMethod method, string path, object? body, bool readBody, CancellationToken ct)
+        HttpMethod method, string path, Func<HttpContent>? buildContent, bool readBody, CancellationToken ct)
     {
         ApiFailure failure;
         try
         {
             using var request = new HttpRequestMessage(method, path);
-            if (body is not null)
-                request.Content = JsonContent.Create(body, body.GetType(), options: Json);
+            if (buildContent is not null)
+                request.Content = buildContent();
 
             using var response = await http.SendAsync(request, ct);
             if (response.IsSuccessStatusCode)

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using LIBERO.Config;
+using LIBERO.Controls;
 using LIBERO.Services.Api;
 using LIBERO.Services.Auth;
 using LIBERO.Services.Data;
@@ -38,6 +39,7 @@ public partial class App : Application
         // FE-001: kết nối API và cờ chọn mock/API theo nhóm (mặc định tắt hết = chạy mock như trước).
         // Cờ cấu hình trong libero.settings.json cạnh tệp chạy hoặc biến môi trường Api__UseXxx; xem ApiOptions.
         var apiOptions = ApiOptions.Load(Path.Combine(AppContext.BaseDirectory, ApiOptions.SettingsFileName), Environment.GetEnvironmentVariable);
+        BookCover.RemoteImageBaseUri = apiOptions.AnyEnabled ? apiOptions.BaseUri : null;
         var tokens = new InMemoryTokenStore();
         SessionTokenBinding.Attach(session, tokens); // mọi đường đăng xuất đều xóa token
         var api = ApiClientFactory.Create(apiOptions, tokens, new UiApiFailureHandler(session, toasts, tokens));
@@ -45,8 +47,9 @@ public partial class App : Application
         // Mỗi lát cắt (FE-101, FE-201, ...) chỉ thay đối số `api:` của nhóm mình bằng () => new ApiXxxService(api, ...).
         // Chưa có adapter mà bật cờ thì ServiceSelector báo lỗi ngay lúc khởi động.
         var authService = ServiceSelector.Pick<IAuthService>("Auth", apiOptions.UseAuth, () => new MockAuthService(), () => new ApiAuthService(api, tokens));
-        var books = ServiceSelector.Pick<IBookService>("Catalog/Books", apiOptions.UseCatalog || apiOptions.UseBooks, () => new MockBookService(), api: () => new ApiBookService(api), flags: "Api:UseCatalog hoặc Api:UseBooks");
-        var favorites = ServiceSelector.Pick<IFavoriteService>("Catalog/Books", apiOptions.UseCatalog || apiOptions.UseBooks, () => new MockFavoriteService(), api: () => new ApiFavoriteService(api), flags: "Api:UseCatalog hoặc Api:UseBooks");
+        var useBooksApi = apiOptions.UseCatalog || apiOptions.UseBooks;
+        var books = ServiceSelector.Pick<IBookService>("Catalog/Books", useBooksApi, () => new MockBookService(), api: () => new ApiBookService(api), flags: "Api:UseCatalog hoặc Api:UseBooks");
+        var favorites = ServiceSelector.Pick<IFavoriteService>("Catalog/Books", useBooksApi, () => new MockFavoriteService(), api: () => new ApiFavoriteService(api), flags: "Api:UseCatalog hoặc Api:UseBooks");
         var loans = ServiceSelector.Pick<ILoanService>("Loans", apiOptions.UseLoans, () => new MockLoanService(), api: () => new ApiLoanService(api, books));
         var users = ServiceSelector.Pick<IUserService>("Users", apiOptions.UseUsers, () => new MockUserService(), api: () => new ApiUserService(api, session));
         var reservations = ServiceSelector.Pick<IReservationService>("Reservations", apiOptions.UseReservations, () => new MockReservationService(), api: () => new ApiReservationService(api));
@@ -60,7 +63,8 @@ public partial class App : Application
             reservations, favorites, new CsvBookExportService(), new FileDialogService(),
             reports, new CsvReportExportService(), auditLogs, settings, () => navigation!,
             // Có nhóm nào nối API thật thì dùng giờ máy; toàn mock thì dùng đồng hồ của dữ liệu mẫu để số liệu mock nhất quán.
-            apiOptions.AnyEnabled ? SystemClock.Instance : MockClock.Instance);
+            apiOptions.AnyEnabled ? SystemClock.Instance : MockClock.Instance,
+            canEditBookCopies: !useBooksApi);
         navigation = new NavigationService(pageFactory);
 
         var notifications = new NotificationDrawerViewModel(session, new MockNotificationService(), navigation);

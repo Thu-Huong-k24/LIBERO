@@ -26,8 +26,17 @@
                 </StackPanel>
             </Grid>
             <TextBlock Text="{Binding Summary}" Style="{StaticResource Muted}" Margin="0,0,0,10" />
+            <Border Background="{DynamicResource InfoSoftBrush}"
+                    CornerRadius="10"
+                    Padding="12,10"
+                    Margin="0,0,0,12"
+                    Visibility="{Binding IsReadOnly, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="{Binding ReadOnlyNotice}"
+                           Foreground="{DynamicResource TextBrush}"
+                           TextWrapping="Wrap" />
+            </Border>
 
-            <ScrollViewer MaxHeight="420" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer MaxHeight="420" VerticalScrollBarVisibility="Auto" Visibility="{Binding HasRows, Converter={StaticResource BoolToVis}}">
                 <ItemsControl ItemsSource="{Binding Rows}" VirtualizingStackPanel.IsVirtualizing="True">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -44,9 +53,14 @@
                                     <TextBlock Grid.Column="0" Text="{Binding Barcode}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                     <controls:StatusBadge Grid.Column="1" Status="{Binding Status}" HorizontalAlignment="Left" VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="2" Text="{Binding ConditionText}" VerticalAlignment="Center" />
-                                    <TextBox Grid.Column="3" Style="{StaticResource AppTextBox}" Margin="0,0,8,0" Text="{Binding Location, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Vị trí" ToolTip="Vị trí lưu trữ" />
-                                    <TextBox Grid.Column="4" Style="{StaticResource AppTextBox}" Margin="0,0,8,0" Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Ghi chú" ToolTip="Ghi chú / lý do (bắt buộc khi ghi nhận hỏng hoặc mất)" />
-                                    <StackPanel Grid.Column="5" Orientation="Horizontal">
+                                    <TextBox Grid.Column="3" Style="{StaticResource AppTextBox}" Margin="0,0,8,0" Text="{Binding Location, UpdateSourceTrigger=PropertyChanged}"
+                                             IsReadOnly="{Binding IsReadOnly}" IsEnabled="{Binding CanEdit}"
+                                             AutomationProperties.Name="Vị trí" ToolTip="Vị trí lưu trữ" />
+                                    <TextBox Grid.Column="4" Style="{StaticResource AppTextBox}" Margin="0,0,8,0" Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}"
+                                             IsReadOnly="{Binding IsReadOnly}" IsEnabled="{Binding CanEdit}"
+                                             AutomationProperties.Name="Ghi chú" ToolTip="Ghi chú / lý do (bắt buộc khi ghi nhận hỏng hoặc mất)" />
+                                    <StackPanel Grid.Column="5" Orientation="Horizontal"
+                                                Visibility="{Binding DataContext.CanEditCopies, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVis}}">
                                         <Button Style="{StaticResource OutlineButtonSmall}" Content="Lưu" Margin="0,0,4,0"
                                                 Command="{Binding DataContext.SaveLocationCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
                                         <Button Style="{StaticResource OutlineButtonSmall}" Content="Hỏng" Margin="0,0,4,0" Visibility="{Binding CanMarkProblem, Converter={StaticResource BoolToVis}}"

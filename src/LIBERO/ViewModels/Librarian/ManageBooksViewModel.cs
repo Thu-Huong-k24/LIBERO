@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using LIBERO.Models;
+using LIBERO.Services.Api;
 using LIBERO.Services.Data;
 using LIBERO.Services.Dialogs;
 using LIBERO.Services.Navigation;
@@ -24,6 +25,7 @@ public sealed class ManageBooksViewModel : BookFilterPageViewModelBase
     private readonly IToastService _toasts;
     private readonly INavigationService _navigation;
     private readonly IDialogService _dialogs;
+    private readonly bool _canEditCopies;
 
     private BookStockSummary _summary = new(0, 0, 0);
 
@@ -33,7 +35,8 @@ public sealed class ManageBooksViewModel : BookFilterPageViewModelBase
         IFileDialogService files,
         IToastService toasts,
         INavigationService navigation,
-        IDialogService dialogs)
+        IDialogService dialogs,
+        bool? canEditCopies = null)
         : base(books, pageSize: 8)
     {
         _dialogs = dialogs;
@@ -41,6 +44,7 @@ public sealed class ManageBooksViewModel : BookFilterPageViewModelBase
         _files = files;
         _toasts = toasts;
         _navigation = navigation;
+        _canEditCopies = canEditCopies ?? books is not ApiBookService;
 
         AddBookCommand = new RelayCommand(_ => _navigation.Navigate(AppRoute.AddEditBook));
         EditBookCommand = new RelayCommand(parameter =>
@@ -118,8 +122,11 @@ public sealed class ManageBooksViewModel : BookFilterPageViewModelBase
             return;
         }
 
-        await _dialogs.ShowAsync(new BookCopiesDialogViewModel(BookService, _toasts, book));
-        StartLoad();
+        await _dialogs.ShowAsync(new BookCopiesDialogViewModel(BookService, _toasts, book, _canEditCopies));
+        if (_canEditCopies)
+        {
+            StartLoad();
+        }
     }
 
 }
