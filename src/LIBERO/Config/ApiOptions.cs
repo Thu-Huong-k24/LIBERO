@@ -33,8 +33,9 @@ public sealed class ApiOptions
     public bool UseLoans { get; init; }
     public bool UseUsers { get; init; }
     public bool UseConfig { get; init; }
+    public bool UseReports { get; init; }
 
-    public bool AnyEnabled => UseAuth || UseCatalog || UseBooks || UseReservations || UseLoans || UseUsers || UseConfig;
+    public bool AnyEnabled => UseAuth || UseCatalog || UseBooks || UseReservations || UseLoans || UseUsers || UseConfig || UseReports;
 
     public Uri BaseUri => new(BaseUrl, UriKind.Absolute);
 
@@ -63,14 +64,15 @@ public sealed class ApiOptions
             UseReservations = ParseFlag(values, nameof(UseReservations)),
             UseLoans = ParseFlag(values, nameof(UseLoans)),
             UseUsers = ParseFlag(values, nameof(UseUsers)),
-            UseConfig = ParseFlag(values, nameof(UseConfig))
+            UseConfig = ParseFlag(values, nameof(UseConfig)),
+            UseReports = ParseFlag(values, nameof(UseReports))
         };
     }
 
     private static readonly string[] Keys =
     [
         nameof(BaseUrl), nameof(TimeoutSeconds), nameof(UseAuth), nameof(UseCatalog), nameof(UseBooks),
-        nameof(UseReservations), nameof(UseLoans), nameof(UseUsers), nameof(UseConfig)
+        nameof(UseReservations), nameof(UseLoans), nameof(UseUsers), nameof(UseConfig), nameof(UseReports)
     ];
 
     private static void ReadFile(string? path, Dictionary<string, string> values)
