@@ -1,5 +1,6 @@
 using System.Globalization;
 using BookLookupResultDto = LIBERO.Contracts.Books.BookLookupResultDto;
+using DashboardDto = LIBERO.Contracts.Dashboard.DashboardDto;
 using ApiErrorCodes = LIBERO.Contracts.Common.ApiErrorCodes;
 using LIBERO.Contracts.Loans;
 using LIBERO.Helpers;
@@ -18,17 +19,15 @@ namespace LIBERO.Services.Api;
 /// kiểm tra thẻ (<c>GET /api/readers/{code}/eligibility</c>), quét bản sao (<c>GET /api/books/lookup?barcode=</c>),
 /// lập phiếu (<c>POST /api/loans</c>), xem trước trả (<c>GET /api/loans/by-barcode/{barcode}</c>), xác nhận trả
 /// (<c>POST /api/loans/{id}/return</c>), phiếu và phạt của độc giả (<c>GET /api/loans/mine</c>, <c>GET /api/fines/mine</c>),
-/// gia hạn (<c>POST /api/loans/{id}/renew</c>) và thu phạt tồn đọng (<c>GET /api/fines</c>, <c>PUT /api/fines/{id}/collect</c>).
-/// Chỉ <c>GetSummaryAsync</c> (chờ BE-307 Stretch) tạm ủy quyền cho <paramref name="fallback"/> (<see cref="MockLoanService"/>).
+/// gia hạn (<c>POST /api/loans/{id}/renew</c>), thu phạt tồn đọng (<c>GET /api/fines</c>, <c>PUT /api/fines/{id}/collect</c>)
+/// và số liệu tổng quan thủ thư (<c>GET /api/dashboard</c>, BE-307).
 /// </summary>
 /// <param name="books">Dịch vụ sách dùng để quét mã vạch bản sao thành <see cref="ScannedCopy"/> (<c>GET /api/books/lookup?barcode=</c>).</param>
-public sealed class ApiLoanService(ApiClient api, IBookService books, ILoanService? fallback = null) : ILoanService
+public sealed class ApiLoanService(ApiClient api, IBookService books) : ILoanService
 {
     private static readonly CultureInfo Vietnamese = new("vi-VN");
     private const string BookLevelMessage =
         "Đây là ISBN/mã đầu sách, không dùng để mượn hoặc trả. Hãy quét mã vạch dán trên từng bản sao (dạng LB-000123).";
-
-    private readonly ILoanService _fallback = fallback ?? new MockLoanService();
 
     // ===== Kiểm tra thẻ (#32) =====
 
@@ -355,10 +354,25 @@ public sealed class ApiLoanService(ApiClient api, IBookService books, ILoanServi
 
     private static string Money(decimal amount) => string.Format(Vietnamese, "{0:N0} ₫", amount);
 
-    // ===== Chưa nối API (BE-307 Stretch) =====
+    // ===== Tổng quan thủ thư (#39, BE-307) =====
 
-    public Task<ServiceResult<LoanSummary>> GetSummaryAsync(CancellationToken cancellationToken = default)
-        => _fallback.GetSummaryAsync(cancellationToken);
+    public async Task<ServiceResult<LoanSummary>> GetSummaryAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await api.GetAsync<DashboardDto>("api/dashboard", cancellationToken);
+        if (!result.IsSuccess)
+            return result.Failure!.ToServiceResult<LoanSummary>();
+
+        var lib = result.Value?.Librarian;
+        if (lib is null)
+            return ServiceResult<LoanSummary>.Fail("Máy chủ trả về dữ liệu tổng quan thủ thư không hợp lệ. Vui lòng thử lại.");
+
+        return ServiceResult<LoanSummary>.Ok(new LoanSummary(
+            ActiveLoans: 0,
+            OverdueLoans: lib.OverdueLoanCount,
+            TotalFines: 0m,
+            BorrowedToday: lib.BorrowsToday,
+            ReturnedToday: lib.ReturnsToday));
+    }
 
     // ===== Phân trang nội bộ & Ánh xạ =====
 
