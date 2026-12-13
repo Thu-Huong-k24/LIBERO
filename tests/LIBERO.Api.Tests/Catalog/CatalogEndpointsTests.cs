@@ -480,10 +480,15 @@ public class CatalogEndpointsTests(PostgresFixture postgres) : IAsyncLifetime
             Assert.Equal(4.75m, detail.RatingAverage);
             Assert.True(detail.IsActive);
             if (role == UserRole.Reader)
+            {
                 Assert.False(detail.IsWishlisted); // BE-207: Reader nhận IsWishlisted = true/false
+                Assert.False(detail.CanReview);    // BE-208: Reader chưa mượn-trả → false
+            }
             else
+            {
                 Assert.Null(detail.IsWishlisted);  // Librarian/Admin luôn nhận null
-            Assert.Null(detail.CanReview);    // Chờ BE-208
+                Assert.Null(detail.CanReview);     // Librarian/Admin luôn nhận null
+            }
         }
     }
 

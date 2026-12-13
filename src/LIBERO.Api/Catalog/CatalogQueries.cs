@@ -9,6 +9,7 @@ using LIBERO.Api.Middleware;
 using LIBERO.Api.Persistence;
 using LIBERO.Contracts.Books;
 using LIBERO.Contracts.Common;
+using LIBERO.Contracts.Loans;
 using LIBERO.Contracts.Reservations;
 using LIBERO.Contracts.Users;
 using Microsoft.EntityFrameworkCore;
@@ -269,6 +270,12 @@ public sealed class CatalogQueries(LiberoDbContext db, TimeProvider time) : ICat
                 b.IsActive,
                 IsWishlisted = readerDbId.HasValue
                     ? (bool?)db.Wishlists.Any(w => w.UserId == readerDbId.Value && w.BookId == b.BookId)
+                    : null,
+                CanReview = readerDbId.HasValue
+                    ? (bool?)(db.Loans.Any(l => l.UserId == readerDbId.Value
+                                                && l.Status == LoanStatus.Returned
+                                                && l.BookCopy!.BookId == b.BookId)
+                              && !db.Reviews.Any(r => r.UserId == readerDbId.Value && r.BookId == b.BookId))
                     : null
             })
             .SingleOrDefaultAsync(ct)
@@ -296,7 +303,7 @@ public sealed class CatalogQueries(LiberoDbContext db, TimeProvider time) : ICat
             Description = row.Summary,
             IsActive = row.IsActive,
             IsWishlisted = row.IsWishlisted,
-            CanReview = null     // Chờ BE-208 (Reviews)
+            CanReview = row.CanReview
         };
     }
     private async Task<BookCopy> SelectCopyForCheckoutAsync(long dbBookId, string? userCode, CancellationToken ct)
