@@ -37,6 +37,7 @@ public sealed class PageFactory : IPageFactory
     private readonly IReportExportService _reportExport;
     private readonly IAuditLogService _audit;
     private readonly ISystemSettingsService _settings;
+    private readonly IReviewService _reviews;
     private readonly bool _canEditBookCopies;
 
     /// <param name="navigation">
@@ -59,10 +60,12 @@ public sealed class PageFactory : IPageFactory
         ISystemSettingsService settings,
         Func<INavigationService> navigation,
         IClock? clock = null,
-        bool? canEditBookCopies = null)
+        bool? canEditBookCopies = null,
+        IReviewService? reviews = null)
     {
         _clock = clock ?? MockClock.Instance;
         _canEditBookCopies = canEditBookCopies ?? books is not ApiBookService;
+        _reviews = reviews ?? new MockReviewService();
         _reports = reports;
         _reportExport = reportExport;
         _audit = audit;
@@ -161,7 +164,7 @@ public sealed class PageFactory : IPageFactory
     {
         AppRoute.Dashboard => new ReaderDashboardViewModel(_books, _loans, _reservations, _session, _navigation(), _clock),
         AppRoute.Browse => new BrowseBooksViewModel(_books, _navigation(), parameter as string),
-        AppRoute.BookDetail => new BookDetailViewModel(_books, _reservations, _favorites, _session, _dialogs, _toasts, _navigation(), parameter, _clock),
+        AppRoute.BookDetail => new BookDetailViewModel(_books, _reservations, _favorites, _session, _dialogs, _toasts, _navigation(), parameter, _clock, _reviews),
         AppRoute.Reservations => new ReservationsViewModel(_reservations, _session, _dialogs, _toasts, _navigation(), _clock),
         AppRoute.MyLoans => new MyLoansViewModel(_loans, _session, _toasts, _navigation(), _clock, parameter is int tab ? tab : 0),
         AppRoute.Wishlist => new WishlistViewModel(_favorites, _books, _session, _toasts, _navigation()),

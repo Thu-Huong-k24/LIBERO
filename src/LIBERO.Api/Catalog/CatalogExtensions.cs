@@ -13,6 +13,7 @@ public static class CatalogExtensions
         services.AddScoped<ICatalogQueries, CatalogQueries>();
         services.AddScoped<IBookAdminService, BookAdminService>();
         services.AddScoped<IWishlistService, WishlistService>();
+        services.AddScoped<IBookReviewService, BookReviewService>();
         return services;
     }
 }
