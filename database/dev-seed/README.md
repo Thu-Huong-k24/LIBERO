@@ -46,7 +46,7 @@ Get-Content -Raw -Encoding UTF8 database/dev-seed/0002_extra_books.sql |
     -c "SET libero.allow_dev_seed = 'on'" -f -
 ```
 
-Tùy chọn nạp thêm **20 độc giả phụ** (`22520010`…`22520029`, mật khẩu `12345678`), **88 phiếu mượn `Returned`** và **88 đánh giá mẫu** cho 29 đầu sách tiêu biểu (không đụng `user@gmail.com` / `reader2@gmail.com` để giữ nguyên luồng test tay `BR-10`/`BR-24`):
+Tùy chọn nạp thêm **20 độc giả phụ** (`22520010`…`22520029`, mật khẩu `12345678`), **2.706 phiếu mượn `Returned`** và **2.706 đánh giá mẫu** phủ toàn bộ 1.011 đầu sách còn lại (không đụng `user@gmail.com` / `reader2@gmail.com` để giữ nguyên luồng test tay `BR-10`/`BR-24`, đặt ngày mượn phần mở rộng ở năm 2024 để không làm nhiễu KPI Báo cáo 2025–2026):
 
 ```powershell
 Get-Content -Raw -Encoding UTF8 database/dev-seed/0003_demo_reviews.sql |
