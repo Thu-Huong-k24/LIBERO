@@ -2,6 +2,7 @@ using LIBERO.Api.Middleware;
 using LIBERO.Api.Security;
 using LIBERO.Contracts.Books;
 using LIBERO.Contracts.Common;
+using LIBERO.Contracts.Reviews;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -10,7 +11,11 @@ namespace LIBERO.Api.Catalog;
 [ApiController]
 [Route("api/books")]
 [Authorize]
-public sealed class BooksController(ICatalogQueries catalog, IBookAdminService books, ICurrentUser currentUser) : ControllerBase
+public sealed class BooksController(
+    ICatalogQueries catalog,
+    IBookAdminService books,
+    IBookReviewService reviews,
+    ICurrentUser currentUser) : ControllerBase
 {
     /// <summary>Tìm kiếm và lọc danh mục sách có phân trang (CONTRACT_MAPPING #13, FR-CAT-01/02/03/05, BR-08).</summary>
     [HttpGet("search")]
@@ -74,5 +79,20 @@ public sealed class BooksController(ICatalogQueries catalog, IBookAdminService b
 
         var file = form.Files.GetFile("file");
         return Ok(await books.UploadCoverAsync(id, file, ct));
+    }
+
+    /// <summary>Danh sách đánh giá của đầu sách, mới nhất trước (CONTRACT_MAPPING #30, UC-09, BR-24).</summary>
+    [HttpGet("{id:int}/reviews")]
+    [Authorize(Policy = Policies.ReaderOrLibrarian)]
+    public async Task<ActionResult<PagedResult<ReviewDto>>> GetReviews(int id, [FromQuery] PagedQuery query, CancellationToken ct)
+        => Ok(await reviews.GetReviewsAsync(id, query, currentUser.Role, ct));
+
+    /// <summary>Độc giả gửi đánh giá sau khi đã mượn và trả thành công cuốn sách (CONTRACT_MAPPING #31, UC-09, BR-10, BR-24).</summary>
+    [HttpPost("{id:int}/reviews")]
+    [Authorize(Policy = Policies.ReaderOnly)]
+    public async Task<ActionResult<ReviewDto>> CreateReview(int id, [FromBody] CreateReviewRequest request, CancellationToken ct)
+    {
+        var created = await reviews.CreateReviewAsync(id, currentUser.UserId, request, ct);
+        return StatusCode(StatusCodes.Status201Created, created);
     }
 }
