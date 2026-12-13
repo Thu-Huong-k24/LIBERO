@@ -88,75 +88,196 @@
                 </StackPanel>
             </md:Card>
 
-            <!-- Cột phải: thông tin -->
-            <md:Card Grid.Column="1" Style="{StaticResource AppCard}" Padding="28" VerticalAlignment="Top">
-                <StackPanel>
-                    <TextBlock Text="{Binding Book.Title}"
-                               FontFamily="{StaticResource HeadingFontFamily}"
-                               FontSize="28"
-                               FontWeight="SemiBold"
-                               Foreground="{DynamicResource PrimaryBrush}"
-                               TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding Book.Author, StringFormat='của {0}'}" Style="{StaticResource PageSubtitle}" />
-                    <TextBlock Text="{Binding RatingText}" Foreground="{DynamicResource GoldBrush}" FontSize="15" Margin="0,8,0,0" />
+            <!-- Cột phải: thông tin & đánh giá -->
+            <StackPanel Grid.Column="1" VerticalAlignment="Top">
+                <md:Card Style="{StaticResource AppCard}" Padding="28">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Book.Title}"
+                                   FontFamily="{StaticResource HeadingFontFamily}"
+                                   FontSize="28"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource PrimaryBrush}"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Book.Author, StringFormat='của {0}'}" Style="{StaticResource PageSubtitle}" />
+                        <TextBlock Text="{Binding RatingText}" Foreground="{DynamicResource GoldBrush}" FontSize="15" Margin="0,8,0,0" />
 
-                    <!-- Đơn đặt giữ hiện có -->
-                    <Border Background="{DynamicResource WarningSoftBrush}" CornerRadius="10" Padding="14,10" Margin="0,16,0,0"
-                            Visibility="{Binding HasReservation, Converter={StaticResource BoolToVis}}">
-                        <StackPanel Orientation="Horizontal">
-                            <controls:Icon Kind="clock" Width="20" Height="20" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Top" />
-                            <TextBlock Text="{Binding ReservationBanner}" Margin="10,0,0,0" TextWrapping="Wrap" MaxWidth="560" Foreground="{DynamicResource TextBrush}" />
-                        </StackPanel>
-                    </Border>
-
-                    <UniformGrid Columns="3" Margin="0,22,0,0">
-                        <StackPanel Margin="0,0,0,18">
-                            <TextBlock Text="ISBN" Style="{StaticResource Label}" />
-                            <TextBlock Text="{Binding Book.Isbn}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel Margin="0,0,0,18">
-                            <TextBlock Text="Nhà xuất bản" Style="{StaticResource Label}" />
-                            <TextBlock Text="{Binding Book.Publisher}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel Margin="0,0,0,18">
-                            <TextBlock Text="Thể loại" Style="{StaticResource Label}" />
-                            <TextBlock Text="{Binding Book.Category}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel>
-                            <TextBlock Text="Ký hiệu" Style="{StaticResource Label}" />
-                            <TextBlock Text="{Binding Book.CallNumber}" FontWeight="SemiBold" />
-                        </StackPanel>
-                        <StackPanel>
-                            <TextBlock Text="Năm xuất bản" Style="{StaticResource Label}" />
-                            <TextBlock Text="{Binding YearText}" FontWeight="SemiBold" />
-                        </StackPanel>
-                        <StackPanel>
-                            <TextBlock Text="Số bản sao" Style="{StaticResource Label}" />
-                            <TextBlock FontWeight="SemiBold">
-                                <Run Text="{Binding Book.AvailableCopies, Mode=OneWay}" /><Run Text=" khả dụng / " /><Run Text="{Binding Book.TotalCopies, Mode=OneWay}" /><Run Text=" tổng" />
-                            </TextBlock>
-                        </StackPanel>
-                    </UniformGrid>
-
-                    <Separator Margin="0,22" Background="{DynamicResource LineBrush}" />
-                    <TextBlock Text="Giới thiệu" Style="{StaticResource SectionTitle}" />
-                    <TextBlock Text="{Binding Book.Description}"
-                               Style="{StaticResource BodyText}"
-                               TextWrapping="Wrap"
-                               LineHeight="22"
-                               Margin="0,8,0,0" />
-
-                    <Border Background="{DynamicResource InfoSoftBrush}" CornerRadius="10" Padding="16" Margin="0,22,0,0">
-                        <StackPanel Orientation="Horizontal">
-                            <controls:Icon Kind="pin" Width="26" Height="26" Foreground="{DynamicResource AccentBrush}" />
-                            <StackPanel Margin="12,0,0,0">
-                                <TextBlock Text="Vị trí trên kệ" FontWeight="SemiBold" />
-                                <TextBlock Text="{Binding Book.Shelf}" Style="{StaticResource Muted}" />
+                        <!-- Đơn đặt giữ hiện có -->
+                        <Border Background="{DynamicResource WarningSoftBrush}" CornerRadius="10" Padding="14,10" Margin="0,16,0,0"
+                                Visibility="{Binding HasReservation, Converter={StaticResource BoolToVis}}">
+                            <StackPanel Orientation="Horizontal">
+                                <controls:Icon Kind="clock" Width="20" Height="20" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Top" />
+                                <TextBlock Text="{Binding ReservationBanner}" Margin="10,0,0,0" TextWrapping="Wrap" MaxWidth="560" Foreground="{DynamicResource TextBrush}" />
                             </StackPanel>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-            </md:Card>
+                        </Border>
+
+                        <UniformGrid Columns="3" Margin="0,22,0,0">
+                            <StackPanel Margin="0,0,0,18">
+                                <TextBlock Text="ISBN" Style="{StaticResource Label}" />
+                                <TextBlock Text="{Binding Book.Isbn}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,0,18">
+                                <TextBlock Text="Nhà xuất bản" Style="{StaticResource Label}" />
+                                <TextBlock Text="{Binding Book.Publisher}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel Margin="0,0,0,18">
+                                <TextBlock Text="Thể loại" Style="{StaticResource Label}" />
+                                <TextBlock Text="{Binding Book.Category}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="Ký hiệu" Style="{StaticResource Label}" />
+                                <TextBlock Text="{Binding Book.CallNumber}" FontWeight="SemiBold" />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="Năm xuất bản" Style="{StaticResource Label}" />
+                                <TextBlock Text="{Binding YearText}" FontWeight="SemiBold" />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="Số bản sao" Style="{StaticResource Label}" />
+                                <TextBlock FontWeight="SemiBold">
+                                    <Run Text="{Binding Book.AvailableCopies, Mode=OneWay}" /><Run Text=" khả dụng / " /><Run Text="{Binding Book.TotalCopies, Mode=OneWay}" /><Run Text=" tổng" />
+                                </TextBlock>
+                            </StackPanel>
+                        </UniformGrid>
+
+                        <Separator Margin="0,22" Background="{DynamicResource LineBrush}" />
+                        <TextBlock Text="Giới thiệu" Style="{StaticResource SectionTitle}" />
+                        <TextBlock Text="{Binding Book.Description}"
+                                   Style="{StaticResource BodyText}"
+                                   TextWrapping="Wrap"
+                                   LineHeight="22"
+                                   Margin="0,8,0,0" />
+
+                        <Border Background="{DynamicResource InfoSoftBrush}" CornerRadius="10" Padding="16" Margin="0,22,0,0">
+                            <StackPanel Orientation="Horizontal">
+                                <controls:Icon Kind="pin" Width="26" Height="26" Foreground="{DynamicResource AccentBrush}" />
+                                <StackPanel Margin="12,0,0,0">
+                                    <TextBlock Text="Vị trí trên kệ" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Book.Shelf}" Style="{StaticResource Muted}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </md:Card>
+
+                <!-- Đánh giá của độc giả (BE-208, UC-09, BR-10, BR-24) -->
+                <md:Card Style="{StaticResource AppCard}" Padding="28" Margin="0,20,0,0">
+                    <StackPanel>
+                        <TextBlock Text="{Binding ReviewsHeaderText}" Style="{StaticResource SectionTitle}" />
+
+                        <!-- Biểu mẫu gửi đánh giá (chỉ hiện khi độc giả đã mượn-trả và chưa đánh giá) -->
+                        <Border Background="{DynamicResource ControlBackgroundBrush}"
+                                BorderBrush="{DynamicResource CardBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="16"
+                                Margin="0,14,0,0"
+                                Visibility="{Binding CanWriteReview, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock Text="Viết đánh giá của bạn" FontWeight="SemiBold" FontSize="15" />
+
+                                <StackPanel Orientation="Horizontal" Margin="0,10,0,8" VerticalAlignment="Center">
+                                    <TextBlock Text="Số sao:" Style="{StaticResource Label}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <ItemsControl ItemsSource="{Binding RatingOptions}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Content="{Binding Symbol}"
+                                                        ToolTip="{Binding Label}"
+                                                        Command="{Binding DataContext.SelectRatingCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        Background="Transparent"
+                                                        BorderThickness="0"
+                                                        Padding="4,0"
+                                                        FontSize="22"
+                                                        Cursor="Hand"
+                                                        Foreground="{DynamicResource GoldBrush}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="{Binding SelectedRatingText}"
+                                               Style="{StaticResource Muted}"
+                                               VerticalAlignment="Center"
+                                               Margin="10,0,0,0" />
+                                </StackPanel>
+
+                                <controls:FormField Label="Nhận xét (tối đa 1.000 ký tự)" ErrorText="{Binding ReviewCommentError}">
+                                    <TextBox Style="{StaticResource AppTextBox}"
+                                             AcceptsReturn="True"
+                                             TextWrapping="Wrap"
+                                             MinHeight="72"
+                                             MaxLength="1000"
+                                             VerticalContentAlignment="Top"
+                                             Padding="10,8"
+                                             Text="{Binding ReviewComment, UpdateSourceTrigger=PropertyChanged}" />
+                                </controls:FormField>
+
+                                <TextBlock Text="{Binding ReviewGeneralError}"
+                                           Foreground="{DynamicResource DangerBrush}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,8"
+                                           Visibility="{Binding HasReviewGeneralError, Converter={StaticResource BoolToVis}}" />
+
+                                <Grid Margin="0,4,0,0">
+                                    <TextBlock Text="{Binding CommentLengthText}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                                    <Button Style="{StaticResource PrimaryButton}"
+                                            Content="Gửi đánh giá"
+                                            HorizontalAlignment="Right"
+                                            Padding="20,8"
+                                            IsEnabled="{Binding CanSubmitReviewForm}"
+                                            Command="{Binding SubmitReviewCommand}" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Thông báo điều kiện BR-10 khi độc giả chưa đủ điều kiện hoặc đã đánh giá -->
+                        <Border Background="{DynamicResource InfoSoftBrush}"
+                                CornerRadius="8"
+                                Padding="14,10"
+                                Margin="0,12,0,0"
+                                Visibility="{Binding ShowReviewEligibilityNotice, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{Binding ReviewEligibilityNote}"
+                                       Style="{StaticResource Muted}"
+                                       TextWrapping="Wrap" />
+                        </Border>
+
+                        <TextBlock Text="{Binding ReviewsError}"
+                                   Foreground="{DynamicResource DangerBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,12,0,0"
+                                   Visibility="{Binding HasReviewsError, Converter={StaticResource BoolToVis}}" />
+
+                        <TextBlock Text="Chưa có đánh giá nào cho cuốn sách này."
+                                   Style="{StaticResource Muted}"
+                                   Margin="0,12,0,0"
+                                   Visibility="{Binding IsReviewsEmpty, Converter={StaticResource BoolToVis}}" />
+
+                        <ItemsControl ItemsSource="{Binding Reviews}"
+                                      Margin="0,14,0,0"
+                                      Visibility="{Binding HasReviews, Converter={StaticResource BoolToVis}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,12">
+                                        <StackPanel>
+                                            <Grid>
+                                                <TextBlock Text="{Binding ReaderName}" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding DateText}" Style="{StaticResource Muted}" HorizontalAlignment="Right" />
+                                            </Grid>
+                                            <TextBlock Foreground="{DynamicResource GoldBrush}" Margin="0,4,0,4">
+                                                <Run Text="{Binding StarsText, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding RatingText, Mode=OneWay}" />
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding Comment}" Style="{StaticResource BodyText}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </md:Card>
+            </StackPanel>
         </Grid>
     </StackPanel>
 </UserControl>

@@ -50,6 +50,7 @@ public partial class App : Application
         var useBooksApi = apiOptions.UseCatalog || apiOptions.UseBooks;
         var books = ServiceSelector.Pick<IBookService>("Catalog/Books", useBooksApi, () => new MockBookService(), api: () => new ApiBookService(api), flags: "Api:UseCatalog hoặc Api:UseBooks");
         var favorites = ServiceSelector.Pick<IFavoriteService>("Catalog/Books", useBooksApi, () => new MockFavoriteService(), api: () => new ApiFavoriteService(api), flags: "Api:UseCatalog hoặc Api:UseBooks");
+        var reviews = ServiceSelector.Pick<IReviewService>("Catalog/Books", useBooksApi, () => new MockReviewService(), api: () => new ApiReviewService(api), flags: "Api:UseCatalog hoặc Api:UseBooks");
         var loans = ServiceSelector.Pick<ILoanService>("Loans", apiOptions.UseLoans, () => new MockLoanService(), api: () => new ApiLoanService(api, books));
         var users = ServiceSelector.Pick<IUserService>("Users", apiOptions.UseUsers, () => new MockUserService(), api: () => new ApiUserService(api, session));
         var reservations = ServiceSelector.Pick<IReservationService>("Reservations", apiOptions.UseReservations, () => new MockReservationService(), api: () => new ApiReservationService(api));
@@ -70,7 +71,8 @@ public partial class App : Application
             reports, new CsvReportExportService(), auditLogs, settings, () => navigation!,
             // Có nhóm nào nối API thật thì dùng giờ máy; toàn mock thì dùng đồng hồ của dữ liệu mẫu để số liệu mock nhất quán.
             clock,
-            canEditBookCopies: !useBooksApi);
+            canEditBookCopies: !useBooksApi,
+            reviews: reviews);
         navigation = new NavigationService(pageFactory);
 
         var notifications = new NotificationDrawerViewModel(session, notificationService, navigation, toasts);
