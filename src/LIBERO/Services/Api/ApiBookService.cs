@@ -585,6 +585,7 @@ public sealed class ApiBookService(
         book.Price = dto.Price;
         book.Shelf = dto.ShelfLocation ?? string.Empty;
         book.Description = dto.Description ?? string.Empty;
+        book.CanReview = dto.CanReview;
         return book;
     }
 

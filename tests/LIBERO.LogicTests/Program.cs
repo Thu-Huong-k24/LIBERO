@@ -14,6 +14,7 @@ ApiAuthServiceTests.RunAll();
 ApiUserServiceTests.RunAll();
 ApiBookServiceTests.RunAll();
 ApiFavoriteServiceTests.RunAll();
+ApiReviewServiceTests.RunAll();
 ApiSystemSettingsServiceTests.RunAll();
 ApiAuditLogServiceTests.RunAll();
 ApiReportServiceTests.RunAll();

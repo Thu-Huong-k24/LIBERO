@@ -76,6 +76,9 @@ public sealed class Book
     /// <summary>Đường dẫn ảnh bìa do người dùng tải lên (nếu có); null thì dùng bìa thiết kế sẵn.</summary>
     public string? CoverImagePath { get; set; }
 
+    /// <summary>Độc giả hiện tại có được phép viết đánh giá cho sách này không (BR-10); null khi không rõ hoặc vai trò khác Reader.</summary>
+    public bool? CanReview { get; set; }
+
     /// <summary>Quy tắc BR-08: hơn 3 bản = sẵn sàng, 1 đến 3 = còn ít, 0 = hết sách (hoặc theo server).</summary>
     public StockStatus StockStatus
     {
