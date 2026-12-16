@@ -36,6 +36,24 @@ PGCLIENTENCODING=UTF8 psql "Host=localhost Port=5433 dbname=libero user=libero" 
 
 Chạy lại nhiều lần an toàn (không ghi đè dữ liệu đã có). Xóa sạch để làm lại: `docker compose down -v` rồi `docker compose up -d` (xóa **toàn bộ** dữ liệu dev).
 
+## Dữ liệu sách và đánh giá mở rộng (`0002_extra_books.sql`, `0003_demo_reviews.sql`)
+
+Tùy chọn nạp thêm **1.000 đầu sách** tuyển chọn đa dạng cả 30 thể loại kèm **3.483 bản sao vật lý** (`LB-DS-0001-1`…`LB-DS-1000-4`), tách riêng khỏi `0001_dev_seed.sql` để không ảnh hưởng test `DevSeedTests` (chạy sau `0001_dev_seed.sql` hoặc khi 30 thể loại đã có sẵn):
+
+```powershell
+Get-Content -Raw -Encoding UTF8 database/dev-seed/0002_extra_books.sql |
+  docker exec -i libero-postgres psql -U libero -d libero -v ON_ERROR_STOP=1 `
+    -c "SET libero.allow_dev_seed = 'on'" -f -
+```
+
+Tùy chọn nạp thêm **20 độc giả phụ** (`22520010`…`22520029`, mật khẩu `12345678`), **2.706 phiếu mượn `Returned`** và **2.706 đánh giá mẫu** phủ toàn bộ 1.011 đầu sách còn lại (không đụng `user@gmail.com` / `reader2@gmail.com` để giữ nguyên luồng test tay `BR-10`/`BR-24`, đặt ngày mượn phần mở rộng ở năm 2024 để không làm nhiễu KPI Báo cáo 2025–2026):
+
+```powershell
+Get-Content -Raw -Encoding UTF8 database/dev-seed/0003_demo_reviews.sql |
+  docker exec -i libero-postgres psql -U libero -d libero -v ON_ERROR_STOP=1 `
+    -c "SET libero.allow_dev_seed = 'on'" -f -
+```
+
 ## Admin thật và Admin demo
 
 - Admin thật (D-A5): đặt `LIBERO_BOOTSTRAP_ADMIN_EMAIL` và `LIBERO_BOOTSTRAP_ADMIN_PASSWORD` khi chạy API; lần khởi động đầu, nếu chưa có Admin nào, API tạo `AD0001`.
