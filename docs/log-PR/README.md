@@ -96,6 +96,7 @@ Dùng mã D-xx tiếp theo trong `docs/phu-luc-b-*.md`; thêm cả dòng vào Ph
 
 | PR | Loại | Tiêu đề | Ngày | Trạng thái | Log |
 | --- | --- | --- | --- | --- | --- |
+| #53 | feat | [dev-seed] Bổ sung 1.000 đầu sách (3.483 bản sao) và 2.706 đánh giá độc giả mẫu (`0002_extra_books.sql`, `0003_demo_reviews.sql`) | 13/12/2026 | Review | [PR-53.md](PR-53.md) |
 | #52 | feat | [BE-208] Triển khai đánh giá sách (#30, #31) và giao diện đánh giá trên chi tiết sách WPF | 13/12/2026 | Review | [PR-52.md](PR-52.md) |
 | #51 | feat | [Ngày 13 Role A, BE-111, BE-110] Triển khai API & WPF cho thông báo (#46–#48) và giờ mở cửa công khai (#49) | 12/12/2026 | Draft | [PR-51.md](PR-51.md) |
 | #50 | fix | [Ngày 13 Role C] Sửa 3 test locale ngày, hiện '—' thay 0/5 giả khi nợ phạt 409 và chạy xanh toàn bộ test | 12/12/2026 | Draft | [PR-50.md](PR-50.md) |
