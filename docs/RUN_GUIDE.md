@@ -23,12 +23,16 @@ Tất cả lệnh chạy bằng PowerShell ở **thư mục gốc repo**.
 ### 2.1. Database và hộp thư giả
 
 ```powershell
+# Chỉ PostgreSQL
 docker compose up -d
+
+# Kèm Mailpit (bắt buộc nếu test gửi email / OTP)
+docker compose --profile mail up -d
 ```
 
 - `libero-postgres`: PostgreSQL ở `localhost:5433`, database `libero`, user `libero`, mật khẩu `libero_dev` (mặc định; đổi được bằng biến `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT` trong file `.env` ở thư mục gốc, không commit). Schema và dữ liệu tham chiếu tạo tự động từ `database/scripts/0001_init_schema.sql` và `database/seed/0002_seed_reference_data.sql`, **chỉ khi volume còn trống** (lần chạy đầu, hoặc sau `docker compose down -v`).
-- `libero-mailpit`: nhận email ở cổng 1025, xem thư ở http://localhost:8025.
-- Hai container đặt `restart: unless-stopped`: chỉ cần chạy lệnh này **một lần**; sau đó mỗi khi Docker Desktop mở, chúng tự chạy lại.
+- `libero-mailpit` (khi bật `--profile mail`): nhận email ở cổng 1025 (đã bật `MP_SMTP_AUTH_ACCEPT_ANY=1`), xem thư ở http://localhost:8025.
+- Container đặt `restart: unless-stopped`: chỉ cần chạy lệnh này **một lần**; sau đó mỗi khi Docker Desktop mở, chúng tự chạy lại.
 - Nếu báo trùng cổng 1025/8025 (máy đã có Mailpit của project khác): bỏ qua, dùng luôn Mailpit đang chạy.
 
 ### 2.2. Dữ liệu demo
@@ -40,6 +44,8 @@ Get-Content -Raw -Encoding UTF8 database/dev-seed/0001_dev_seed.sql |
 ```
 
 Gồm 30 thể loại, 12 đầu sách (mã vạch `LB-B001-1`…), 5 tài khoản demo (mục 3.3). Chạy lại nhiều lần vẫn an toàn (không ghi đè). Chỉ dùng cho máy phát triển.
+
+Tùy chọn nạp thêm dữ liệu mở rộng (xem chi tiết tại `database/dev-seed/README.md`): `0002_extra_books.sql` (+1.000 đầu sách / 3.483 bản sao) và `0003_demo_reviews.sql` (+20 độc giả phụ, +2.706 lượt mượn & đánh giá tiếng Việt).
 
 ### 2.3. Secret của API
 
@@ -70,7 +76,9 @@ Tạo file `src/LIBERO/libero.settings.json` (đã nằm trong `.gitignore`, m�
     "UseReservations": true,
     "UseLoans": true,
     "UseUsers": true,
-    "UseConfig": true
+    "UseConfig": true,
+    "UseReports": true,
+    "UseNotifications": true
   }
 }
 ```
@@ -158,7 +166,7 @@ dotnet test tests/LIBERO.Api.Tests         # test backend, cần Docker Desktop 
 | Lần đăng nhập đầu báo không kết nối được máy chủ | WPF mở trước khi API sẵn sàng | Đợi `Now listening`, đăng nhập lại |
 | Đăng nhập/đăng ký báo "thao tác quá nhanh" (429) | Giới hạn 10 yêu cầu/phút/IP cho đăng nhập, đăng ký (`RateLimiting:PublicAuth`) | Đợi 1 phút |
 | Không thấy email | Mailpit chưa chạy, hoặc chưa cấu hình SMTP | Mở http://localhost:8025; Admin cấu hình SMTP `localhost:1025` ở màn Cấu hình |
-| `docker compose up -d` báo trùng cổng 1025/8025 | Máy có Mailpit khác | Bỏ qua, dùng Mailpit đang chạy (mục 2.1) |
+| `docker compose --profile mail up -d` báo trùng cổng 1025/8025 | Máy có Mailpit khác | Bỏ qua, dùng Mailpit đang chạy (mục 2.1) |
 | Cổng 5080 đã bị chiếm | Còn một API chạy từ lần trước | Đóng cửa sổ console API cũ (hoặc dừng tiến trình `LIBERO.Api`) |
 | Build API lỗi `NETSDK1045` (không hỗ trợ .NET 10) | Visual Studio/SDK cũ | Cài .NET 10 SDK, dùng Visual Studio 2026 hoặc chạy API bằng dòng lệnh (mục 4.2) |
 
