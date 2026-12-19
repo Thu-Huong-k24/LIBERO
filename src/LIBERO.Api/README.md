@@ -11,7 +11,7 @@ ASP.NET Core API (`net10.0`) cho LIBERO. Hợp đồng FE↔BE là `src/LIBERO.C
 | `Security` | Hạ tầng xác thực: JWT, `Policies`, `ICurrentUser`, `AccountStatusGuard` (`AddLiberoSecurity`). Không phụ thuộc module tính năng nào |
 | `Middleware`, `Auditing`, `Notifications` | Hạ tầng dùng chung: lỗi/JSON, Audit Log, thông báo + email (`EmailSenderExtensions.TryQueueAsync`) |
 | `Accounts` | Đăng nhập, đăng ký, hồ sơ, quản trị người dùng, bootstrap Admin (`AddLiberoAccounts`) |
-| `Catalog` | `CatalogQueries` (đọc), `BookAdminService` (thêm/sửa sách), `WishlistService` |
+| `Catalog` | `CatalogQueries` (đọc), `BookAdminService` (thêm/sửa sách), `BookCoverStorage` (ảnh bìa), `BookReviewService` (đánh giá sách), `WishlistService` |
 | `Reservations`, `Loans` | Lưu thông; mọi chuyển trạng thái đơn/phiếu nằm trong module của nó |
 | `Admin` | Cấu hình hệ thống (`SystemConfigService`) và gửi email thử (`SmtpTestService`) |
 | `Reports` | Dashboard theo vai trò và báo cáo tóm tắt (`DashboardService`, `ReportSummaryService`): chỉ đọc |
@@ -63,7 +63,7 @@ dotnet user-secrets set "DataEncryption:Key" ([Convert]::ToBase64String([Securit
 
 - `GET /api/admin/config` (#42): trả `SystemConfigDto`. Bốn tham số nghiệp vụ đọc qua `IBusinessParametersProvider` (cùng nguồn với mượn/đặt giữ; thiếu dòng thì mặc định 5 / 14 / 5.000 / 72). SMTP đọc `SmtpHost`, `SmtpPort`, `SmtpSenderEmail`, `SmtpEnableSsl` qua `Persistence/SystemConfigStore` (thiếu thì máy chủ rỗng, cổng 587, SSL bật như seed).
 - `PUT /api/admin/config` (#43): ít nhất một nhóm (`Business`, `Smtp`); nhóm null = không đổi. Khoảng hợp lệ theo SRS 4.6: MaxBooks 1–50, LoanDays 1–90, ReserveHours 1–168; FineRate > 0 (SRS ghi ≥ 0, nhưng hợp đồng và ràng buộc DB yêu cầu > 0). Sai → 400 kèm `FieldErrors` (`Business.MaxBooks`, `Smtp.Server`…). Chỉ ghi khóa có thay đổi; giá trị mới có hiệu lực cho giao dịch sau, không hồi tố (BR-35). Mỗi nhóm thay đổi ghi một Audit "Đổi cấu hình" với `{ before, after, note }` trong cùng transaction (BR-36). Hai lần lưu đồng thời xếp hàng bằng khóa tư vấn nên chuỗi before/after trong Audit luôn liền mạch.
-- **App Password** (NFR-05, D-19): `AppPassword` null/rỗng/chỉ khoảng trắng = giữ mật khẩu cũ; có giá trị thì mã hóa AES-256-GCM (`Persistence/AesGcmSecretProtector`, khóa `DataEncryption:Key`) rồi lưu vào `SmtpPasswordEncrypted`. Không bao giờ trả ra (chỉ `IsAppPasswordSet`) và không ghi vào Audit Log, kể cả bản mã.
+- **App Password** (NFR-05, D-19, `v2.2.0`): `AppPassword` null/rỗng/chỉ khoảng trắng (với `ClearAppPassword = false`) = giữ mật khẩu cũ; đặt `ClearAppPassword = true` (không kèm `AppPassword`) sẽ xóa trắng `SmtpPasswordEncrypted` trong DB (gửi kèm cả hai trả 400); có giá trị thì mã hóa AES-256-GCM (`Persistence/AesGcmSecretProtector`, khóa `DataEncryption:Key`) rồi lưu vào `SmtpPasswordEncrypted`. Không bao giờ trả ra (chỉ `IsAppPasswordSet`) và không ghi vào Audit Log, kể cả bản mã.
 - `GET /api/admin/audit-logs` (#45, BE-108, `Admin/AuditLogsController` + `Auditing/AuditLogQueries`): chỉ Admin, chỉ đọc (không có POST/PUT/DELETE → 405; bảng `audit_logs` có trigger chặn sửa/xóa, BR-36). Theo D-16 chỉ phân trang (`PagedQuery`), mới nhất trước (`CreatedAt` rồi id giảm dần), không bộ lọc. Người thực hiện lấy mã và họ tên từ `users`; hành động của hệ thống có `UserCode`/`UserName` null. `Detail` là JSON gốc (`{}` → null); không trả IP, User-Agent.
 - `POST /api/admin/config/smtp-test` (#44, D-15): không body; gửi ngay (không qua outbox) tới email của Admin đang đăng nhập bằng cấu hình **đã lưu**. Thành công 200 trống; lỗi 502 `SMTP_TEST_FAILED` với lý do (chưa cấu hình, không kết nối được, sai đăng nhập, không hỗ trợ STARTTLS, không giải mã được App Password). Ghi Audit "Gửi email thử" (thành công/thất bại).
 
@@ -75,7 +75,7 @@ dotnet user-secrets set "DataEncryption:Key" ([Convert]::ToBase64String([Securit
 - **Gửi ít nhất một lần:** gửi xong thì kết quả được lưu kể cả khi API đang tắt, nên tắt API không làm gửi lại. Chỉ khi chính DB lỗi đúng lúc lưu kết quả thì email có thể bị gửi lại một lần.
 - Gửi xong (hoặc `Failed`) thì xóa `body` (có thể là OTP). Không ghi nội dung email hay mật khẩu vào log; địa chỉ nhận bị che.
 - `MailKitSmtpMailer`: bật SSL thì bắt buộc STARTTLS (cổng 465: SSL ngay khi kết nối), máy chủ không hỗ trợ thì lỗi, không gửi bản rõ. Có App Password thì đăng nhập bằng địa chỉ gửi; máy chủ không hỗ trợ đăng nhập thì báo lỗi rõ.
-- **Thử với Mailpit (dev):** `docker compose --profile mail up -d`, đăng nhập Admin, lưu SMTP: máy chủ `localhost`, cổng `1025`, tắt SSL, để trống App Password; xem thư ở http://localhost:8025.
+- **Thử với Mailpit (dev):** `docker compose --profile mail up -d`, đăng nhập Admin, lưu SMTP: máy chủ `localhost`, cổng `1025`, tắt SSL, để trống App Password hoặc nhập giá trị bất kỳ (Mailpit dev đã bật `MP_SMTP_AUTH_ACCEPT_ANY=1`); xem thư ở http://localhost:8025.
 - Cấu hình worker: `EmailOutbox:Enabled` (mặc định `true`; test đặt `false` và tự gọi dispatcher), `EmailOutbox:PollSeconds`, `EmailOutbox:BatchSize` (20).
 
 ## Gói đã kiểm tra trên net10.0 (D-A2)

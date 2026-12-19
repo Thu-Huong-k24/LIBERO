@@ -17,7 +17,8 @@ Cách ghi kết quả: cột **Đạt** để trống khi bắt đầu. Ca đạ
 
 ### 0.1. Một lần trên mỗi máy
 
-1. Mở **Docker Desktop**, rồi ở thư mục gốc repo chạy `docker compose up -d` (PostgreSQL cổng 5433, Mailpit cổng 1025/8025).
+1. Mở **Docker Desktop**, rồi ở thư mục gốc repo chạy `docker compose --profile mail up -d` (PostgreSQL cổng 5433, Mailpit cổng 1025/8025).
+   - Lưu ý: nếu chỉ chạy `docker compose up -d` thì container `libero-mailpit` sẽ **không** khởi động (do nằm ở `profiles: ["mail"]`).
    - Nếu máy đã có một Mailpit khác chiếm cổng 1025/8025 thì Compose báo lỗi trùng cổng ở Mailpit; bỏ qua lỗi này, dùng luôn Mailpit đang chạy.
 2. Nạp dữ liệu demo (chạy lại nhiều lần vẫn an toàn):
    ```powershell
@@ -25,6 +26,7 @@ Cách ghi kết quả: cột **Đạt** để trống khi bắt đầu. Ca đạ
      docker exec -i libero-postgres psql -U libero -d libero -v ON_ERROR_STOP=1 `
        -c "SET libero.allow_dev_seed = 'on'" -f -
    ```
+   *(Bộ test tay M1–M5 giả định chạy với `0001_dev_seed.sql` — 12 đầu sách. Nếu đã nạp thêm `0002_extra_books.sql` / `0003_demo_reviews.sql` thì tổng số sách là 1.012 và các số đếm ở M1-14, M4-01 cần cộng tương ứng.)*
 3. Secret cho API (lưu trong hồ sơ Windows, không nằm trong repo):
    ```powershell
    dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5433;Database=libero;Username=libero;Password=libero_dev" --project src/LIBERO.Api
@@ -38,7 +40,8 @@ Cách ghi kết quả: cột **Đạt** để trống khi bắt đầu. Ca đạ
        "BaseUrl": "http://localhost:5080",
        "TimeoutSeconds": 30,
        "UseAuth": true, "UseCatalog": true, "UseBooks": true, "UseReservations": true,
-       "UseLoans": true, "UseUsers": true, "UseConfig": true, "UseReports": true
+       "UseLoans": true, "UseUsers": true, "UseConfig": true, "UseReports": true,
+       "UseNotifications": true
      }
    }
    ```
@@ -111,7 +114,7 @@ Tham số nghiệp vụ mặc định: tối đa 5 cuốn, hạn mượn 14 ngà
 | M1-11 | Đổi mật khẩu thành `abcd1234`; đăng xuất, đăng nhập bằng mật khẩu mới; đổi lại về `12345678` | Đăng nhập được bằng mật khẩu mới; đổi lại thành công | |
 | M1-12 | Tra cứu, gõ `nha gia kim` (không dấu) | Ra "Nhà giả kim" | |
 | M1-13 | Gõ `9780134494166` (ISBN không gạch), rồi `978-0-134-49416-6` | Cả hai lần đều ra "Clean Architecture" | |
-| M1-14 | Lọc thể loại "Công nghệ phần mềm"; rồi Xóa bộ lọc | Ra Clean Architecture, Design Patterns, Refactoring; xóa lọc thì hiện lại đủ 12 sách | |
+| M1-14 | Lọc thể loại "Công nghệ phần mềm"; rồi Xóa bộ lọc | Ra Clean Architecture, Design Patterns, Refactoring (và sách cùng thể loại nếu đã nạp `0002_extra_books.sql`); xóa lọc thì hiện lại đủ 12 sách (hoặc 1.012 nếu đã nạp `0002_extra_books.sql`) | |
 | M1-15 | Mở chi tiết "Clean Architecture" | Đúng tác giả, ISBN, thể loại, kệ; tổng 3, khả dụng 3 | |
 | M1-16 | Ở chi tiết, bấm Yêu thích; mở danh sách Yêu thích; bỏ yêu thích; mở lại chi tiết | Sách có trong danh sách, bỏ thì mất; trạng thái nút đúng khi mở lại | |
 
@@ -145,7 +148,7 @@ Giữ nguyên đơn **đã xác nhận** của độc giả A (sách "AI: A Mode
 | M3-08 | Thủ thư: Quầy trả → quét `LB-B009-1`, tình trạng Tốt → Xác nhận trả sách | Hiện đúng độc giả và hạn trả; trễ 0 ngày, phạt 0 ₫; khả dụng Design Patterns về 2 | |
 | M3-09 | Chạy **SQL A** (đẩy phiếu `LB-B002-1` quá hạn 3 ngày). Quầy trả → quét `LB-B002-1` | Trễ 3 ngày, phạt quá hạn **15.000 ₫** | |
 | M3-10 | Tiếp M3-09: chọn tình trạng Hỏng, **không** tích "Đã thu tiền mặt" → Xác nhận trả sách | Tổng **415.000 ₫** (15.000 + 380.000 + 20.000); khả dụng Clean Architecture vẫn 2 (bản hỏng không về kho) | |
-| M3-11 | Độc giả A: Khoản phạt | 2 khoản "Chưa thu" (quá hạn 15.000 ₫, đền bù 400.000 ₫) | |
+| M3-11 | Độc giả A: Sách đang mượn → tab **Tiền phạt (2)** | Tách thành 2 dòng riêng, đều "Chưa thu": quá hạn **15.000 ₫** và đền bù **400.000 ₫** (không gộp thành 1 dòng 415.000 ₫) | |
 | M3-12 | Độc giả A mở tab Đang mượn (cuốn "AI: A Modern Approach") | Nút Gia hạn bị khóa kèm tooltip báo còn nợ phạt, không gia hạn được | |
 | M3-13 | Thủ thư: Quầy mượn → thẻ `22520001` → quét `LB-B005-1` → Xác nhận mượn | Báo còn nợ phạt, không cho mượn | |
 
@@ -153,7 +156,7 @@ Giữ nguyên đơn **đã xác nhận** của độc giả A (sách "AI: A Mode
 
 | ID | Bước | Kết quả mong đợi | Đạt |
 |---|---|---|---|
-| M4-01 | Thủ thư: Kho sách | Thống kê tổng, khả dụng, đang mượn/giữ, hỏng/mất khớp các bước trên; số bản hỏng tăng 1 so với trước M3-10 | |
+| M4-01 | Thủ thư: Quản lý kho sách | Có đủ 5 thẻ thống kê (**Đầu sách**, **Tổng bản sao**, **Bản khả dụng**, **Đang mượn / đặt giữ**, **Hỏng / mất**); số liệu khớp các bước trên và **Hỏng / mất** tăng 1 so với trước M3-10 | |
 | M4-02 | Thêm sách: ISBN mới (ví dụ `978-6-049-99999-1`), tên, tác giả mới, thể loại "Toán học", 2 bản, mã vạch bắt đầu `LB-T001-1` | Tạo thành công; tra cứu ra sách mới, 2 bản | |
 | M4-03 | Thêm sách với ISBN `978-0-134-49416-6` | Báo trùng ISBN | |
 | M4-04 | Sửa sách vừa tạo: nhập thêm 1 bản, mã vạch bắt đầu `LB-T001-3` | Tổng thành 3 bản | |
@@ -170,12 +173,12 @@ Giữ nguyên đơn **đã xác nhận** của độc giả A (sách "AI: A Mode
 
 | ID | Bước | Kết quả mong đợi | Đạt |
 |---|---|---|---|
-| M5-01 | Thủ thư: Quầy mượn → thẻ `22520001` → Kiểm tra thẻ → Thu tiền mặt | Thu đủ 415.000 ₫; độc giả A thấy cả 2 khoản "Đã thanh toán" | |
+| M5-01 | Thủ thư: Quầy mượn → thẻ `22520001` → Kiểm tra thẻ → bấm **Thu tiền mặt** | Không hiện số `0/5` giả khi đang chặn nợ phạt; hiện cảnh báo nợ kèm nút **Thu tiền mặt**. Bấm thu đủ 415.000 ₫; độc giả A thấy cả 2 khoản "Đã thanh toán" | |
 | M5-02 | Kiểm tra lại thẻ `22520001` | Nợ 0 ₫; không thu trùng | |
 | M5-03 | Độc giả A gia hạn "AI: A Modern Approach" | Thành công, hạn mới = hạn cũ + 7 ngày | |
-| M5-04 | Admin: Cấu hình → Số sách tối đa từ 5 thành 2 → Lưu | Lưu thành công | |
+| M5-04 | Admin: Cấu hình → **Số sách mượn tối đa (MaxBooks)** từ `5` thành `2` → **Lưu cấu hình**. Sau đó sang Thủ thư (Quầy mượn → Kiểm tra thẻ `22520002`) và Độc giả (`22520002` → Trang chủ) | Lưu thành công; Quầy mượn hiển thị hạn mức **`/ 2`** (không còn `/ 5`); Trang chủ độc giả đồng bộ **`/ 2`** ngay không cần khởi động lại API | |
 | M5-05 | Thủ thư mượn cho thẻ `22520002` ba bản thuộc 3 đầu sách khác nhau: `LB-B005-1`, `LB-B009-1`, `LB-B012-1` (mỗi đầu sách chỉ mượn 1 bản). Sau đó Admin đổi Số sách tối đa lại thành 5 | Báo vượt hạn mức 2 (cấu hình có hiệu lực ngay, không phải khởi động lại); đổi lại 5 thành công | |
-| M5-06 | Cấu hình SMTP: Server `localhost`, Port `1025`, Email gửi / tên đăng nhập `admin@gmail.com`, nhập App Password bất kỳ (hoặc để trống/xóa trắng) → Lưu → Gửi email thử. Đóng rồi mở lại màn Cấu hình | Gửi thử thành công; Mailpit nhận email tới `admin@gmail.com`; mở lại thì ô App Password hiện `********` nếu đã lưu (hoặc trống nếu đã xóa trắng) | |
+| M5-06 | Cấu hình SMTP (với Mailpit chạy qua `--profile mail`): **(a)** tích **Bật gửi email**, bỏ tích **Dùng SSL/TLS**, Máy chủ `localhost`, Cổng `1025`, Email gửi / tên đăng nhập `admin@gmail.com`, nhập **Mật khẩu ứng dụng** bất kỳ → **Lưu cấu hình** → **Gửi email thử** (ở chế độ API, ô **Email nhận thư thử** bị bỏ qua theo `D-15`, thư luôn gửi tới email Admin đang đăng nhập). Đóng rồi mở lại màn Cấu hình. **(b)** Xóa trắng ô **Mật khẩu ứng dụng** → **Lưu cấu hình** → **Gửi email thử**. Đóng rồi mở lại màn Cấu hình | **(a)** Gửi thử thành công; Mailpit (`http://localhost:8025`) nhận email tới `admin@gmail.com`; mở lại ô **Mật khẩu ứng dụng** hiện `********`. **(b)** Xóa trắng lưu thành công (`ClearAppPassword`); gửi thử vẫn thành công; mở lại ô **Mật khẩu ứng dụng** trống (không còn `********`) | |
 | M5-07 | Độc giả B đặt giữ "Nhà giả kim". Chạy **SQL B**. Độc giả B mở Đơn giữ của tôi | Đơn thành "Hết hạn" (mở danh sách là tự dọn đơn quá hạn; job nền cũng chạy lúc API khởi động và mỗi 10 phút); khả dụng "Nhà giả kim" hoàn lại; Mailpit có email báo hết hạn (có thể chậm vài phút) | |
 | M5-08 | Admin: Cấu hình → tab Audit log | Có các dòng: khóa/mở khóa tài khoản, tạo tài khoản, đổi cấu hình, thu phạt, nhập kho, gửi email thử; mới nhất đứng đầu; lọc theo từ khóa được | |
 
@@ -216,15 +219,14 @@ WHERE r.user_id = (SELECT user_id FROM users WHERE user_code = '22520001')
   AND r.status IN ('Pending','Confirmed');
 ```
 
-## Ngoài phạm vi (không ghi là lỗi)
+## Ngoài phạm vi M1–M5 (không ghi là lỗi của bộ ca trên)
 
-Các phần dưới đây chưa nối API hoặc chưa có endpoint, nên vẫn hiện dữ liệu mock hoặc báo "chưa kết nối API":
+Các phần dưới đây **không** nằm trong luồng nghiệm thu M1–M5 (hoặc chưa có endpoint):
 
-- Quên mật khẩu / OTP (BE-104).
-- Chuông thông báo (BE-111).
-- Màn Báo cáo, Dashboard Admin, các ô số liệu và "Sách sắp hết" trên dashboard thủ thư, "Sách mới/nổi bật" trên trang chủ độc giả: backend đã có (PR #36) nhưng WPF chưa nối.
-- Hộp thoại Quản lý bản sao (đổi tình trạng, vị trí): hợp đồng chưa có endpoint, thao tác không ghi xuống DB. **Không dùng hộp thoại này trong buổi test**, vì có thể làm lệch số liệu các ca sau.
-- Đánh giá sách, ảnh bìa, import/export qua API, giờ mở cửa, chế độ Kiosk.
+- **Đã triển khai sau M1–M5** (có thể test riêng theo các PR tương ứng): Quên mật khẩu / OTP (`BE-104`, PR #49), Tải ảnh bìa sách (`BE-210`, PR #48), Báo cáo & 3 Dashboard (`BE-307`, PR #45–#46), Chuông thông báo & Giờ mở cửa công khai (`BE-111`, `BE-110`, PR #51), Đánh giá sách (`BE-208`, PR #52).
+- **Chưa có endpoint / ngoài phạm vi hiện tại:**
+  - Sửa bản sao lẻ (đổi tình trạng, vị trí) trong hộp thoại Quản lý bản sao — đã khóa ở chế độ API (PR #48).
+  - Import/export Excel qua API, chế độ Kiosk.
 
 ## Tổng kết
 
