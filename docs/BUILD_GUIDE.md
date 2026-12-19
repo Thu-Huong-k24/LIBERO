@@ -1,26 +1,31 @@
 # Hướng dẫn dựng và kiểm tra
 
+> Hướng dẫn đầy đủ chạy WPF kèm API thật + PostgreSQL xem tại `docs/RUN_GUIDE.md` và `README.md`.
+
 ## Dự án WPF
-Yêu cầu: Windows, .NET 8 SDK, Visual Studio 2022 hoặc `dotnet` CLI.
+Yêu cầu: Windows, .NET 8 SDK, Visual Studio 2022/2026 hoặc `dotnet` CLI.
+```powershell
+dotnet build src/LIBERO/LIBERO.csproj
+dotnet run --project src/LIBERO/LIBERO.csproj
 ```
-dotnet build LIBERO/LIBERO.csproj
-dotnet run --project LIBERO/LIBERO.csproj
+Gói NuGet chính: `MaterialDesignThemes 5.1.0`. `Assets\Images\**\*.png` đã được `src/LIBERO/LIBERO.csproj` nhúng.
+
+## Backend API
+Yêu cầu: .NET 10 SDK và Docker Desktop (PostgreSQL cổng `5433`).
+```powershell
+dotnet build src/LIBERO.Api/LIBERO.Api.csproj
+dotnet test tests/LIBERO.Api.Tests
 ```
-Không thêm gói NuGet nào so với Giai đoạn 6 (`MaterialDesignThemes 5.1.0`). `Assets\Images\**\*.png` đã được `LIBERO.csproj` nhúng, nên ảnh mascot mới không cần sửa csproj.
 
 ## Kiểm thử logic (không cần WPF)
-```
+```powershell
 dotnet run --project tests/LogicHarness
 ```
-Kết quả mong đợi: `TỔNG: 340 đạt, 0 lỗi`.
 
 ## Kiểm tra tĩnh XAML
-```
-python3 tools/xaml_check.py LIBERO Views
+```powershell
+python tools/xaml_check.py src/LIBERO
 ```
 
-## Đổi vai trò demo
-Menu người dùng (góc trên phải) → chọn Độc giả / Thủ thư / Quản trị viên. Mỗi lần đổi, `DemoSessionContext` báo cho kho dữ liệu mẫu biết người thao tác để Audit Log ghi đúng.
-
-## Lưu ý về dữ liệu mẫu
-Dữ liệu nằm trong bộ nhớ và được dựng lại mỗi lần chạy. Mật khẩu mẫu mặc định là `12345678` (chỉ dùng cho màn Đổi mật khẩu).
+## Tài khoản đăng nhập demo
+Mật khẩu chung: `12345678` (`user@gmail.com` / `22520001`, `libarian@gmail.com` / `NV0007`, `admin@gmail.com` / `AD0001`). Chi tiết chế độ Mock và chế độ API thật xem `docs/RUN_GUIDE.md`.
