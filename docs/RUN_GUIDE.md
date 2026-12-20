@@ -47,6 +47,18 @@ Gồm 30 thể loại, 12 đầu sách (mã vạch `LB-B001-1`…), 5 tài kho�
 
 Tùy chọn nạp thêm dữ liệu mở rộng (xem chi tiết tại `database/dev-seed/README.md`): `0002_extra_books.sql` (+1.000 đầu sách / 3.483 bản sao) và `0003_demo_reviews.sql` (+20 độc giả phụ, +2.706 lượt mượn & đánh giá tiếng Việt).
 
+### 2.2.1. Nạp thêm 1.000 đầu sách để khám phá danh mục
+
+Nếu muốn màn Tra cứu có nhiều dữ liệu hơn bộ demo mặc định, nạp thêm `0002_extra_books.sql`:
+
+```powershell
+Get-Content -Raw -Encoding UTF8 database/dev-seed/0002_extra_books.sql |
+  docker exec -i libero-postgres psql -U libero -d libero -v ON_ERROR_STOP=1 `
+    -c "SET libero.allow_dev_seed = 'on'" -f -
+```
+
+Sau khi tải lại ứng dụng hoặc màn Tra cứu, danh mục có **1.012 đầu sách** thay vì 12. Script có thể chạy lại an toàn. Khi chạy kịch bản `docs/MANUAL_TEST_M1_M5.md`, dùng các kết quả mong đợi ghi cho trường hợp đã nạp `0002_extra_books.sql`; các số đếm tổng sẽ khác bộ demo cơ bản.
+
 ### 2.3. Secret của API
 
 API **không khởi động** nếu thiếu `Jwt:Key`. Lưu bằng user-secrets (nằm trong hồ sơ Windows, không vào repo):

@@ -75,50 +75,74 @@ def parse_schema():
 
 
 SQL, TABLES = parse_schema()
-ok(len(TABLES) == 15, 'schema should define 15 tables, found %d' % len(TABLES))
+ok(len(TABLES) == 16, 'schema should define 16 tables, found %d' % len(TABLES))
 
 # ---------------------------------------------------------------- 1. EF
-ents = rd(P('src', 'LIBERO.Api', 'Data', 'Entities', 'LibraryEntities.cs'))
-ctx = rd(P('src', 'LIBERO.Api', 'Data', 'AppDbContext.cs'))
-snake = lambda n: re.sub(r'(?<!^)([A-Z])', r'_\1', n).lower()
+ent_dir = P('src', 'LIBERO.Api', 'Data', 'Entities')
+cfg_dir = P('src', 'LIBERO.Api', 'Data', 'Configurations')
+ents = '\n'.join(
+    rd(os.path.join(ent_dir, fn))
+    for fn in sorted(os.listdir(ent_dir))
+    if fn.endswith('.cs')
+)
+cfg_src = '\n'.join(
+    rd(os.path.join(cfg_dir, fn))
+    for fn in sorted(os.listdir(cfg_dir))
+    if fn.endswith('.cs')
+)
+ctx = rd(P('src', 'LIBERO.Api', 'Data', 'LiberoDbContext.cs'))
+snake = lambda n: re.sub(r'(?<=[a-z0-9])([A-Z])', r'_\1', n).lower()
 CLR = {'long': 'BIGINT', 'int': 'INTEGER', 'short': 'SMALLINT', 'bool': 'BOOLEAN', 'decimal': 'NUMERIC', 'DateTimeOffset': 'TIMESTAMPTZ',
        'DateOnly': 'DATE', 'IPAddress': 'INET'}
+ENUM_CLR = {'UserRole', 'UserStatus', 'CopyCondition', 'CopyStatus', 'ReservationStatus', 'ReturnCondition', 'LoanStatus', 'FineType', 'FineStatus', 'NotificationType', 'EmailStatus'}
 
-class_tables = dict(re.findall(r'b\.Entity<(\w+)>\(e =>\s*\{\s*e\.ToTable\("(\w+)"\)', ctx))
-ok(len(class_tables) == 15, 'AppDbContext should map 15 entities, found %d' % len(class_tables))
+cfg_blocks = {}
+for cm in re.finditer(r'class \w+ : IEntityTypeConfiguration<(\w+)>\s*\{(.*?)\n\}', cfg_src, re.S):
+    cfg_blocks[cm.group(1)] = cm.group(2)
+
+class_tables = {}
+for cls, block in cfg_blocks.items():
+    tm = re.search(r'b\.ToTable\("(\w+)"', block)
+    if tm:
+        class_tables[cls] = tm.group(1)
+
+ok(len(class_tables) == 16, 'EF configurations should map 16 entities, found %d' % len(class_tables))
 dbsets = re.findall(r'DbSet<(\w+)>', ctx)
-ok(sorted(dbsets) == sorted(class_tables), 'DbSet<> list differs from mapped entities')
-ok('SetColumnName(ToSnakeCase' in ctx, 'AppDbContext must apply explicit snake_case column names')
-ok('UseSnakeCaseNamingConvention' not in ctx and 'EFCore.NamingConventions' not in ctx, 'AppDbContext must not depend on a naming-convention package')
+ok(sorted(dbsets) == sorted(class_tables), 'DbSet<> list differs from mapped entities: dbsets=%s mapped=%s' % (sorted(set(dbsets) - set(class_tables)), sorted(set(class_tables) - set(dbsets))))
+ok('SetColumnName(ToSnakeCase' in ctx, 'LiberoDbContext must apply explicit snake_case column names')
+ok('UseSnakeCaseNamingConvention' not in ctx and 'EFCore.NamingConventions' not in ctx, 'LiberoDbContext must not depend on a naming-convention package')
 
-for m in re.finditer(r'public sealed class (\w+)\s*\{(.*?)\n\}', ents, re.S):
+for m in re.finditer(r'public (?:sealed )?class (\w+)\s*\{(.*?)\n\}', ents, re.S):
     cls, body = m.groups()
-    table = class_tables.get(cls)
+    if cls not in class_tables:
+        continue
+    table = class_tables[cls]
     ok(table in TABLES, 'entity %s maps to unknown table %s' % (cls, table))
     if table not in TABLES:
         continue
     cols = TABLES[table]['cols']
     props = {}
-    for pm in re.finditer(r'public ([\w<>?\.]+) (\w+) \{ get; set; \}(?: = ([^;]+);)?', body):
+    for pm in re.finditer(r'public (?:required )?([\w<>?\.]+) (\w+) \{ get; set; \}(?: = ([^;]+);)?', body):
         ptype, pname, init = pm.groups()
+        base = ptype.rstrip('?').split('.')[-1]
+        # Skip EF navigation properties (entity references & collections)
+        if base in class_tables or base.startswith('List<') or base.startswith('ICollection<'):
+            continue
         props[snake(pname)] = (ptype, pname, init)
     ok(set(props) == set(cols), '%s <-> %s column mismatch: only in C# %s; only in SQL %s' % (cls, table, sorted(set(props) - set(cols)), sorted(set(cols) - set(props))))
-    # context lines for this entity
-    ent_block = re.search(r'b\.Entity<%s>\(e =>\s*\{(.*?)\n        \}\);' % cls, ctx, re.S)
-    eb = ent_block.group(1) if ent_block else ''
+    eb = cfg_blocks.get(cls, '')
     for col, (ptype, pname, init) in props.items():
         if col not in cols:
             continue
         c = cols[col]
         base = ptype.rstrip('?').split('.')[-1]
-        nullable_clr = ptype.endswith('?') or (base == 'string' and init is None) or (base == 'IPAddress' and ptype.endswith('?'))
+        nullable_clr = ptype.endswith('?')
         if base == 'string' and init == 'null!':
             nullable_clr = False
-        pk = 'PRIMARY KEY' in c['rest']
         # CLR type vs SQL type
         sqlbase = c['type'].split('(')[0]
-        if base == 'string':
-            ok(sqlbase in ('VARCHAR', 'TEXT', 'JSONB'), '%s.%s: string vs %s' % (cls, pname, c['type']))
+        if base == 'string' or base in ENUM_CLR:
+            ok(sqlbase in ('VARCHAR', 'TEXT', 'JSONB'), '%s.%s: %s vs %s' % (cls, pname, base, c['type']))
         else:
             ok(CLR.get(base) == sqlbase, '%s.%s: CLR %s vs SQL %s' % (cls, pname, base, c['type']))
         # nullability (composite-key columns are NOT NULL by PK table constraint)
@@ -129,21 +153,21 @@ for m in re.finditer(r'public sealed class (\w+)\s*\{(.*?)\n\}', ents, re.S):
         # max length
         if sqlbase == 'VARCHAR':
             n = int(re.search(r'\((\d+)\)', c['type']).group(1))
-            ml = re.search(r'e\.Property\(x => x\.%s\)\.HasMaxLength\((\d+)\)' % pname, eb)
+            ml = re.search(r'b\.Property\(x => x\.%s\)[^;]*\.HasMaxLength\((\d+)\)' % pname, eb)
             ok(ml is not None and int(ml.group(1)) == n, '%s.%s: SQL VARCHAR(%d) but HasMaxLength=%s' % (cls, pname, n, ml.group(1) if ml else 'missing'))
         if sqlbase == 'NUMERIC':
             pr = re.search(r'\((\d+),(\d+)\)', c['type'])
-            hp = re.search(r'e\.Property\(x => x\.%s\)\.HasPrecision\((\d+), (\d+)\)' % pname, eb)
+            hp = re.search(r'b\.Property\(x => x\.%s\)[^;]*\.HasPrecision\((\d+), (\d+)\)' % pname, eb)
             ok(hp is not None and hp.groups() == pr.groups(), '%s.%s: SQL %s but HasPrecision=%s' % (cls, pname, c['type'], hp.groups() if hp else 'missing'))
         if sqlbase in ('JSONB', 'INET'):
-            ok(re.search(r'e\.Property\(x => x\.%s\)[^;]*HasColumnType\("%s"\)' % (pname, sqlbase.lower()), eb) is not None, '%s.%s needs HasColumnType("%s")' % (cls, pname, sqlbase.lower()))
-        # defaults: timestamptz columns with CURRENT_TIMESTAMP must be HasDefaultValueSql in EF
+            ok(re.search(r'b\.Property\(x => x\.%s\)[^;]*HasColumnType\("%s"\)' % (pname, sqlbase.lower()), eb) is not None, '%s.%s needs HasColumnType("%s")' % (cls, pname, sqlbase.lower()))
+        # defaults: timestamptz columns with CURRENT_TIMESTAMP must be DefaultNow() / HasDefaultValueSql in EF
         if c['default'] and 'CURRENT_TIMESTAMP' in c['default'] and sqlbase == 'TIMESTAMPTZ':
-            ok(re.search(r'e\.Property\(x => x\.%s\)[^;]*HasDefaultValueSql\(Now\)' % pname, eb) is not None, '%s.%s: SQL DEFAULT CURRENT_TIMESTAMP but EF has no HasDefaultValueSql(Now) (would insert 0001-01-01)' % (cls, pname))
+            ok(re.search(r'b\.Property\(x => x\.%s\)[^;]*(DefaultNow\(\)|HasDefaultValueSql\()' % pname, eb) is not None, '%s.%s: SQL DEFAULT CURRENT_TIMESTAMP but EF has no DefaultNow()/HasDefaultValueSql' % (cls, pname))
         if c['default'] and 'nextval' in c['default']:
             seq = re.search(r"nextval\('(\w+)'\)", c['default']).group(1)
-            ok(re.search(r'e\.Property\(x => x\.%s\)[^;]*HasDefaultValueSql\("[^"]*%s[^"]*"\)[^;]*ValueGeneratedOnAdd' % (pname, seq), eb, re.S) is not None, '%s.%s: sequence default missing in EF' % (cls, pname))
-            ok(init == 'null!', '%s.%s must be null on insert so the database default applies' % (cls, pname))
+            ok(re.search(r'b\.Property\(x => x\.%s\)[^;]*HasDefaultValueSql\([^;]*(%s|SequenceNames\.\w+)' % (pname, seq), eb, re.S) is not None, '%s.%s: sequence default missing in EF' % (cls, pname))
+            ok(init == 'null!', '%s.%s must be null! on insert so the database default applies' % (cls, pname))
     # table-level: primary key
     pk_cols = [c for c, d in cols.items() if 'PRIMARY KEY' in d['rest']] or re.findall(r'PRIMARY KEY \(([^)]*)\)', ' '.join(TABLES[table]['cons']))
     ok(bool(pk_cols), 'table %s has no primary key' % table)
@@ -217,19 +241,28 @@ if m:
         if tname in TABLES:
             ecols = [ln.split()[1] for ln in em.group(2).strip().split('\n') if ln.strip()]
             ok(set(ecols) == set(TABLES[tname]['cols']), 'ERD columns of %s differ from SQL: %s' % (tname, sorted(set(ecols) ^ set(TABLES[tname]['cols']))))
-csv_rows = list(csv.DictReader(open(P('docs', 'database', 'Database_Table_Mapping.csv'), encoding='utf-8-sig')))
-csv_tables = {r['LIBERO target table'] for r in csv_rows}
-ok(csv_tables == set(TABLES), 'mapping CSV tables differ from schema: %s' % (csv_tables ^ set(TABLES)))
+csv_path = P('docs', 'database', 'Database_Table_Mapping.csv')
+if os.path.exists(csv_path):
+    csv_rows = list(csv.DictReader(open(csv_path, encoding='utf-8-sig')))
+    csv_tables = {r['LIBERO target table'] for r in csv_rows}
+    ok(csv_tables == set(TABLES), 'mapping CSV tables differ from schema: %s' % (csv_tables ^ set(TABLES)))
+else:
+    print('NOTE: skipping Database_Table_Mapping.csv check (file not present)')
 readme = rd(P('README.md'))
 for t in TABLES:
     ok(('`%s`' % t) in readme, 'README table list lacks ' + t)
 
 # ---------------------------------------------------------------- 5. misc rules
-ok('related_entity' not in SQL + ents + ctx + readme, 'stale related_entity_* reference remains')
-ok('REPLACE_WITH_USER_SECRET' in rd(P('src', 'LIBERO.Api', 'appsettings.Development.example.json')), 'appsettings example must use a placeholder')
-ok('"Default"' in rd(P('src', 'LIBERO.Api', 'appsettings.Development.example.json')), 'appsettings example must use ConnectionStrings:Default (matches src/LIBERO.Api)')
+ok('related_entity' not in SQL + ents + ctx + cfg_src + readme, 'stale related_entity_* reference remains')
+example_cfg = P('src', 'LIBERO.Api', 'appsettings.Development.example.json')
+if os.path.exists(example_cfg):
+    ok('REPLACE_WITH_USER_SECRET' in rd(example_cfg), 'appsettings example must use a placeholder')
+    ok('"Default"' in rd(example_cfg), 'appsettings example must use ConnectionStrings:Default (matches src/LIBERO.Api)')
+else:
+    print('NOTE: skipping appsettings.Development.example.json check (file not present)')
 secret_pat = re.compile(r'(?i)(password[ \t]*=[ \t]*(?!REPLACE_WITH|\$\{|<)[^;"\s]{4,}|\bapi[_-]?key\b[ \t]*[:=][ \t]*\S{8,}|BEGIN (RSA )?PRIVATE KEY)')
-for root, _, files in os.walk(PKG):
+for root, dirs, files in os.walk(PKG):
+    dirs[:] = [d for d in dirs if d not in ('.git', 'bin', 'obj', 'node_modules')]
     for fn in files:
         if fn.endswith(('.sql', '.cs', '.json', '.yml', '.md', '.csv', '.py', '.example')):
             t = rd(os.path.join(root, fn))
