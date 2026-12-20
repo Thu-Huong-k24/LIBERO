@@ -312,7 +312,7 @@ public sealed class SystemConfigViewModel : PagedPageViewModelBase
             return;
         }
 
-        _toasts.Show(result.Message ?? "Đã gửi email thử (mô phỏng).", ToastKind.Success, "Email SMTP");
+        _toasts.Show(result.Message ?? "Đã gửi email thử.", ToastKind.Success, "Email SMTP");
     }
 
     private void SetKeyword(string? value, bool push)
