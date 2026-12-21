@@ -24,6 +24,7 @@ Bảng liệt kê các điểm mâu thuẫn hoặc thiếu sót trong tài liệ
 | D-16 | Một số NFR có từ ngữ không đo được hoặc theo web. | Viết lại cho khớp WPF và có giải pháp thiết kế. | 10 |
 | D-17 | Thiếu DR cho Notifications.Level, SystemConfigs, Reviews; một số bảng từ điển dữ liệu lệch cột. | Thêm DR-09, DR-10, DR-11; căn lại cột. | 8.3, 8.5 |
 | D-18 | SQL mẫu đặt giữ trong SDD không chạy được (IF ngoài PL/pgSQL, nối chuỗi interval). | Viết lại SQL hợp lệ; phần điều kiện chuyển lên Service. | 9.4 |
+| D-19 | DR-10 cho FineRate ≥ 0 trong khi Contracts, API và CHECK của DB yêu cầu > 0 (UC-15 [E1]: giá trị phải là số dương); DR-09 và mục 8.3.12 mô tả cột value_type nhưng schema lưu config_value dạng JSONB và ép kiểu bằng CHECK theo từng khóa. | FineRate > 0 (FineRate = 0 làm BR-05 mất tác dụng); bỏ cột value_type, mô tả kiểu theo schema thực tế. Ngoại lệ E-01, E-02 trong Test Report. | 4.6, 8.3.12, 8.5, 8.6 |
 
 ---
 <sub>[← Phụ lục A. Bảng thuật ngữ](phu-luc-a-bang-thuat-ngu.md) | [Phụ lục C. Đặc tả màn hình giao diện →](phu-luc-c-dac-ta-man-hinh-giao-dien.md)</sub>

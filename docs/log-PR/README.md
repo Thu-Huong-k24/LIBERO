@@ -96,6 +96,8 @@ Dùng mã D-xx tiếp theo trong `docs/phu-luc-b-*.md`; thêm cả dòng vào Ph
 
 | PR | Loại | Tiêu đề | Ngày | Trạng thái | Log |
 | --- | --- | --- | --- | --- | --- |
+| #56 | test | Bằng chứng kiểm thử theo Test Plan 2.2 (đợt TR-20261221-03), sửa race `template1` (DEF-01), cập nhật SRS DR-09/DR-10 (D-19) | 21/12/2026 | Review | [PR-56.md](PR-56.md) |
+| #55 | test | Như #56; đóng vì nhánh dựa trên lịch sử `master` cũ (khoảng 175 commit), thay bằng #56 | 21/12/2026 | Closed | [PR-56.md](PR-56.md) |
 | #54 | docs | Cập nhật `README.md`, `MANUAL_TEST_M1_M5.md`, `RUN_GUIDE.md`, `BUILD_GUIDE.md` và README module theo PR #47–#53 | 19/12/2026 | Review | [PR-54.md](PR-54.md) |
 | #53 | feat | [dev-seed] Bổ sung 1.000 đầu sách (3.483 bản sao) và 2.706 đánh giá độc giả mẫu (`0002_extra_books.sql`, `0003_demo_reviews.sql`) | 13/12/2026 | Review | [PR-53.md](PR-53.md) |
 | #52 | feat | [BE-208] Triển khai đánh giá sách (#30, #31) và giao diện đánh giá trên chi tiết sách WPF | 13/12/2026 | Review | [PR-52.md](PR-52.md) |

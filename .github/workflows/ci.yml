@@ -28,7 +28,13 @@ jobs:
             10.0.x
       - run: dotnet build src/LIBERO.Contracts -c Release -warnaserror
       - run: dotnet build src/LIBERO.Api -c Release -warnaserror
-      - run: dotnet test tests/LIBERO.Api.Tests -c Release -warnaserror
+      - run: dotnet test tests/LIBERO.Api.Tests -c Release -warnaserror --logger "trx;LogFileName=api-tests.trx" --results-directory TestResults
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: api-test-results
+          path: TestResults/**/*.trx
+          if-no-files-found: warn
 
   # WPF chỉ build được trên Windows. Bộ LogicHarness không kiểm tra XAML/giao diện.
   client:
@@ -41,7 +47,19 @@ jobs:
             8.0.x
             10.0.x
       - run: dotnet build src/LIBERO -c Release
-      - run: dotnet run --project tests/LogicHarness -c Release
+      # Lưu log LogicHarness (dòng "TỔNG: x đạt, y lỗi") làm bằng chứng cho Test Report; vẫn đỏ khi có test fail.
+      - name: LogicHarness
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force TestResults | Out-Null
+          dotnet run --project tests/LogicHarness -c Release 2>&1 | Tee-Object -FilePath TestResults/logic-harness.log
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logic-harness-results
+          path: TestResults/logic-harness.log
+          if-no-files-found: warn
 
   # Mỗi PR phải kèm log `docs/log-PR/PR-<số PR>.md` (mẫu: PR-9.md, PR-13.md). Chỉ chạy trên PR.
   # Số PR chỉ có sau khi mở PR: lần chạy đầu sẽ đỏ, thêm file rồi push thì chạy lại và xanh.

@@ -213,7 +213,7 @@ Lưu ý: đơn Pending phải được thủ thư xác nhận (Confirmed) trư�
 | --- | --- | --- | --- | --- |
 | MaxBooks | 5 cuốn | 1–50 | Admin (SCR-20) | BR-01, BR-35 |
 | LoanDays | 14 ngày | 1–90 | Admin | BR-02, BR-35 |
-| FineRate | 5.000 ₫/cuốn/ngày | ≥ 0 | Admin | BR-05, BR-35 |
+| FineRate | 5.000 ₫/cuốn/ngày | > 0 | Admin | BR-05, BR-35 |
 | ReserveHours | 72 giờ | 1–168 | Admin | BR-04, BR-35 |
 | Phí xử lý đền bù hỏng/mất | 20.000 ₫ | – | Hằng số (lưu SystemConfigs) | BR-06 |
 | Gia hạn | +7 ngày, tối đa 1 lần/lượt mượn | – | Hằng số nghiệp vụ | BR-03 |

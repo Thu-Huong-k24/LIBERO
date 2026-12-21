@@ -1,0 +1,210 @@
+# LIBERO — Test Report
+
+> Mẫu báo cáo. Không điền `Passed` nếu không có bằng chứng chạy. Mỗi đợt chạy
+> tạo một mục mới, không ghi đè kết quả cũ.
+
+## Đợt TR-20261221-03 (hiện hành)
+
+### Thông tin đợt chạy
+
+| Trường | Giá trị |
+| --- | --- |
+| Mã đợt chạy | `TR-20261221-03` |
+| SHA / branch | `87ba77f` / `test/plan-evidence` (commit chứa sửa DEF-01, 21 test mới và CI). Test tự động chạy trên `8240dfd`, trước khi sửa commit message và rebase lên `origin/master` sau khi lịch sử được viết lại; cây mã giống hệt `87ba77f` (cùng tree `2c73e1e`). Không có sửa mã chưa commit. |
+| Người chạy | Test tự động: Claude Code (agent), theo yêu cầu nhóm. Test tay WPF: Bùi Hồ Trúc Anh (18/12/2026), nhóm xác nhận lại 21/12/2026 |
+| Ngày giờ (Asia/Ho_Chi_Minh) | 21/12/2026, API xUnit 07:13–07:20 |
+| Máy / Windows / .NET SDK | `DESKTOP-93BBH64` / Windows 11 Home 10.0.26200 / .NET SDK 10.0.405 |
+| Docker / PostgreSQL / Mailpit | Docker Desktop, Engine 29.9.2; `postgres:16-alpine` và `axllent/mailpit:latest` qua Testcontainers |
+| Cấu hình WPF | Test tay: WPF với API thật (cờ `Use*` bật) và dev-seed, theo `MANUAL_TEST_M1_M5.md` |
+
+### Kết quả
+
+| Nhóm | Passed | Failed | Blocked | Not Executed | Bằng chứng |
+| --- | ---: | ---: | ---: | ---: | --- |
+| API xUnit | 1.734 | 0 | 0 | 0 | `TestResults/TR-03/api-tests.trx` |
+| LogicHarness | 1.786 | 0 | 0 | 0 | `TestResults/TR-03/logic-harness.log`: `TỔNG: 1786 đạt, 0 lỗi (1786 kiểm tra)` |
+| 32 TC bổ sung (§4.3) | 32 | 0 | 0 | 0 | `TEST_CASE_WORKBOOK.md`, mục "Case bổ sung"; phần WPF và chuỗi Mailpit đầu-cuối do nhóm chạy tay |
+| 75 case manual M1–M5/E/X-01…03 | 75 | 0 | 0 | 0 | `MANUAL_TEST_M1_M5.md`; người chạy và ngày ở dòng trên. Kịch bản chưa ghi commit và máy chạy tay |
+| 4 case manual X-04…X-07 (thêm ở bản 2.2) | 4 | 0 | 0 | 0 | `MANUAL_TEST_M1_M5.md`, mục "X bổ sung"; nhóm chạy tay 21/12/2026; phần logic cũng pass trong LogicHarness |
+
+Build (Release): `src/LIBERO.Contracts` và `src/LIBERO.Api` với `-warnaserror`,
+`src/LIBERO` (WPF): đều 0 warning, 0 error.
+
+### Lệnh đã chạy
+
+| Lệnh | Kết quả |
+| --- | --- |
+| `dotnet build src/LIBERO.Contracts -c Release -warnaserror` | 0 warning, 0 error (chạy lại riêng: lần đầu chạy song song với build WPF nên bị khóa file DLL, không phải lỗi mã) |
+| `dotnet build src/LIBERO.Api -c Release -warnaserror` | 0 warning, 0 error |
+| `dotnet test tests/LIBERO.Api.Tests -c Release -warnaserror --logger "trx;LogFileName=api-tests.trx" --results-directory TestResults/TR-03 --blame-hang --blame-hang-timeout 5m` | 1.734/1.734 pass, 6 phút 33 giây |
+| `dotnet build src/LIBERO -c Release` | 0 warning, 0 error |
+| `dotnet run --project tests/LogicHarness -c Release` | `TỔNG: 1786 đạt, 0 lỗi`, mã thoát 0 |
+
+### Bao phủ (theo `REQUIREMENTS_TEST_RTM.md`)
+
+| Nhóm | Trong phạm vi | Có test case | Ghi chú |
+| --- | ---: | ---: | --- |
+| FR | 64 | 64 | FR-LOAN-02, FR-BOOK-08 Một phần |
+| BR | 44 | 44 | BR-23 ngoài phạm vi |
+| DR | 11 | 11 | DR-12 ngoài phạm vi |
+| AC | 11 | 11 | AC-11 ngoài phạm vi |
+
+Ngoài phạm vi theo Test Plan 2.2 §4.2: FR-AUTH-09, FR-KIO-01…04, FR-BOOK-06,
+FR-BOOK-07, FR-RPT-05, BR-23, DR-12, AC-11, NFR-10, phần "Ghi nhớ đăng nhập"
+của FR-AUTH-04.
+
+### Defect và ngoại lệ
+
+| ID | Severity | Test case | Mô tả / tái hiện | Trạng thái | Owner |
+| --- | --- | --- | --- | --- | --- |
+| DEF-01 | Medium (hạ tầng test) | `PostgresFixtureTests.Infra_CreateEmptyDatabase_*` | Xem đợt TR-20261221-02. Bản sửa đã commit ở `87ba77f`; full suite xanh trên commit đó. | Verified, chờ merge PR | Dev |
+| DEF-02 | Low | X-04 | Ô "Ghi nhớ đăng nhập" trên màn Đăng nhập không có tác dụng: `LoginFormViewModel.RememberMe` không được đọc ở đâu, đăng xuất thì xóa tên đăng nhập. FR-AUTH-04 yêu cầu ghi nhớ mã người dùng. | Deferred (ngoài phạm vi giai đoạn này) | Dev |
+| E-01 | Ngoại lệ tài liệu (Low) | TC-DATA-005 | SRS DR-10 cho `FineRate ≥ 0`; Contracts, API và DB yêu cầu `> 0`. | Closed: nhóm quyết định sửa SRS thành `FineRate > 0` (D-19, mục 4.6, 8.5, 8.6) | Nhóm |
+| E-02 | Ngoại lệ tài liệu (Low) | TC-DATA-003/004 | SRS DR-09 mô tả cột `ValueType`; schema không có cột này mà ép kiểu bằng CHECK `jsonb_typeof` theo từng khóa. | Closed: nhóm quyết định sửa SRS theo schema (D-19, mục 8.3.12, 8.5) | Nhóm |
+
+Không có defect Critical hoặc High đang mở.
+
+### Kết luận đợt chạy (đối chiếu Test Plan §11)
+
+| Tiêu chí | Kết quả |
+| --- | --- |
+| Case trong phạm vi đã chạy | 100%: 79/79 case manual (54 High) và 32/32 TC bổ sung (22 High) |
+| Tỷ lệ Passed case High | 100% |
+| Lỗi Critical / High còn mở | 0 / 0 |
+| Bao phủ FR, BR | 64/64 FR và 44/44 BR có test case |
+| Kết quả tự động | TRX và log LogicHarness trong `TestResults/TR-03/`; CI lưu artifact `api-test-results`, `logic-harness-results` |
+| Còn lại | Kết quả chạy tay chưa ghi commit và máy chạy; bản `LIBERO_SRS.docx` chưa cập nhật theo D-19 |
+| Kết luận | Đạt tiêu chí kết thúc §11 của Test Plan 2.2 |
+
+---
+
+## Đợt TR-20261221-02 (lưu vết, đã được thay bởi TR-20261221-03)
+
+### Thông tin đợt chạy
+
+| Trường | Giá trị |
+| --- | --- |
+| Mã đợt chạy | `TR-20261221-02` |
+| SHA / branch | `e53f519` / `master`, working copy **chưa commit** (sửa `PostgresFixture`, 21 test mới, CI, tài liệu). Phải chạy lại trên SHA của commit/PR trước khi dùng làm bằng chứng nghiệm thu chính thức. |
+| Người chạy | Claude Code (agent), theo yêu cầu người dùng |
+| Ngày giờ (Asia/Ho_Chi_Minh) | 21/12/2026; TRX cuối kết thúc 01:58 |
+| Máy / Windows / .NET SDK | `DESKTOP-93BBH64` / Windows 11 Home 10.0.26200 / .NET SDK 10.0.405 |
+| Docker / PostgreSQL / Mailpit | Docker Desktop, Engine 29.9.2, context `desktop-linux`; tài khoản có nhóm `docker-users`; không đặt `DOCKER_HOST`; `docker run --rm hello-world` pass. PostgreSQL `postgres:16-alpine` và `axllent/mailpit:latest` qua Testcontainers. |
+| Cấu hình WPF API flags | **Chưa chạy WPF** trong đợt này |
+
+### Kết quả
+
+| Nhóm | Passed | Failed | Blocked | Not Executed | Bằng chứng |
+| --- | ---: | ---: | ---: | ---: | --- |
+| API xUnit | 1.734 | 0 | 0 | 0 | `TestResults/api-tests.trx` |
+| LogicHarness | 1.786 | 0 | 0 | 0 | `TestResults/logic-harness.log`: `TỔNG: 1786 đạt, 0 lỗi (1786 kiểm tra)` |
+| 32 TC bổ sung (§4.3) | 32 | 0 | 0 | 0 | `TEST_CASE_WORKBOOK.md`, mục "Case bổ sung": mỗi case gắn test cụ thể trong TRX. Chỉ chứng minh tầng API/Domain/DB. |
+| 75 case manual M1–M5/E/X | 0 (đợt này) | 0 | 0 | 75 | Kết quả cũ là `Passed (historical)`, chưa có metadata đợt chạy; đợt này không chạy WPF. |
+
+Build: `src/LIBERO.Contracts`, `src/LIBERO.Api`, `src/LIBERO` (WPF) và
+`tests/LIBERO.Api.Tests` đều 0 warning, 0 error.
+
+### Lệnh đã chạy (theo Phase 1–2 của kế hoạch)
+
+| Lệnh | Kết quả |
+| --- | --- |
+| `docker version`, `docker context ls`, `whoami /groups`, `Get-ChildItem Env:DOCKER*` | Engine 29.9.2; có `docker-users`; không có biến `DOCKER*` |
+| `docker run --rm hello-world` | Pass |
+| `dotnet build src/LIBERO.Api -c Debug` | 0 warning, 0 error |
+| `dotnet test tests/LIBERO.Api.Tests -c Debug --no-build --filter "FullyQualifiedName~JwtAuthTests\|FullyQualifiedName~RateLimitingTests"` | 68/68 pass |
+| `dotnet test tests/LIBERO.Api.Tests -c Debug --no-build --filter "FullyQualifiedName~ReservationConcurrencyTests" --blame-hang --blame-hang-timeout 3m` | 10/10 pass (Testcontainers hoạt động) |
+| Lần chạy full 1: `dotnet test tests/LIBERO.Api.Tests -c Debug --logger "trx;LogFileName=api-tests.trx" --results-directory TestResults --blame-hang --blame-hang-timeout 5m` | 1.712/1.713 pass; 1 fail hạ tầng (defect DEF-01) |
+| Lần chạy full 2 (sau khi sửa DEF-01) | 1.714/1.714 pass |
+| Lần chạy full 3 (thêm 20 test cho TC-*) | 1.734/1.734 pass; đây là TRX hiện có |
+| `dotnet run --project tests/LogicHarness` | `TỔNG: 1786 đạt, 0 lỗi`, mã thoát 0 |
+| `dotnet build src/LIBERO` | 0 warning, 0 error |
+
+Không còn `DockerUnavailableException` hay `Cannot open log for source '.NET Runtime'`
+trong cả ba lần chạy full.
+
+### Defect và ngoại lệ
+
+| ID | Severity | Test case | Mô tả / tái hiện | Trạng thái | Owner |
+| --- | --- | --- | --- | --- | --- |
+| DEF-01 | Medium (hạ tầng test, không phải lỗi sản phẩm) | `CreateLoansEndpointsTests.FR_DESK_02_BR_13_BR_09_Create_FromOwnConfirmedReservation_CompletesIt_AndKeepsStock` (fail ở `InitializeAsync`) | `55006: source database "template1" is being accessed by other users`. `PostgresFixture.CreateEmptyDatabaseAsync` chạy `CREATE DATABASE` sao chép `template1`; khi bộ test tạo DB song song, đôi lúc có phiên khác (autovacuum) đang ở `template1`. Tái hiện tất định bằng `PostgresFixtureTests.Infra_CreateEmptyDatabase_Succeeds_WhileAnotherSessionIsConnectedToTemplate1` (giữ một kết nối vào `template1` rồi tạo DB): fail trước khi sửa. Sửa: `CREATE DATABASE … TEMPLATE template0` (`datallowconn=false`, không ai vào được). Test tái hiện pass sau khi sửa; lớp test gốc 22/22 pass; full suite xanh. | Đã sửa, chờ review/PR | Dev |
+| E-01 | Ngoại lệ tài liệu (Low) | TC-DATA-005 | SRS DR-10 ghi `FineRate ≥ 0`; Contracts, API và CHECK của DB yêu cầu `> 0`. Theo thứ tự ưu tiên trong `CLAUDE.md` §2, Contracts thắng; đã ghi ở `SystemConfigService.cs`. Cần chủ dự án xác nhận để sửa SRS hoặc Contracts. | Mở, chờ quyết định | Chủ dự án |
+| E-02 | Ngoại lệ tài liệu (Low) | TC-DATA-003/004 | SRS DR-09 mô tả cột `SystemConfigs.ValueType ∈ {int, decimal, bool, string}`; schema chuẩn không có cột này, kiểu được ép bằng `jsonb_typeof` theo từng khóa (`ck_system_configs_*`). Hành vi đã có test; tên trường trong SRS lệch schema. | Mở, chờ quyết định | Chủ dự án |
+| E-03 | Ngoại lệ tài liệu (Low) | TC-AUTH-004/005, TC-DATA-003…005 | Workbook 1.0 gán sai mã yêu cầu (BR-27 thay cho BR-41/D-A3; DR-10/DR-11 thay cho DR-09/DR-10). | Đã sửa trong workbook | QA |
+
+Không có defect Critical hoặc High đang mở ở tầng API.
+
+### Kết luận đợt chạy
+
+- Case High: 32 TC bổ sung có 22 case High, đã chạy 22/22 (100%), pass 22/22 (100%).
+  75 case manual có 54 case High, đã chạy trong đợt này 0/54; kết quả cũ là
+  historical, chưa có metadata.
+- Critical/High còn mở: 0 ở tầng API/DB. Tầng WPF chưa chạy nên chưa kết luận được.
+- Coverage: xem `REQUIREMENTS_TEST_RTM.md`, mục RTM dòng-một. Còn `Missing`:
+  FR-AUTH-04, FR-CAT-06, FR-BOOK-05, FR-BOOK-06/BR-23, FR-BOOK-07, FR-RPT-05,
+  FR-UI-02, FR-UI-04. Còn `Một phần`: FR-LOAN-02, FR-BOOK-08, DR-02, DR-11.
+- **Chưa đạt điều kiện "hoàn thành Test Plan"**: chưa chạy WPF manual (75 case +
+  phần UI của TC-LOAN-001, TC-DESK-007); chưa chạy chuỗi Mailpit đầu-cuối bằng
+  `docker compose`; còn yêu cầu Missing ở trên; E-01, E-02 chờ chủ dự án; kết quả
+  đang trên working copy chưa commit.
+
+---
+
+## Đợt TR-20261221-01 (lưu vết, đã được thay bởi TR-20261221-02)
+
+### Thông tin đợt chạy
+
+| Trường | Giá trị |
+| --- | --- |
+| Mã đợt chạy | `TR-20261221-01` |
+| SHA / branch | `e53f5195f069ec4702d848b3079cc40ebaab6277` / `master` (working copy) |
+| Người chạy | Codex, theo yêu cầu người dùng |
+| Ngày giờ (Asia/Ho_Chi_Minh) | 21/12/2026 |
+| Máy / Windows / .NET SDK | Windows; .NET SDK 10.0.405 |
+| Docker / PostgreSQL / Mailpit | Docker Engine 29.9.2 phản hồi với CLI; Testcontainers bị từ chối truy cập Docker trong đợt chạy đầu |
+| Cấu hình WPF API flags | Chưa chạy WPF trong đợt này |
+
+### Kết quả
+
+| Nhóm | Passed | Failed | Blocked | Not Executed | Bằng chứng |
+| --- | ---: | ---: | ---: | ---: | --- |
+| M1–M5 | 58 | 0 | 0 | 0 | `MANUAL_TEST_M1_M5.md` (cần bổ sung SHA/máy) |
+| Mở rộng | 14 | 0 | 0 | 0 | `MANUAL_TEST_M1_M5.md` (cần bổ sung SHA/máy) |
+| X | 3 | 0 | 0 | 0 | `MANUAL_TEST_M1_M5.md` (cần bổ sung SHA/máy) |
+| 32 TC bổ sung | 0 | 0 | 0 | 32 | `TEST_CASE_WORKBOOK.md` |
+| API xUnit | 897 | 0 | 816 | 0 | `TestResults/api-tests-local.trx`; 816 ca là lỗi môi trường, xem bên dưới |
+| LogicHarness | Chưa tổng hợp | 0 | 0 | Chưa tổng hợp | Đã khởi chạy sau khi đóng WPF/API; cần lưu log/tổng kết của lần chạy tiếp theo |
+
+### Lệnh và bằng chứng tự động
+
+| Lệnh | Kết quả | Link/tệp bằng chứng | Ghi chú |
+| --- | --- | --- | --- |
+| `dotnet test tests/LIBERO.Api.Tests --no-restore -c Debug --logger trx` | 1.713 executed: 897 passed, 816 failed | `TestResults/api-tests-local.trx` | 804/816 thất bại do Testcontainers không kết nối được Docker Engine; 9 do quyền Windows Event Log; 3 assertion nhận thông báo Event Log thay vì lỗi cấu hình cần kiểm. Không phân loại là defect nghiệp vụ cho tới khi chạy được trong môi trường chuẩn. |
+| `dotnet run --project tests/LogicHarness --no-restore -c Debug` | Đã khởi chạy; chưa lưu được dòng tổng kết | Console của đợt chạy local | Không chứng minh XAML/UI; chạy lại và lưu tổng kết trước nghiệm thu. |
+| `dotnet build src/LIBERO -c Release` | Chưa chạy trong đợt báo cáo |  | Chạy trên Windows |
+
+### Defect và ngoại lệ
+
+| ID | Severity | Test case | Mô tả / tái hiện | Trạng thái | Owner |
+| --- | --- | --- | --- | --- | --- |
+|  |  |  |  |  |  |
+
+### Bổ sung evidence (đợt 01)
+
+| Lệnh | Kết quả thực tế | Artifact |
+| --- | --- | --- |
+| `docker version` / `docker run --rm hello-world` | Blocked: Docker client không truy cập được `npipe:////./pipe/docker_engine`; `UnauthorizedAccessException`. Đọc `C:\Users\admin\.docker` cũng bị Access denied. | Console 21/12/2026; lỗi lặp lại ở TRX concurrency |
+| `dotnet build src/LIBERO.Api -c Debug --no-restore` | Passed: 0 warnings, 0 errors. | Console 21/12/2026 |
+| `dotnet test tests/LIBERO.Api.Tests -c Debug --no-build --filter "FullyQualifiedName~JwtAuthTests\|FullyQualifiedName~RateLimitingTests" --logger trx` | Passed: 68 / 68. | `TestResults/api-auth-rate.trx` |
+| `dotnet test tests/LIBERO.Api.Tests -c Debug --no-build --filter "FullyQualifiedName~ReservationConcurrencyTests" --logger trx` | Blocked: 0 passed, 10 không khởi tạo Testcontainers; nguyên nhân Docker named pipe bị từ chối. Không có assertion nghiệp vụ được thực thi. | `TestResults/api-reservation-concurrency.trx` |
+
+Phân loại: 10 test concurrency là **Blocked (môi trường Docker)**, không phải 10
+defect nghiệp vụ. Các TC phụ thuộc PostgreSQL/Testcontainers, gồm các case
+concurrency/AC-05, vẫn chưa thể nghiệm thu trong phiên này.
+
+### Kết luận đợt chạy
+
+- High-priority executed: Chưa tổng hợp độc lập theo priority.
+- Tỷ lệ Passed High-priority: Chưa tổng hợp.
+- Critical/High còn mở: Chưa thể kết luận vì API suite bị chặn bởi môi trường.
+- Coverage FR/BR/AC: xem `REQUIREMENTS_TEST_RTM.md`; chưa đủ bằng chứng để xác
+  nhận 100%.

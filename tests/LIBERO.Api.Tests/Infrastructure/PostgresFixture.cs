@@ -32,7 +32,10 @@ public sealed class PostgresFixture : IAsyncLifetime
         await using (var admin = new NpgsqlConnection(_container.GetConnectionString()))
         {
             await admin.OpenAsync();
-            await using var cmd = new NpgsqlCommand($"CREATE DATABASE {name}", admin);
+            // TEMPLATE template0: CREATE DATABASE mặc định sao chép template1 và báo 55006 nếu có phiên khác (autovacuum,
+            // test song song) đang ở template1. template0 có datallowconn=false nên không ai vào được, race biến mất.
+            // Container mới nên template0 và template1 có nội dung như nhau.
+            await using var cmd = new NpgsqlCommand($"CREATE DATABASE {name} TEMPLATE template0", admin);
             await cmd.ExecuteNonQueryAsync();
         }
 

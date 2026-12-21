@@ -14,6 +14,12 @@ using LIBERO.Contracts.Common;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// TestServer chạy dưới tài khoản không có quyền ghi Windows Event Log. Nếu giữ
+// provider này, một lỗi HTTP/validation mong đợi có thể bị che bởi lỗi quyền
+// Event Log, làm sai kết quả test. Production/Development không bị ảnh hưởng.
+if (builder.Environment.IsEnvironment("Testing"))
+    builder.Logging.ClearProviders();
+
 builder.Services.AddLiberoControllers();
 builder.Services.AddLiberoSecurity(builder.Configuration);
 builder.Services.AddLiberoAccounts();
