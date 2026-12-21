@@ -305,10 +305,10 @@ Tham số nghiệp vụ và SMTP, dạng khóa–giá trị để đổi không 
 
 | Cột | Kiểu dữ liệu | Ràng buộc | Ý nghĩa / Luật |
 | :-: | :-: | :-: | :-: |
-| config_key | VARCHAR(50) | PK | MaxBooks, LoanDays, FineRate, ReserveHours, SmtpServer, SmtpPort, SmtpSender, SmtpPasswordEnc, SmtpTls, OpenFrom, OpenTo |
-| config_value | VARCHAR(255) | NOT NULL | Giá trị chuỗi; parse theo value_type. |
-| value_type | VARCHAR(16) | CHECK IN ('int','decimal','bool','string') |  |
-| description | VARCHAR(255) |  | Nhãn hiển thị trong SCR-20. |
+| config_key | VARCHAR(100) | PK | MaxBooks, LoanDays, FineRate, ReserveHours, SmtpServer, SmtpPort, SmtpSender, SmtpPasswordEnc, SmtpTls, OpenFrom, OpenTo |
+| config_value | JSONB | NOT NULL; CHECK theo từng khóa | Kiểu giá trị ép bằng `jsonb_typeof`: MaxBooks, LoanDays, FineRate, ReserveHours là số > 0; các tham số số khác ≥ 0; SmtpEnableSsl là boolean. [HIỆU CHỈNH D-19] |
+| description | VARCHAR(500) |  | Nhãn hiển thị trong SCR-20. |
+| is_secret | BOOLEAN | NOT NULL DEFAULT FALSE | Giá trị bí mật (App Password SMTP), không trả về client. |
 | updated_by | INT | FK → users | Người đổi cuối cùng. |
 | updated_at | TIMESTAMPTZ | DEFAULT now() |  |
 
@@ -389,8 +389,8 @@ Lưu refresh token đã cấp cho client WPF để thu hồi khi đăng xuất, 
 | DR-06 | Wishlist có khóa chính kép (UserId, BookId). | Medium | BR-40 |
 | DR-07 | Reservations.ExpirationDate = ReservedAt + ReserveHours (mặc định 72 giờ). | High | BR-04 |
 | DR-08 | Trạng thái chỉ thuộc tập giá trị hợp lệ: Reservation {Pending, Confirmed, Completed, Cancelled, Rejected, Expired}; Loan {Borrowed, Returned, Overdue}; Fine {Unpaid, Paid}; User {Active, Locked}; BookCopy {Available, Reserved, Borrowed, Withdrawn}. | High | BR-40 |
-| DR-09 | Notifications.Level ∈ {Info, Success, Warning, Error}; SystemConfigs.ValueType ∈ {int, decimal, bool, string}. [BỔ SUNG, nguồn SDD 6.3] | Medium | BR-25, BR-35 |
-| DR-10 | Tham số cấu hình nằm trong khoảng hợp lệ: MaxBooks 1–50, LoanDays 1–90, FineRate ≥ 0, ReserveHours 1–168. [BỔ SUNG, nguồn SDD 6.6] | Medium | BR-35 |
+| DR-09 | Notifications.Level ∈ {Info, Success, Warning, Error}; SystemConfigs.config_value đúng kiểu theo từng khóa (số, boolean, chuỗi), kiểm bằng CHECK `jsonb_typeof`. [BỔ SUNG, nguồn SDD 6.3; HIỆU CHỈNH D-19] | Medium | BR-25, BR-35 |
+| DR-10 | Tham số cấu hình nằm trong khoảng hợp lệ: MaxBooks 1–50, LoanDays 1–90, FineRate > 0, ReserveHours 1–168. [BỔ SUNG, nguồn SDD 6.6; HIỆU CHỈNH D-19] | Medium | BR-35 |
 | DR-11 | Reviews duy nhất theo (UserId, BookId); comment không rỗng và ≤ 1.000 ký tự. [BỔ SUNG, nguồn SDD 6.3.9] | Medium | BR-10, BR-24 |
 | DR-12 | refresh_tokens.token_hash duy nhất; chỉ lưu băm; token bị thu hồi hoặc quá hạn không được chấp nhận. [BỔ SUNG D-12] | High | BR-27, BR-41 |
 
@@ -436,7 +436,7 @@ Lưu refresh token đã cấp cho client WPF để thu hồi khi đăng xuất, 
 
 - Trả sách tình trạng Hỏng/Mất → book_copies.status = Withdrawn và không tăng available_copies (BR-18).
 
-- Tham số cấu hình trong khoảng hợp lệ: MaxBooks 1–50, LoanDays 1–90, FineRate ≥ 0, ReserveHours 1–168 (BR-35).
+- Tham số cấu hình trong khoảng hợp lệ: MaxBooks 1–50, LoanDays 1–90, FineRate > 0, ReserveHours 1–168 (BR-35).
 
 - Staff/Admin chỉ thao tác qua API có JWT với role phù hợp (BR-32).
 

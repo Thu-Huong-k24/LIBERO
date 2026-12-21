@@ -294,16 +294,14 @@ Các ngưỡng dưới đây là mục tiêu đề xuất, GVHD và nhóm xác n
 
 ## 14. Vai trò và trách nhiệm
 
-Cột người phụ trách do nhóm điền khi duyệt kế hoạch.
-
 | Vai trò | Trách nhiệm | Người phụ trách |
 | --- | --- | --- |
-| Trưởng nhóm kiểm thử | Duyệt kế hoạch, theo dõi tiến độ, quyết định tạm dừng và ngoại lệ | (nhóm điền) |
-| Thiết kế test case | Viết và rà soát test case, cập nhật RTM, thiết kế case cho yêu cầu mới | (nhóm điền) |
-| Kiểm thử tự động (Unit, API) | Viết và chạy xUnit, báo cáo kết quả | (nhóm điền) |
-| Kiểm thử thủ công (UI, tích hợp) | Thực thi case thủ công, ghi bằng chứng | (nhóm điền) |
-| Môi trường và dữ liệu | Dựng ENV-1…5, seed và reset dữ liệu | (nhóm điền) |
-| Quản lý lỗi | Phân loại, theo dõi và xác nhận đóng lỗi | (nhóm điền) |
+| Trưởng nhóm kiểm thử | Duyệt kế hoạch, theo dõi tiến độ, quyết định tạm dừng và ngoại lệ | Bùi Thị Thu Hương |
+| Thiết kế test case | Viết và rà soát test case, cập nhật RTM, thiết kế case cho yêu cầu mới | Bùi Thị Thu Hương, Bùi Hồ Trúc Anh |
+| Kiểm thử tự động (Unit, API) | Viết và chạy xUnit, LogicHarness, báo cáo kết quả | Bùi Hồ Trúc Anh, Đỗ Đăng Khoa |
+| Kiểm thử thủ công (UI, tích hợp) | Thực thi case thủ công, ghi bằng chứng | Bùi Hồ Trúc Anh, Nguyễn Gia Huy |
+| Môi trường và dữ liệu | Dựng ENV-1…5, seed và reset dữ liệu | Đỗ Đăng Khoa |
+| Quản lý lỗi | Phân loại, theo dõi và xác nhận đóng lỗi | Nguyễn Gia Huy |
 
 Nhóm có 4 thành viên nên một người có thể giữ nhiều vai trò; người viết test case của một module không nên là người duy nhất rà soát chính case đó.
 
