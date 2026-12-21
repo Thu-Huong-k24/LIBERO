@@ -7,11 +7,10 @@
 ## Quy ước
 
 - `Passed (manual)`: ca thủ công trong `MANUAL_TEST_M1_M5.md` đạt (Trúc Anh chạy
-  18/12/2026, nhóm xác nhận lại 21/12/2026).
+  18/12/2026, nhóm xác nhận lại 21/12/2026; X-04…X-07 nhóm chạy 21/12/2026).
 - `Passed (API)`: test xUnit (PostgreSQL thật qua Testcontainers) hoặc TC-* gắn
   với test đó pass trong đợt `TR-20261221-03` (`TestResults/TR-03/api-tests.trx`).
 - `Passed (LogicHarness)`: kiểm tra logic WPF pass trong `TestResults/TR-03/logic-harness.log`.
-- `Not Executed`: ca đã thiết kế, chưa chạy.
 - `Một phần`: có test pass cho một phần yêu cầu; phần còn lại ghi trong ô. Vẫn
   tính là có test case khi đo bao phủ.
 - Ngoài phạm vi (Test Plan 2.2 §4.2) không tính vào bao phủ.
@@ -27,7 +26,7 @@ Bảng theo nhóm của bản 1.0 đã bỏ vì trùng và lệch với bảng d
 | FR-AUTH-01 | M1-01, M1-02 | Passed (manual) |
 | FR-AUTH-02 | M1-03, M1-04 | Passed (manual) |
 | FR-AUTH-03 | `LoginEndpointTests.BR_28_Login_FifthWrongAttempt_Returns401ButLocksAccountWithReasonAndTimestamp`, `BR_28_Login_LockingAccount_NotifiesOnlyActiveAdminsOnce`, `AdminUsersUpdateLockEndpointsTests.BR_28_BR_36_Unlock_RestoresActive_ClearsReasonAndFailedLoginCount_AndAudits` | Passed (API); chưa có ca WPF riêng |
-| FR-AUTH-04 | X-04 | Not Executed (phần hiện/ẩn mật khẩu). Phần "Ghi nhớ đăng nhập" ngoài phạm vi (DEF-02) |
+| FR-AUTH-04 | X-04 | Passed (manual) (phần hiện/ẩn mật khẩu). Phần "Ghi nhớ đăng nhập" ngoài phạm vi (DEF-02) |
 | FR-AUTH-05 | X-02 | Passed (manual) |
 | FR-AUTH-06 | M1-05…M1-07 | Passed (manual) |
 | FR-AUTH-07 | E104-01…E104-03, TC-AUTH-001…003 | Passed (manual) + Passed (API) |
@@ -43,7 +42,7 @@ Bảng theo nhóm của bản 1.0 đã bỏ vì trùng và lệch với bảng d
 | FR-CAT-03 | `CatalogEndpointsTests.BE_201_FR_CAT_03_SearchBooks_PaginatesCorrectly` | Passed (API); chưa có ca WPF riêng |
 | FR-CAT-04 | M1-15 | Passed (manual) |
 | FR-CAT-05 | M1-14, M2-03, M2-04 | Passed (manual) |
-| FR-CAT-06 | X-05; LogicHarness `Phase8Tests` (lọc Yêu thích theo từ khóa, không khớp, xóa lọc) | Passed (LogicHarness); X-05 Not Executed |
+| FR-CAT-06 | X-05; LogicHarness `Phase8Tests` (lọc Yêu thích theo từ khóa, không khớp, xóa lọc) | Passed (LogicHarness) + Passed (manual) |
 | FR-RES-01 | M2-01, M2-02 | Passed (manual) |
 | FR-RES-02 | M2-03, M2-04; `ReservationEndpointsTests.BE_301_AC_05_BR_38_BR_39_ConcurrentLastCopyReservations_OneCreated_One409_NonNegativeStock` | Passed (manual) + Passed (API), gồm tranh chấp bản cuối (AC-05) |
 | FR-RES-03 | M2-05 | Passed (manual) |
@@ -85,9 +84,9 @@ Bảng theo nhóm của bản 1.0 đã bỏ vì trùng và lệch với bảng d
 | FR-NTF-03 | TC-NTF-001…003 | Passed (API); chuỗi Mailpit đầu-cuối nhóm xác nhận đạt 21/12/2026 |
 | FR-JOB-01 | M5-07, TC-DESK-006…007 | Passed (manual) + Passed (API) |
 | FR-UI-01 | X-03 | Passed (manual) |
-| FR-UI-02 | X-06; LogicHarness `Phase7VmTests.Routes`, `DemoAccountTests` (menu và route theo vai trò) | Passed (LogicHarness); X-06 Not Executed |
+| FR-UI-02 | X-06; LogicHarness `Phase7VmTests.Routes`, `DemoAccountTests` (menu và route theo vai trò) | Passed (LogicHarness) + Passed (manual) |
 | FR-UI-03 | X-01 | Passed (manual) |
-| FR-UI-04 | X-07; LogicHarness (`IsEmpty`, `IsFilteredEmpty` ở Yêu thích, Thông báo, Tra cứu) | Passed (LogicHarness); X-07 Not Executed |
+| FR-UI-04 | X-07; LogicHarness (`IsEmpty`, `IsFilteredEmpty` ở Yêu thích, Thông báo, Tra cứu) | Passed (LogicHarness) + Passed (manual) |
 
 | Ngoài phạm vi | Case | Trạng thái |
 | --- | --- | --- |
@@ -155,7 +154,7 @@ Bảng theo nhóm của bản 1.0 đã bỏ vì trùng và lệch với bảng d
 | DR-07 | M2-01, M5-07 | Passed (manual) |
 | DR-08 | M2-06…M2-09, M5-07 | Passed (manual) |
 | DR-09 | TC-DATA-001…004 | Passed (API) (DB) |
-| DR-10 | TC-DATA-005 | Passed (API); ngoại lệ E-01: FineRate = 0 |
+| DR-10 | TC-DATA-005 | Passed (API); SRS sửa FineRate > 0 theo D-19 |
 | DR-11 | `BookReviewEndpointsTests.BR_10_BR_24_ConcurrentReviews_SameUserConflictAndDifferentUsersAccurateAverage` | Một phần: duy nhất (UserId, BookId) đã pass; giới hạn 1.000 ký tự chưa đối chiếu |
 | AC-01 | M1-01, M1-02 | Passed (manual) |
 | AC-02 | TC-SEC-001…004 | Passed (API) |
@@ -174,7 +173,7 @@ Bảng theo nhóm của bản 1.0 đã bỏ vì trùng và lệch với bảng d
 
 | Nhóm | Trong phạm vi | Có test case | Ghi chú |
 | --- | ---: | ---: | --- |
-| FR | 64 | 64 | FR-AUTH-04, FR-CAT-06, FR-UI-02, FR-UI-04 còn ca X-04…X-07 chưa chạy (phần logic đã pass); FR-LOAN-02, FR-BOOK-08 Một phần |
+| FR | 64 | 64 | FR-LOAN-02, FR-BOOK-08 Một phần |
 | BR | 44 | 44 | BR-23 ngoài phạm vi |
 | DR | 11 | 11 | DR-02, DR-11 Một phần; DR-12 ngoài phạm vi |
 | AC | 11 | 11 | AC-11 ngoài phạm vi |

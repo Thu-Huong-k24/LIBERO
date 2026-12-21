@@ -10,7 +10,7 @@
 | Trường | Giá trị |
 | --- | --- |
 | Mã đợt chạy | `TR-20261221-03` |
-| SHA / branch | `8240dfd` / `test/plan-evidence` (commit chứa sửa DEF-01, 21 test mới và CI). Test tự động chạy trên đúng commit này, không có sửa mã chưa commit. |
+| SHA / branch | `96e7275` / `test/plan-evidence` (commit chứa sửa DEF-01, 21 test mới và CI). Test tự động chạy trên `8240dfd`, commit trước khi sửa commit message; cây mã giống hệt `96e7275` (cùng tree `2c73e1e`). Không có sửa mã chưa commit. |
 | Người chạy | Test tự động: Claude Code (agent), theo yêu cầu nhóm. Test tay WPF: Bùi Hồ Trúc Anh (18/12/2026), nhóm xác nhận lại 21/12/2026 |
 | Ngày giờ (Asia/Ho_Chi_Minh) | 21/12/2026, API xUnit 07:13–07:20 |
 | Máy / Windows / .NET SDK | `DESKTOP-93BBH64` / Windows 11 Home 10.0.26200 / .NET SDK 10.0.405 |
@@ -25,7 +25,7 @@
 | LogicHarness | 1.786 | 0 | 0 | 0 | `TestResults/TR-03/logic-harness.log`: `TỔNG: 1786 đạt, 0 lỗi (1786 kiểm tra)` |
 | 32 TC bổ sung (§4.3) | 32 | 0 | 0 | 0 | `TEST_CASE_WORKBOOK.md`, mục "Case bổ sung"; phần WPF và chuỗi Mailpit đầu-cuối do nhóm chạy tay |
 | 75 case manual M1–M5/E/X-01…03 | 75 | 0 | 0 | 0 | `MANUAL_TEST_M1_M5.md`; người chạy và ngày ở dòng trên. Kịch bản chưa ghi commit và máy chạy tay |
-| 4 case manual X-04…X-07 (thêm ở bản 2.2) | 0 | 0 | 0 | 4 | `MANUAL_TEST_M1_M5.md`, mục "X bổ sung"; phần logic đã pass trong LogicHarness |
+| 4 case manual X-04…X-07 (thêm ở bản 2.2) | 4 | 0 | 0 | 0 | `MANUAL_TEST_M1_M5.md`, mục "X bổ sung"; nhóm chạy tay 21/12/2026; phần logic cũng pass trong LogicHarness |
 
 Build (Release): `src/LIBERO.Contracts` và `src/LIBERO.Api` với `-warnaserror`,
 `src/LIBERO` (WPF): đều 0 warning, 0 error.
@@ -44,7 +44,7 @@ Build (Release): `src/LIBERO.Contracts` và `src/LIBERO.Api` với `-warnaserror
 
 | Nhóm | Trong phạm vi | Có test case | Ghi chú |
 | --- | ---: | ---: | --- |
-| FR | 64 | 64 | 4 FR chỉ có trên WPF (FR-AUTH-04, FR-CAT-06, FR-UI-02, FR-UI-04): logic đã pass, ca X-04…X-07 chưa chạy |
+| FR | 64 | 64 | FR-LOAN-02, FR-BOOK-08 Một phần |
 | BR | 44 | 44 | BR-23 ngoài phạm vi |
 | DR | 11 | 11 | DR-12 ngoài phạm vi |
 | AC | 11 | 11 | AC-11 ngoài phạm vi |
@@ -57,10 +57,10 @@ của FR-AUTH-04.
 
 | ID | Severity | Test case | Mô tả / tái hiện | Trạng thái | Owner |
 | --- | --- | --- | --- | --- | --- |
-| DEF-01 | Medium (hạ tầng test) | `PostgresFixtureTests.Infra_CreateEmptyDatabase_*` | Xem đợt TR-20261221-02. Bản sửa đã commit ở `8240dfd`; full suite xanh trên commit đó. | Verified, chờ merge PR | Dev |
+| DEF-01 | Medium (hạ tầng test) | `PostgresFixtureTests.Infra_CreateEmptyDatabase_*` | Xem đợt TR-20261221-02. Bản sửa đã commit ở `96e7275`; full suite xanh trên commit đó. | Verified, chờ merge PR | Dev |
 | DEF-02 | Low | X-04 | Ô "Ghi nhớ đăng nhập" trên màn Đăng nhập không có tác dụng: `LoginFormViewModel.RememberMe` không được đọc ở đâu, đăng xuất thì xóa tên đăng nhập. FR-AUTH-04 yêu cầu ghi nhớ mã người dùng. | Deferred (ngoài phạm vi giai đoạn này) | Dev |
-| E-01 | Ngoại lệ tài liệu (Low) | TC-DATA-005 | SRS DR-10 cho `FineRate ≥ 0`; Contracts, API và DB yêu cầu `> 0`. | Mở, chờ chủ dự án quyết định | Chủ dự án |
-| E-02 | Ngoại lệ tài liệu (Low) | TC-DATA-003/004 | SRS DR-09 mô tả cột `ValueType`; schema không có cột này mà ép kiểu bằng CHECK `jsonb_typeof` theo từng khóa. | Mở, chờ chủ dự án quyết định | Chủ dự án |
+| E-01 | Ngoại lệ tài liệu (Low) | TC-DATA-005 | SRS DR-10 cho `FineRate ≥ 0`; Contracts, API và DB yêu cầu `> 0`. | Closed: nhóm quyết định sửa SRS thành `FineRate > 0` (D-19, mục 4.6, 8.5, 8.6) | Nhóm |
+| E-02 | Ngoại lệ tài liệu (Low) | TC-DATA-003/004 | SRS DR-09 mô tả cột `ValueType`; schema không có cột này mà ép kiểu bằng CHECK `jsonb_typeof` theo từng khóa. | Closed: nhóm quyết định sửa SRS theo schema (D-19, mục 8.3.12, 8.5) | Nhóm |
 
 Không có defect Critical hoặc High đang mở.
 
@@ -68,12 +68,13 @@ Không có defect Critical hoặc High đang mở.
 
 | Tiêu chí | Kết quả |
 | --- | --- |
-| Case High trong phạm vi đã chạy | 100%: 54/54 case High manual và 22/22 TC bổ sung High |
+| Case trong phạm vi đã chạy | 100%: 79/79 case manual (54 High) và 32/32 TC bổ sung (22 High) |
 | Tỷ lệ Passed case High | 100% |
 | Lỗi Critical / High còn mở | 0 / 0 |
 | Bao phủ FR, BR | 64/64 FR và 44/44 BR có test case |
 | Kết quả tự động | TRX và log LogicHarness trong `TestResults/TR-03/`; CI lưu artifact `api-test-results`, `logic-harness-results` |
-| Còn lại | 4 ca Low X-04…X-07 chưa chạy; E-01, E-02 chờ quyết định; kết quả tay chưa ghi commit và máy chạy |
+| Còn lại | Kết quả chạy tay chưa ghi commit và máy chạy; bản `LIBERO_SRS.docx` chưa cập nhật theo D-19 |
+| Kết luận | Đạt tiêu chí kết thúc §11 của Test Plan 2.2 |
 
 ---
 

@@ -29,11 +29,11 @@ chính thức của workbook; mỗi ID giữ nguyên bước và expected result
 | Mở rộng | E110-01…E110-02 | Manual, giờ mở cửa | ENV-3M | Passed (2/2) | § BE-110 |
 | Mở rộng | E208-01…E208-03 | Manual, đánh giá | ENV-3M | Passed (3/3) | § BE-208 |
 | Chung | X-01…X-03 | Manual, lỗi kết nối/fallback | ENV-3M/ENV-4 | Passed (3/3) | § X |
-| Chung | X-04…X-07 | Manual, FR chỉ có trên WPF | ENV-3M | Not Executed (0/4) | § X bổ sung |
+| Chung | X-04…X-07 | Manual, FR chỉ có trên WPF | ENV-3M | Passed (4/4) | § X bổ sung |
 
-Tổng: **75 Passed, 0 Failed, 0 Blocked, 4 Not Executed**. 75 ca gốc do Trúc Anh
+Tổng: **79 Passed, 0 Failed, 0 Blocked, 0 Not Executed**. 75 ca gốc do Trúc Anh
 chạy tay trên WPF với API thật ngày 18/12/2026 (ghi trong `MANUAL_TEST_M1_M5.md`)
-và nhóm xác nhận lại tất cả đạt ngày 21/12/2026. Kịch bản nguồn chưa ghi commit
+và nhóm xác nhận lại tất cả đạt ngày 21/12/2026; X-04…X-07 nhóm chạy tay và đạt ngày 21/12/2026. Kịch bản nguồn chưa ghi commit
 và máy chạy (xem `TEST_REPORT.md`, đợt TR-20261221-03).
 
 ## Danh mục dòng-một của case manual
@@ -117,10 +117,10 @@ Cột `Evidence` ghi mục nguồn trong `MANUAL_TEST_M1_M5.md`, người chạy
 | X-01 | UI | FR-UI-03, NFR-01 | Medium | ENV-3M/ENV-4 | Manual | Passed | §X; Trúc Anh 18/12/2026, nhóm xác nhận lại 21/12/2026 |
 | X-02 | SEC | FR-AUTH-05, FR-USER-03, BR-32, BR-34 | High | ENV-3M | Manual | Passed | §X; Trúc Anh 18/12/2026, nhóm xác nhận lại 21/12/2026 |
 | X-03 | UI | FR-UI-01 | Low | ENV-4 | Manual | Passed | §X; Trúc Anh 18/12/2026, nhóm xác nhận lại 21/12/2026 |
-| X-04 | AUTH | FR-AUTH-04 (hiện/ẩn mật khẩu) | Low | ENV-3M | Manual | Not Executed | §X bổ sung |
-| X-05 | CAT | FR-CAT-06 | Low | ENV-3M | Manual | Not Executed | §X bổ sung; logic lọc đã pass trong LogicHarness (`Phase8Tests`, nhóm Yêu thích) |
-| X-06 | UI | FR-UI-02, BR-32 | Low | ENV-3M | Manual | Not Executed | §X bổ sung; menu theo vai trò đã pass trong LogicHarness (`Phase7VmTests.Routes`) |
-| X-07 | UI | FR-UI-04 | Low | ENV-3M | Manual | Not Executed | §X bổ sung; `IsEmpty`/`IsFilteredEmpty` đã pass trong LogicHarness |
+| X-04 | AUTH | FR-AUTH-04 (hiện/ẩn mật khẩu) | Low | ENV-3M | Manual | Passed | §X bổ sung; nhóm chạy tay 21/12/2026 |
+| X-05 | CAT | FR-CAT-06 | Low | ENV-3M | Manual | Passed | §X bổ sung; nhóm chạy tay 21/12/2026; logic lọc đã pass trong LogicHarness (`Phase8Tests`, nhóm Yêu thích) |
+| X-06 | UI | FR-UI-02, BR-32 | Low | ENV-3M | Manual | Passed | §X bổ sung; nhóm chạy tay 21/12/2026; menu theo vai trò đã pass trong LogicHarness (`Phase7VmTests.Routes`) |
+| X-07 | UI | FR-UI-04 | Low | ENV-3M | Manual | Passed | §X bổ sung; nhóm chạy tay 21/12/2026; `IsEmpty`/`IsFilteredEmpty` đã pass trong LogicHarness |
 
 ## Case bổ sung theo §4.3 Test Plan
 
@@ -164,9 +164,9 @@ hình). DR-11 (Reviews) không thuộc nhóm TC-DATA.
 | TC-SEC-004 | AC-02, BR-29, D-27 | Tài khoản Locked dùng token/đăng nhập. | `403 ACCOUNT_LOCKED` theo contract áp dụng. | Decision table | High | Passed | API | `EndpointAuthorizationMatrixTests.BR_29_D_27_EveryProtectedEndpoint_LockedAccountWithAllowedRole_Returns403AccountLocked` (mọi endpoint × vai trò được phép) | — |
 | TC-DATA-001 | DR-09, BR-25 | Ghi Notification level hợp lệ từng enum. | Chấp nhận tất cả giá trị hợp lệ. | EP | Medium | Passed | DB | `DataModelTests.DR_09_BR_25_NotificationLevel_EveryEnumValue_IsAccepted` (Info/Success/Warning/Error; test mới) | — |
 | TC-DATA-002 | DR-09, BR-25 | Ghi Notification level ngoài enum. | Bị từ chối, không ghi DB. | EP | Medium | Passed | DB | `DataModelTests.DR_09_BR_25_NotificationLevel_OutsideEnum_IsRejected_AndNothingIsWritten` (`Critical`, `info`, chuỗi rỗng → 23514; test mới) | — |
-| TC-DATA-003 | DR-09, BR-35 | Ghi cấu hình đúng kiểu giá trị. | Đọc lại đúng kiểu/giá trị. | EP | Medium | Passed | DB | `DataModelTests.DR_09_BR_35_SystemConfig_ValueOfTheRightType_IsStoredAndReadBack` (test mới) | Ghi chú: schema không có cột `ValueType`; kiểu được ép bằng `jsonb_typeof` theo từng khóa (xem Test Report, ngoại lệ E-02) |
+| TC-DATA-003 | DR-09, BR-35 | Ghi cấu hình đúng kiểu giá trị. | Đọc lại đúng kiểu/giá trị. | EP | Medium | Passed | DB | `DataModelTests.DR_09_BR_35_SystemConfig_ValueOfTheRightType_IsStoredAndReadBack` (test mới) | Ghi chú: schema không có cột `ValueType`; kiểu được ép bằng `jsonb_typeof` theo từng khóa (SRS đã sửa theo D-19, ngoại lệ E-02 đã đóng) |
 | TC-DATA-004 | DR-09, BR-35 | Ghi cấu hình sai kiểu giá trị. | Bị CHECK constraint chặn. | EP | Medium | Passed | DB | `DataModelTests.DR_09_BR_35_SystemConfig_ValueOfTheWrongType_IsRejectedByCheckConstraint` (test mới) | Như trên |
-| TC-DATA-005 | DR-10, BR-35 | Thử giá trị cấu hình tại biên thấp/cao và ngoài biên. | Chỉ khoảng hợp lệ được lưu. | BVA | Medium | Passed | API, DB | `AdminConfigWriteEndpointTests.BR_35_PutBusiness_RangeBoundaries_Accepted`; `BR_35_PutBusiness_AboveSrsRange_Returns400_WithFieldError_AndChangesNothing`; `UC_15_E1_PutBusiness_NotPositive_Returns400_WithFieldErrors` (0/âm → 400); `DataModelTests.BE_002_BR_35_BusinessParametersMustBePositiveNumbers` | FineRate = 0: SRS DR-10 cho phép, Contracts/DB chặn (ngoại lệ E-01) |
+| TC-DATA-005 | DR-10, BR-35 | Thử giá trị cấu hình tại biên thấp/cao và ngoài biên. | Chỉ khoảng hợp lệ được lưu. | BVA | Medium | Passed | API, DB | `AdminConfigWriteEndpointTests.BR_35_PutBusiness_RangeBoundaries_Accepted`; `BR_35_PutBusiness_AboveSrsRange_Returns400_WithFieldError_AndChangesNothing`; `UC_15_E1_PutBusiness_NotPositive_Returns400_WithFieldErrors` (0/âm → 400); `DataModelTests.BE_002_BR_35_BusinessParametersMustBePositiveNumbers` | — (SRS DR-10 đã sửa thành FineRate > 0 theo D-19, ngoại lệ E-01 đã đóng) |
 | TC-NTF-001 | FR-AUTH-07, FR-NTF-03, BR-11 | Yêu cầu OTP khi SMTP/outbox hoạt động. | Có một bản ghi `email_outbox`, nội dung không lộ OTP ngoài email. | Integration | High | Passed | API | `ForgotPasswordEndpointTests.FR_AUTH_07_BR_31_ForgotPassword_ExistingEmail_ReturnsEmpty200_StoresHashedOtpWith5MinTtl_AndQueuesOutboxEmail` | — |
 | TC-NTF-002 | FR-NTF-01…03, BR-11 | Tạo thông báo nghiệp vụ rồi chạy dispatcher/Mailpit. | Mailpit nhận đúng người nhận/chủ đề/nội dung cần thiết. | Integration | Medium | Passed | API (2 chặng) | Chặng 1 nghiệp vụ → outbox → SMTP: `CirculationJobsTests.BE_309_FR_RES_06_BR_04_BR_09_ExpireReservations_RestoresStock_CreatesNotificationAndEmail_IsIdempotent`, `EmailOutboxDispatcherTests.FR_NTF_03_D_29_Dispatch_SendsPendingEmail_MarksSent_AndClearsBody` (SMTP giả); chặng 2 SMTP → Mailpit thật: `MailpitDeliveryTests.FR_NTF_03_BE_009_Send_DeliversToMailpit_WithVietnameseSubjectAndBody` | Chuỗi API + Mailpit của `docker compose`: nhóm xác nhận đạt khi chạy tay 21/12/2026 |
 | TC-NTF-003 | FR-NTF-03, BR-11, D-29 | SMTP lỗi trong lúc phát thư. | Lỗi được lưu/đánh dấu; transaction nghiệp vụ không rollback sai. | EP | High | Passed | API | `EmailOutboxDispatcherTests.BR_11_D_29_BusinessTransaction_Succeeds_WhileSmtpDown_ThenEmailIsSentLater`; `EmailOutboxDispatcherTests.D_29_Dispatch_SmtpDown_SchedulesRetry_WithBackoff_AndKeepsBody` | — |
