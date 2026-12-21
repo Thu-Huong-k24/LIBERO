@@ -6,7 +6,7 @@ flowchart LR
   subgraph T2["Tầng ứng dụng - ASP.NET Core 8 Web API"]
     API["API Host<br/>JWT • RBAC<br/>Validation"]
     SVC["Service Layer<br/>Auth • Loan • Reservation<br/>Inventory • Report<br/>Notification • Config"]
-    REPO["Repository Layer<br/>EF Core 8 + Npgsql<br/>Transaction • FOR UPDATE"]
+    REPO["Repository Layer<br/>EF Core 10 + Npgsql<br/>Transaction • FOR UPDATE"]
     JOB["Background Jobs<br/>Hết hạn giữ • Quá hạn<br/>Nhắc hạn • Sao lưu"]
     API --> SVC --> REPO
     JOB --> SVC

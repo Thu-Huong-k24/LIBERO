@@ -6,7 +6,7 @@
 
 Tài liệu này là **Đặc tả yêu cầu phần mềm tổng hợp (Consolidated SRS)** của hệ thống quản lý thư viện trực tuyến **LIBERO – Online Library Management System (LMS)**, phiên bản 1.0. Tài liệu hợp nhất sáu tài liệu độc lập của dự án (Vision and Scope, SRS, Business Rule, Use Case Specification, List of requirements, SDD) thành một nguồn duy nhất, có đánh mã và truy vết được từ mục tiêu kinh doanh đến yêu cầu, quy tắc nghiệp vụ, use case, màn hình, API và bảng dữ liệu.
 
-Tài liệu mô tả đầy đủ tính năng, giao diện và ràng buộc kỹ thuật cho Backend (ASP.NET Core 8 Web API) và Frontend Desktop (WPF). Phiên bản 1.0 phục vụ vận hành tại quầy cho Thủ thư và Admin, đồng thời hỗ trợ Độc giả tra cứu, đặt giữ sách trực tiếp trên máy công cộng (Kiosk) và trên máy cá nhân có cài ứng dụng.
+Tài liệu mô tả đầy đủ tính năng, giao diện và ràng buộc kỹ thuật cho Backend (ASP.NET Core Web API trên .NET 10) và Frontend Desktop (WPF .NET 8). Phiên bản 1.0 phục vụ vận hành tại quầy cho Thủ thư và Admin, đồng thời hỗ trợ Độc giả tra cứu, đặt giữ sách trực tiếp trên máy công cộng (Kiosk) và trên máy cá nhân có cài ứng dụng.
 
 ## 1.2 Quy ước tài liệu
 
@@ -29,7 +29,7 @@ Bảng dưới liệt kê các loại mã định danh. Chương 12 là ma trậ
 | NFR-xx | Yêu cầu phi chức năng | NFR-08 | Chương 10 |
 | AC-xx | Tiêu chí chấp nhận | AC-05 | Chương 11 |
 | AD-xx | Quyết định kiến trúc | AD-02 | Chương 3 |
-| ERR_* | Mã lỗi ứng dụng trả về trong response lỗi | ERR_CONFLICT_COPY | Chương 7 |
+| `ApiErrorCodes` | Mã lỗi ứng dụng (`ApiError.Code`) trả về trong response lỗi | CONCURRENCY_CONFLICT | Mục 7.5 |
 | RS-xxxx | Mã đơn đặt giữ (Reservation) | RS-0042 | Chương 4, 8 |
 | TX-xxxx | Mã phiếu mượn (Loan) | TX-0731 | Chương 4, 8 |
 

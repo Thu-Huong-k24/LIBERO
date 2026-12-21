@@ -6,7 +6,8 @@ erDiagram
   USERS ||--o{ NOTIFICATIONS : "nhận"
   USERS ||--o{ AUDIT_LOGS : "thực hiện"
   USERS ||--o{ SYSTEM_CONFIGS : "cập nhật"
-  AUTHORS ||--o{ BOOKS : "viết"
+  AUTHORS ||--o{ BOOK_AUTHORS : "viết"
+  BOOKS ||--o{ BOOK_AUTHORS : "có tác giả"
   CATEGORIES ||--o{ BOOKS : "phân loại"
   BOOKS ||--o{ BOOK_COPIES : "có bản sao"
   BOOKS ||--o{ RESERVATIONS : "được giữ"
@@ -34,7 +35,6 @@ erDiagram
   BOOKS {
     int book_id PK
     string isbn UK
-    int author_id FK
     int category_id FK
     int available_copies
     bool is_active
@@ -80,7 +80,7 @@ erDiagram
   NOTIFICATIONS {
     int notification_id PK
     int user_id FK
-    string level
+    string notification_type
     bool is_read
   }
   SYSTEM_CONFIGS {
@@ -89,19 +89,28 @@ erDiagram
   }
   PASSWORD_RESET_OTPS {
     int otp_id PK
-    string email
-    bool is_used
+    int user_id FK
+    string otp_hash
+    datetime expires_at
+    int attempts
   }
   AUDIT_LOGS {
-    int log_id PK
+    int audit_log_id PK
     int user_id FK
     string action
+    string entity_type
   }
-  REFRESH_TOKENS {
-    int token_id PK
+  BOOK_AUTHORS {
+    int book_id PK, FK
+    int author_id PK, FK
+    int author_order
+  }
+  EMAIL_OUTBOX {
+    int email_id PK
     int user_id FK
-    string token_hash
-    datetime expires_at
-    bool is_revoked
+    string to_address
+    string status
+    datetime next_attempt_at
   }
-  USERS ||--o{ REFRESH_TOKENS : "giữ phiên"
+  USERS ||--o{ EMAIL_OUTBOX : "nhận email"
+  USERS ||--o{ PASSWORD_RESET_OTPS : "khôi phục mật khẩu"

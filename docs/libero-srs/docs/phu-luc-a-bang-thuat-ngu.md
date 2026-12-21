@@ -19,7 +19,7 @@
 | OverdueDays | Số ngày quá hạn tính theo ngày lịch Asia/Ho_Chi_Minh (mục 4.4). |
 | Phạt tạm tính | Số tiền hiển thị cho phiếu Overdue chưa trả, chưa phải bản ghi Fine (BR-17). |
 | Kiosk | Máy công cộng chạy ứng dụng WPF ở chế độ chỉ dành cho Reader, tự đăng xuất khi không thao tác (mục 6.13). |
-| Access token / Refresh token | JWT ngắn hạn (15 phút) dùng gọi API / chuỗi dài hạn (7 ngày) để cấp lại access token. |
+| Access token | JWT dùng gọi API, hiệu lực 480 phút. Hệ thống không dùng refresh token (D-20). |
 | Pessimistic locking | Khóa dòng dữ liệu (SELECT … FOR UPDATE) trước khi sửa để loại trừ tranh chấp. |
 | WPF | Windows Presentation Foundation, công nghệ giao diện desktop của .NET. |
 

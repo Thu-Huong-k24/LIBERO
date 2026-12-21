@@ -1,32 +1,33 @@
 # LIBERO — Requirements Test RTM
 
-> Phiên bản 1.1 · 21/12/2026 · Theo Test Plan 2.2. Truy vết từng yêu cầu trong
+> Phiên bản 1.2 · 21/12/2026 · Theo Test Plan 2.3. Truy vết từng yêu cầu trong
 > phạm vi tới test case (workbook) hoặc test tự động (tên test). Không thay thế
 > `CONTRACT_TRACEABILITY_MATRIX.md`.
 
 ## Quy ước
 
 - `Passed (manual)`: ca thủ công trong `MANUAL_TEST_M1_M5.md` đạt (Trúc Anh chạy
-  18/12/2026, nhóm xác nhận lại 21/12/2026; X-04…X-07 nhóm chạy 21/12/2026).
+  18/12/2026, nhóm xác nhận lại 21/12/2026; X-04…X-08 nhóm chạy 21/12/2026).
 - `Passed (API)`: test xUnit (PostgreSQL thật qua Testcontainers) hoặc TC-* gắn
   với test đó pass trong đợt `TR-20261221-03` (`TestResults/TR-03/api-tests.trx`).
 - `Passed (LogicHarness)`: kiểm tra logic WPF pass trong `TestResults/TR-03/logic-harness.log`.
 - `Một phần`: có test pass cho một phần yêu cầu; phần còn lại ghi trong ô. Vẫn
   tính là có test case khi đo bao phủ.
-- Ngoài phạm vi (Test Plan 2.2 §4.2) không tính vào bao phủ.
+- `Not Executed`: ca đã thiết kế, chưa chạy.
+- Ngoài phạm vi (Test Plan 2.3 §4.2) không tính vào bao phủ.
 
 Bảng theo nhóm của bản 1.0 đã bỏ vì trùng và lệch với bảng dòng-một dưới đây.
 
 ## RTM dòng-một
 
-### FR trong phạm vi (64)
+### FR trong phạm vi (66)
 
 | Requirement | Case | Trạng thái |
 | --- | --- | --- |
 | FR-AUTH-01 | M1-01, M1-02 | Passed (manual) |
 | FR-AUTH-02 | M1-03, M1-04 | Passed (manual) |
 | FR-AUTH-03 | `LoginEndpointTests.BR_28_Login_FifthWrongAttempt_Returns401ButLocksAccountWithReasonAndTimestamp`, `BR_28_Login_LockingAccount_NotifiesOnlyActiveAdminsOnce`, `AdminUsersUpdateLockEndpointsTests.BR_28_BR_36_Unlock_RestoresActive_ClearsReasonAndFailedLoginCount_AndAudits` | Passed (API); chưa có ca WPF riêng |
-| FR-AUTH-04 | X-04 | Passed (manual) (phần hiện/ẩn mật khẩu). Phần "Ghi nhớ đăng nhập" ngoài phạm vi (DEF-02) |
+| FR-AUTH-04 | X-04; X-08; LogicHarness `RememberLoginTests` | Passed (manual) phần hiện/ẩn mật khẩu; phần "Ghi nhớ đăng nhập" Passed (LogicHarness, TR-20261221-04) + Passed (manual, X-08) |
 | FR-AUTH-05 | X-02 | Passed (manual) |
 | FR-AUTH-06 | M1-05…M1-07 | Passed (manual) |
 | FR-AUTH-07 | E104-01…E104-03, TC-AUTH-001…003 | Passed (manual) + Passed (API) |
@@ -61,21 +62,23 @@ Bảng theo nhóm của bản 1.0 đã bỏ vì trùng và lệch với bảng d
 | FR-REN-01 | M3-07, M3-12, M5-03 | Passed (manual) |
 | FR-DESK-01 | M3-01, M3-02, M3-13, M5-02 | Passed (manual) |
 | FR-DESK-02 | M3-05 | Passed (manual) |
-| FR-DESK-03 | M3-03, M3-04 | Passed (manual) |
+| FR-DESK-03 | M3-03, M3-04 | Passed (manual); phần in phiếu mượn ngoài phạm vi (Test Plan 2.3 §4.2) |
 | FR-DESK-04 | M3-08, M3-09 | Passed (manual) |
 | FR-DESK-05 | M3-09, TC-DESK-001…004 | Passed (manual) + Passed (API) |
 | FR-DESK-06 | M3-10 | Passed (manual) |
-| FR-DESK-07 | M5-01 | Passed (manual) |
+| FR-DESK-07 | M5-01 | Passed (manual); phần in biên nhận ngoài phạm vi (Test Plan 2.3 §4.2) |
 | FR-BOOK-01 | M4-01 | Passed (manual) |
 | FR-BOOK-02 | M4-02, M4-03, M4-06 | Passed (manual) |
 | FR-BOOK-03 | M4-04, M4-05 | Passed (manual) |
 | FR-BOOK-04 | E210-01, E210-02 | Passed (manual) |
 | FR-BOOK-05 | `CatalogEndpointsTests.BE_203_FR_BOOK_02_BR_19_D_06_D_25_BR_36_CreateBook_ValidRequest_CreatesBookCopiesAndAuditLog` (tên thể loại mới được tạo cùng sách), `BE_203_D_06_CreateBook_ReusesExistingCategoryAndAuthor_AccentAndCaseInsensitive` | Passed (API) |
+| FR-BOOK-07 | LogicHarness `BookExportTests` (xuất CSV toàn kho không phân trang, theo bộ lọc, thoát ký tự, lỗi ghi file) | Một phần: xuất CSV ở client Passed (LogicHarness, TR-20261221-05); Excel, chọn cột và `GET /api/books/export` ngoài phạm vi |
 | FR-BOOK-08 | `CatalogEndpointsTests.BE_202_BR_21_GetBookById_InactiveBook_Returns404ForReader_AndReturnsDetailForLibrarian`, `LoanServiceTests.FR_DESK_02_BR_21_Create_InactiveBook_IsNotFound_AndChangesNothing`, `DataModelTests.BE_002_UsersWithHistoryCannotBeDeleted` | Một phần: hành vi đầu sách vô hiệu hóa đã pass; chặn xóa cứng đầu sách có lịch sử chưa có test riêng |
 | FR-RPT-01 | E307-01 | Passed (manual) |
 | FR-RPT-02 | E307-01 | Passed (manual) |
 | FR-RPT-03 | E307-02 | Passed (manual) |
 | FR-RPT-04 | E307-02 | Passed (manual) |
+| FR-RPT-05 | LogicHarness `Phase7Tests` (CSV báo cáo có BOM, đủ các phần, lỗi ghi file), `Phase7VmTests` (`ReportsViewModel.ExportCommand` ghi file, báo toast) | Một phần: xuất CSV ở client Passed (LogicHarness); PDF/Excel, chọn nội dung và `GET /api/reports/export` ngoài phạm vi |
 | FR-CFG-01 | M5-04, M5-05 | Passed (manual) |
 | FR-CFG-02 | M5-06 | Passed (manual) |
 | FR-CFG-03 | M5-08 | Passed (manual) |
@@ -93,8 +96,6 @@ Bảng theo nhóm của bản 1.0 đã bỏ vì trùng và lệch với bảng d
 | FR-AUTH-09 | TC-AUTH-006 | Ngoài phạm vi; đã xác nhận không có route refresh (Passed (API)) |
 | FR-KIO-01…04 | – | Ngoài phạm vi: Kiosk chưa hiện thực |
 | FR-BOOK-06 | – | Ngoài phạm vi: API import chưa triển khai |
-| FR-BOOK-07 | – | Ngoài phạm vi: API export kho chưa triển khai |
-| FR-RPT-05 | – | Ngoài phạm vi: API xuất báo cáo chưa triển khai |
 
 ### BR, DR và AC dòng-một
 
@@ -173,7 +174,7 @@ Bảng theo nhóm của bản 1.0 đã bỏ vì trùng và lệch với bảng d
 
 | Nhóm | Trong phạm vi | Có test case | Ghi chú |
 | --- | ---: | ---: | --- |
-| FR | 64 | 64 | FR-LOAN-02, FR-BOOK-08 Một phần |
+| FR | 66 | 66 | Một phần: FR-LOAN-02, FR-BOOK-07, FR-BOOK-08, FR-RPT-05; FR-DESK-03, FR-DESK-07 không kiểm phần in |
 | BR | 44 | 44 | BR-23 ngoài phạm vi |
 | DR | 11 | 11 | DR-02, DR-11 Một phần; DR-12 ngoài phạm vi |
 | AC | 11 | 11 | AC-11 ngoài phạm vi |

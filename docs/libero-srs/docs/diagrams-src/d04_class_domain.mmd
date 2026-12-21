@@ -12,7 +12,7 @@ classDiagram
   class Category {
     +int categoryId
     +string categoryName
-    +string parentCode
+    +bool isActive
   }
   class Author {
     +int authorId
@@ -50,6 +50,8 @@ classDiagram
     +string status
   }
   class Fine {
+    +string fineType
+    +int overdueDays
     +decimal amount
     +string reason
     +string status
@@ -64,22 +66,24 @@ classDiagram
     +int bookId
   }
   class Notification {
-    +string level
+    +string notificationType
     +string title
+    +bool isImportant
     +bool isRead
   }
   class SystemConfig {
     +string configKey
-    +string configValue
+    +json configValue
+    +bool isSecret
   }
   class AuditLog {
     +string action
-    +string tableName
-    +int recordId
+    +string entityType
+    +string entityId
+    +json details
   }
-  Author "1" --> "*" Book
+  Author "*" -- "*" Book : book_authors
   Category "1" --> "*" Book
-  Category "0..1" --> "*" Category : parent
   Book "1" *-- "*" BookCopy
   User "1" --> "*" Reservation
   Book "1" --> "*" Reservation

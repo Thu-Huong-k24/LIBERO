@@ -119,7 +119,7 @@
 | Stepper 3 bước | Indicator | Email → OTP → Mật khẩu mới | Không cho nhảy tắt bước |
 | Email | TextBox (b1) | Bắt buộc, phải tồn tại |  |
 | OTP 6 số | 6 ô TextBox (b2) | Bắt buộc, đúng định dạng | Hiệu lực 5 phút, countdown hiển thị |
-| Gửi lại OTP | Hyperlink (b2) | Cooldown 60 giây |  |
+| Gửi lại OTP | Nút Quay lại (b2) | – | Không có nút gửi lại riêng: quay lại bước 1 và bấm "Gửi mã OTP"; OTP cũ bị thay bằng OTP mới (BR-31). [HIỆU CHỈNH D-22] |
 | Mật khẩu mới / Nhập lại | PasswordBox (b3) | ≥ 8 ký tự, khớp nhau |  |
 
 #### Main Flow
@@ -166,7 +166,7 @@
 | 4 thẻ KPI | Card | Chỉ đọc | Đang mượn x/5 · Đơn giữ · Nợ phạt · Sắp đến hạn |
 | Thanh hạn mức | ProgressBar | x/5 | Đỏ khi x = 5 (BR-01) |
 | Danh sách "Sắp đến hạn trả" | List | Tối đa 5 dòng | Còn ≤ 3 ngày highlight cảnh báo |
-| Danh sách "Sách mới nhập" | Grid | Tối đa 8 bìa | Bấm → SCR-06 |
+| Danh sách "Sách mới nhập" | Grid | Tối đa 5 bìa | Hiện với tiêu đề "Sách nổi bật"; với API lấy `NewArrivals` của dashboard. Bấm → SCR-06. [HIỆU CHỈNH D-22] |
 | Thao tác nhanh | Button group | – | Tra cứu · Đơn giữ · Sách của tôi |
 
 #### Main Flow
@@ -294,7 +294,7 @@
 | Bảng đơn | DataGrid | Chỉ đọc | Mã RS-xxxx · Sách · Ngày đặt · Còn lại · Trạng thái |
 | Đồng hồ đếm ngược | Text | Chỉ đọc | Đỏ khi còn < 12 giờ (BR-11) |
 | Nút "Hủy" | Button | Chỉ hiện khi Pending/Confirmed | Hộp thoại xác nhận (FR-RES-04) |
-| Bộ lọc trạng thái | Chips | – | Pending / Confirmed / Expired / Cancelled |
+| Bộ lọc trạng thái | 2 tab | – | "Đang hiệu lực" (Pending, Confirmed) và "Đã đóng" (Completed, Cancelled, Expired, Rejected), kèm số đơn. [HIỆU CHỈNH D-22] |
 
 #### Main Flow
 
@@ -347,7 +347,7 @@
 
 #### Alternative / Exception Flow
 
-- Không đủ điều kiện: 409 ERR_RENEW_BLOCKED, nút bị vô hiệu hóa kèm lý do (BR-03).
+- Không đủ điều kiện: 409 RENEWAL_LIMIT_REACHED / LOAN_OVERDUE / BOOK_RESERVED_BY_OTHERS / READER_HAS_UNPAID_FINES, nút bị vô hiệu hóa kèm lý do (BR-03).
 
 - Độc giả bấm link đánh giá từ lịch sử → SCR-06 với form review mở sẵn (FR-LOAN-02).
 
@@ -377,7 +377,7 @@
 | :-: | :-: | :-: | :-: |
 | Lưới sách | Card grid | – | Bìa, tên, trạng thái tồn |
 | Nút bỏ yêu thích | IconButton | – | Bấm trực tiếp, không cần xác nhận |
-| Sắp xếp | ComboBox | – | Mới nhất · Tên A–Z |
+| Sắp xếp | Cố định | – | Theo tên sách A–Z; không có ô chọn sắp xếp. [HIỆU CHỈNH D-22] |
 
 #### Main Flow
 
@@ -447,7 +447,7 @@
 | 4 thẻ KPI | Card | Chỉ đọc | Mượn hôm nay · Trả hôm nay · Đơn chờ xác nhận · Quá hạn |
 | Hàng đợi đơn giữ | List | Tối đa 10 | Link "Xem tất cả" → SCR-14 |
 | Sách sắp hết kho | List | N ≤ 3 | Badge "Còn ít" (BR-08) |
-| Biểu đồ mượn/trả 7 ngày | LiveCharts | Chỉ đọc |  |
+| Biểu đồ mượn/trả 7 ngày | Biểu đồ (`TrendChart`) | Chỉ đọc |  |
 
 #### Main Flow
 
@@ -475,7 +475,7 @@
 | Ô quét barcode | TextBox | Chỉ mở sau khi thẻ hợp lệ | Enter = thêm vào phiếu (BR-12) |
 | Phiếu tạm | DataGrid | Xóa từng dòng / Xóa tất cả | Barcode · Tên · Ký hiệu · Trạng thái |
 | Nút "Xác nhận mượn" | Button primary | Disabled khi phiếu tạm trống | Hộp thoại xác nhận |
-| Nút "In phiếu" | Button | Chỉ hiện sau khi mượn thành công | FR-DESK-03 |
+| Nút "In phiếu" | Button | Chỉ hiện sau khi mượn thành công | FR-DESK-03. Chưa hiện thực. [HIỆU CHỈNH D-22] |
 
 #### Main Flow
 
@@ -485,7 +485,7 @@
 
 3. Bấm "Xác nhận mượn" → POST /counter/checkout trong một transaction.
 
-4. Nhận Loan TX-xxxx, DueDate +14 ngày, trừ tồn kho, in phiếu.
+4. Nhận Loan TX-xxxx, DueDate +14 ngày, trừ tồn kho (in phiếu chưa hiện thực).
 
 #### Alternative / Exception Flow
 
@@ -526,7 +526,7 @@
 | Bảng tính phạt | Panel | Chỉ đọc | Phạt quá hạn · Đền bù · Tổng thu |
 | Nút "Xác nhận trả" | Button primary | – | Transaction (BR-38) |
 | Nút "Đã thu tiền mặt" | Button | Chỉ hiện khi tổng > 0 | Hộp thoại xác nhận (BR-16) |
-| Nút "In biên nhận" | Button | – | FR-DESK-07 |
+| Nút "In biên nhận" | Button | – | FR-DESK-07. Chưa hiện thực. [HIỆU CHỈNH D-22] |
 
 #### Main Flow
 
@@ -538,7 +538,7 @@
 
 4. Nếu có phạt, bấm "Đã thu tiền mặt" → PUT /fines/{id}/collect → Paid, ghi PaidAt và CollectedBy.
 
-5. In biên nhận, ghi AuditLog FINE_COLLECT.
+5. Ghi AuditLog thu phạt (in biên nhận chưa hiện thực).
 
 #### Alternative / Exception Flow
 
@@ -571,7 +571,7 @@
 | Nhóm / Trường | Kiểu điều khiển | Ràng buộc | Mặc định / Ghi chú |
 | :-: | :-: | :-: | :-: |
 | Bảng đơn | DataGrid | Chỉ đọc | Mã RS · Độc giả · Sách · Ngày đặt · Còn lại |
-| Bộ lọc | Chips | – | Pending (mặc định) / Confirmed / Rejected / Expired |
+| Bộ lọc | Không có | – | Hàng đợi hiện đơn của mọi độc giả, đơn chờ xác nhận lên đầu; tab hiển thị số đơn Pending. [HIỆU CHỈNH D-22] |
 | Nút "Xác nhận" | Button | Chỉ khi Pending | Giữ bản sao cho độc giả (BR-14) |
 | Nút "Từ chối" | Button | Chỉ khi Pending | Bắt buộc nhập lý do |
 
@@ -603,7 +603,7 @@
 | :-: | :-: |
 | Actor / Vai trò | Librarian |
 | Use case / FR | UC-13 / FR-BOOK-01, 06, 07, 08 |
-| Description | Danh mục kho sách kèm thống kê, tìm kiếm, import/export và xóa mềm. |
+| Description | Danh mục kho sách kèm thống kê, tìm kiếm, xuất CSV và xóa mềm (import chưa hiện thực). |
 | Screen Access | Sidebar → "Kho sách". |
 
 #### Elements
@@ -614,16 +614,16 @@
 | Ô tìm + lọc | SearchBox + Select | – | Theo thể loại và tồn kho |
 | Bảng sách | DataGrid | Chỉ đọc | Bìa nhỏ · Tên · ISBN · Tác giả · Tổng · Còn · Trạng thái |
 | Cột thao tác | IconButton | – | Sửa → SCR-16 · Thêm bản sao · Xóa mềm |
-| Nút "Import" | Button | – | Mở wizard import |
-| Nút "Export" | Button | – | Chọn Excel/CSV, phạm vi và cột |
+| Nút "Import" | Button | – | Chưa hiện thực (FR-BOOK-06). [HIỆU CHỈNH D-22] |
+| Nút "Xuất CSV" | Button | – | Xuất CSV (UTF-8 có BOM) mọi đầu sách khớp bộ lọc hiện tại, không phân trang, cột cố định: Tên sách, ISBN, Tác giả, Thể loại, Tổng bản, Khả dụng, Vị trí. Chưa có Excel và chọn cột (FR-BOOK-07). [HIỆU CHỈNH D-22] |
 
 #### Main Flow
 
 1. GET /inventory/books?stats=1.
 
-2. Import: chọn file ≤ 10 MB → POST preview → xem kết quả từng dòng → POST commit.
+2. Import: chưa hiện thực (FR-BOOK-06).
 
-3. Export: chọn format + cột → GET /inventory/export.
+3. Xuất CSV: chọn nơi lưu file → client lấy toàn bộ kết quả theo bộ lọc qua `GET /api/books/search` và ghi file.
 
 4. Xóa mềm: xác nhận → DELETE /books/{id} → IsActive = false (BR-21).
 
@@ -639,7 +639,7 @@
 
 | Điều kiện | Thời điểm | Thông báo | BR |
 | :-: | :-: | :-: | :-: |
-| Import file ≠ .xlsx/.xls/.csv | On select | Định dạng không được hỗ trợ | BR-23 |
+| Import file ≠ .xlsx/.xls/.csv | On select | Định dạng không được hỗ trợ | BR-23 (khi có chức năng import) |
 | Cột bắt buộc thiếu | Preview | Liệt kê từng dòng lỗi trước khi nhập | BR-23 |
 
 #### Prototype
@@ -700,7 +700,7 @@
 | :-: | :-: |
 | Actor / Vai trò | Librarian, Admin |
 | Use case / FR | UC-14 / FR-RPT-03…05 |
-| Description | Báo cáo theo kỳ với KPI, biểu đồ xu hướng, top sách, danh sách quá hạn và doanh thu phạt; xuất PDF/Excel. |
+| Description | Báo cáo theo kỳ với KPI, biểu đồ xu hướng, top sách, danh sách quá hạn và doanh thu phạt; xuất CSV (PDF/Excel chưa hiện thực). |
 | Screen Access | Sidebar → "Báo cáo". |
 
 #### Elements
@@ -709,11 +709,11 @@
 | :-: | :-: | :-: | :-: |
 | Chọn kỳ | Segmented | Bắt buộc | 3 tháng / 6 tháng / Năm nay (FR-RPT-03) |
 | 4 thẻ KPI | Card | Chỉ đọc | Lượt mượn · Sách quá hạn · Doanh thu phạt · So sánh kỳ trước |
-| Biểu đồ xu hướng mượn/trả | LiveCharts line | Chỉ đọc | Trục tung = số phiếu, trục hoành = tháng |
+| Biểu đồ xu hướng mượn/trả | Biểu đồ đường (`TrendChart`) | Chỉ đọc | Trục tung = số phiếu, trục hoành = tháng |
 | Top sách mượn nhiều | Bar + bảng | Chỉ đọc | Top 10, có % và số lượt |
 | Danh sách sách quá hạn | DataGrid | Chỉ đọc | Độc giả · Ngày quá hạn · Số ngày · Tiền phạt tạm |
-| Biểu đồ doanh thu phạt | LiveCharts column | Chỉ đọc | Theo tháng |
-| Nút "Xuất báo cáo" | Button | – | Hộp thoại chọn PDF/Excel + nội dung + phạm vi (FR-RPT-05) |
+| Biểu đồ doanh thu phạt | Biểu đồ cột (`TrendChart`) | Chỉ đọc | Theo tháng |
+| Nút "Xuất CSV" (xuất báo cáo) | Button | Có dữ liệu kỳ đang xem | Xuất CSV (UTF-8 có BOM) toàn bộ báo cáo của kỳ đang chọn: KPI, xu hướng, top sách, sách quá hạn, doanh thu phạt. Chưa có PDF/Excel và chọn nội dung (FR-RPT-05). [HIỆU CHỈNH D-22] |
 
 #### Main Flow
 
@@ -721,7 +721,7 @@
 
 2. KPI hiển thị kèm % so sánh kỳ trước (mũi tên tăng/giảm).
 
-3. Bấm "Xuất báo cáo" → chọn format và nội dung → POST /reports/export → tải file về máy.
+3. Bấm "Xuất CSV" → chọn nơi lưu → client ghi file CSV từ dữ liệu báo cáo đang hiển thị (`GET /api/reports/summary`).
 
 #### Alternative / Exception Flow
 
@@ -734,7 +734,7 @@
 | Điều kiện | Thời điểm | Thông báo | BR |
 | :-: | :-: | :-: | :-: |
 | Kỳ trống | On change | Vui lòng chọn kỳ báo cáo | BR-45 |
-| File export > 100.000 dòng | Server | Thu hẹp phạm vi để tránh timeout | NFR-02 |
+| Không ghi được file | Client | Toast lỗi "Không ghi được file…", không đóng màn hình | – |
 
 #### Prototype
 
@@ -754,7 +754,7 @@
 | Nhóm / Trường | Kiểu điều khiển | Ràng buộc | Mặc định / Ghi chú |
 | :-: | :-: | :-: | :-: |
 | 4 thẻ KPI | Card | Chỉ đọc | Tổng user · Đang khóa · Phạt thu tháng · Lượt mượn tháng |
-| Biểu đồ theo tháng | LiveCharts | Chỉ đọc | 12 tháng gần nhất |
+| Biểu đồ theo tháng | Biểu đồ (`TrendChart`) | Chỉ đọc | 12 tháng gần nhất |
 | Hoạt động gần đây | List | Tối đa 10 | Link → SCR-20 tab Audit Log |
 
 #### Main Flow
@@ -799,7 +799,7 @@
 
 - Admin cố tự khóa: 409 "Không thể tự khóa tài khoản Admin đang đăng nhập" (BR-30).
 
-- Người dùng bị khóa đang có phiên: server từ chối request kế tiếp với 403 ERR_ACCOUNT_LOCKED.
+- Người dùng bị khóa đang có phiên: server từ chối request kế tiếp với 403 ACCOUNT_LOCKED.
 
 #### Validation & Messages
 
@@ -945,7 +945,7 @@
 
 2. Chọn menu → điều hướng màn hình, giữ sidebar/topbar.
 
-3. Thu sidebar dưới 821 px (NFR-12).
+3. Thu gọn sidebar bằng nút trên thanh trên cùng; cửa sổ rộng tối thiểu 1100 px (NFR-12, D-21).
 
 #### Alternative / Exception Flow
 
@@ -955,31 +955,33 @@
 
 ## C.7 Ánh xạ màn hình, use case và file cài đặt
 
-| SCR | Màn hình | UC | File WPF hiện có | Trạng thái |
+**[HIỆU CHỈNH D-22]** Cập nhật theo `src/LIBERO` ngày 21/12/2026. Mọi màn hình đã nối API thật qua cờ `Use*` trong `libero.settings.json`; tắt cờ thì dùng mock.
+
+| SCR | Màn hình | UC | File WPF | Trạng thái |
 | :-: | :-: | :-: | :-: | :-: |
-| 01 | Sign In | UC-01 | Views/Authentition/LoginView.xaml | Đã có UI, thiếu xác thực thật |
-| 02 | Register Reader | UC-02 | Cùng LoginView (tab) | Một phần |
-| 03 | Forgot Password 3 bước | UC-03 | — | Chưa làm |
-| 04 | Reader Dashboard | UC-19 | Views/Dashboard/DashboardView.xaml | Dùng chung cho mọi vai trò |
-| 05 | Browse Catalog | UC-05 | Views/Catalog/BookListView.xaml | Đã có UI, dữ liệu cứng |
-| 06 | Book Detail | UC-06/08/09 | Views/Catalog/BookDetailView.xaml | Thiếu đặt giữ, review, wishlist |
-| 07 | My Reservations | UC-07 | — | Chưa làm |
-| 08 | My Loans | UC-12/19 | Views/Circulation/BorrowingHistoryView.xaml | Thiếu tab phạt và gia hạn |
-| 09 | Wishlist | UC-08 | — | Chưa làm |
-| 10 | Account | UC-18 | — | Chưa làm |
-| 11 | Librarian Dashboard | UC-14/16 | Views/Dashboard/DashboardView.xaml | Một phần |
-| 12 | Counter Checkout | UC-10 | Views/Circulation/BorrowReturnView.xaml | Đã có UI (666 dòng) |
-| 13 | Counter Return | UC-11 | Views/Circulation/BorrowReturnView.xaml | Gộp chung tab mượn |
-| 14 | Reservation Requests | UC-16 | — | Chưa làm |
-| 15 | Book Inventory | UC-13 | Views/Administration/BookManagementView.xaml | Thiếu import/export |
-| 16 | Add/Edit Book | UC-13 | Views/Administration/AddEditBookView.xaml | Một phần |
-| 17 | Reports | UC-14 | Views/Administration/ReportsView.xaml | Đã có UI |
-| 18 | Admin Dashboard | UC-14 | Views/Dashboard/DashboardView.xaml | Chưa tách theo vai trò |
-| 19 | User Management | UC-04 | Views/Administration/UserManagementView.xaml | Đã có UI |
-| 20 | System Config + Audit | UC-15 | — | Chưa làm |
-| 21 | Notification Drawer | UC-17 | — | Chưa làm |
-| 22 | Profile Modal | UC-18 | — | Chưa làm |
-| 23 | App Shell | UC-01 | MainWindow + Views/Components/Sidebar, Topbar | Đã có UI |
+| 01 | Sign In | UC-01 | Views/Auth/AuthView.xaml, LoginFormView.xaml, OpeningHoursPanel.xaml | Đã có |
+| 02 | Register Reader | UC-02 | Views/Auth/RegisterFormView.xaml (tab trong AuthView) | Đã có |
+| 03 | Forgot Password 3 bước | UC-03 | Views/Auth/ForgotPasswordView.xaml | Đã có |
+| 04 | Reader Dashboard | UC-19 | Views/Reader/ReaderDashboardView.xaml | Đã có |
+| 05 | Browse Catalog | UC-05 | Views/Reader/BrowseBooksView.xaml | Đã có (lưới/bảng, 4/8/24 dòng) |
+| 06 | Book Detail | UC-06/08/09 | Views/Reader/BookDetailView.xaml | Đã có (đặt giữ, yêu thích, đánh giá) |
+| 07 | My Reservations | UC-07 | Views/Reader/ReservationsView.xaml | Đã có |
+| 08 | My Loans | UC-12/19 | Views/Reader/MyLoansView.xaml | Đã có (Đang mượn, Lịch sử, Tiền phạt) |
+| 09 | Wishlist | UC-08 | Views/Reader/WishlistView.xaml | Đã có |
+| 10 | Account | UC-18 | Views/Reader/AccountView.xaml | Đã có |
+| 11 | Librarian Dashboard | UC-14/16 | Views/Librarian/LibrarianDashboardView.xaml | Đã có |
+| 12 | Counter Checkout | UC-10 | Views/Librarian/DeskView.xaml (tab Mượn sách) → BorrowDeskView.xaml | Đã có, chưa có in phiếu |
+| 13 | Counter Return | UC-11 | Views/Librarian/DeskView.xaml (tab Trả sách) → ReturnDeskView.xaml | Đã có, chưa có in biên nhận |
+| 14 | Reservation Requests | UC-16 | Views/Librarian/DeskView.xaml (tab Đơn đặt giữ) → ReservationQueueView.xaml | Đã có |
+| 15 | Book Inventory | UC-13 | Views/Librarian/ManageBooksView.xaml, Views/Dialogs/BookCopiesDialogView.xaml | Đã có, xuất CSV; chưa có import |
+| 16 | Add/Edit Book | UC-13 | Views/Librarian/AddEditBookView.xaml | Đã có |
+| 17 | Reports | UC-14 | Views/Reports/ReportsView.xaml | Đã có, xuất CSV; chưa có PDF/Excel |
+| 18 | Admin Dashboard | UC-14 | Views/Admin/AdminDashboardView.xaml | Đã có |
+| 19 | User Management | UC-04 | Views/Admin/UserManagementView.xaml, Views/Dialogs/UserEditorDialogView.xaml, LockReasonDialogView.xaml | Đã có |
+| 20 | System Config + Audit | UC-15 | Views/Admin/SystemConfigView.xaml (3 tab) | Đã có |
+| 21 | Notification Drawer | UC-17 | Views/Shell/NotificationDrawerView.xaml | Đã có |
+| 22 | Profile Modal | UC-18 | Views/Dialogs/StaffProfileDialogView.xaml (Thủ thư, Admin); Độc giả dùng SCR-10 | Đã có |
+| 23 | App Shell | UC-01 | MainWindow.xaml, Views/Shell/SidebarView.xaml, TopBarView.xaml, TitleBarView.xaml, UserMenuView.xaml, ToastView.xaml, DialogOverlayView.xaml | Đã có |
 
 ---
 <sub>[← Phụ lục B. Nhật ký quyết định hiệu chỉnh](phu-luc-b-nhat-ky-quyet-dinh-hieu-chinh.md) | [Phụ lục D. Câu hỏi mở cần nhóm xác nhận →](phu-luc-d-cau-hoi-mo-can-nhom-xac-nhan.md)</sub>

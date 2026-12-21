@@ -24,12 +24,13 @@ public sealed class AuthViewModel : ViewModelBase
         IThemeService theme,
         IToastService toasts,
         TimeProvider timeProvider,
-        IOpeningHoursService? openingHoursService = null)
+        IOpeningHoursService? openingHoursService = null,
+        IRememberedLoginStore? rememberedLogin = null)
     {
         _theme = theme;
         _toasts = toasts;
 
-        Login = new LoginFormViewModel(authService);
+        Login = new LoginFormViewModel(authService, rememberedLogin);
         Register = new RegisterFormViewModel(authService);
         Forgot = new ForgotPasswordViewModel(authService);
         OpeningHours = new OpeningHoursViewModel(timeProvider, openingHoursService);

@@ -13,16 +13,16 @@ Các yêu cầu chức năng (FR) chia thành 13 nhóm. Mỗi FR liên kết t�
 | ID | Functional Requirement | Priority | Use Case | Business Rule |
 | --- | --- | --- | --- | --- |
 | FR-AUTH-01 | Đăng nhập bằng Email hoặc Mã người dùng và mật khẩu; cấp JWT; điều hướng đến Trang chủ/Tổng quan theo vai trò. | High | UC-01 | BR-32 |
-| FR-AUTH-02 | Hiển thị lỗi cụ thể khi sai thông tin đăng nhập (401 ERR_BAD_CREDENTIALS) hoặc tài khoản bị khóa (403 ERR_ACCOUNT_LOCKED). | High | UC-01 | BR-29 |
+| FR-AUTH-02 | Hiển thị lỗi cụ thể khi sai thông tin đăng nhập (401 INVALID_CREDENTIALS) hoặc tài khoản bị khóa (403 ACCOUNT_LOCKED). | High | UC-01 | BR-29 |
 | FR-AUTH-03 | Khóa tài khoản sau 5 lần đăng nhập sai liên tiếp và gửi thông báo cho Admin; chỉ Admin mới mở khóa được (BR-28). [HIỆU CHỈNH D-13: nâng ưu tiên từ Medium lên High] | High | UC-01 | BR-28 |
-| FR-AUTH-04 | Tùy chọn "Ghi nhớ đăng nhập" và nút hiện/ẩn mật khẩu; "Ghi nhớ đăng nhập" chỉ ghi nhớ mã người dùng, không bao giờ ghi nhớ mật khẩu. | Low | UC-01 | – |
+| FR-AUTH-04 | Tùy chọn "Ghi nhớ đăng nhập" và nút hiện/ẩn mật khẩu; "Ghi nhớ đăng nhập" chỉ ghi nhớ tên đăng nhập (mã người dùng hoặc email đã nhập) trên máy, không bao giờ ghi nhớ mật khẩu hay token. | Low | UC-01 | – |
 | FR-AUTH-05 | Đăng xuất, hủy phiên; menu và chức năng hiển thị theo vai trò (RBAC). | High | UC-01 | BR-32 |
 | FR-AUTH-06 | Đăng ký tài khoản độc giả (Họ tên, Email, SĐT, CCCD/Thẻ SV, Mật khẩu, Nhập lại); kiểm tra định dạng và trùng Email/CCCD. | High | UC-02 | BR-26, BR-27 |
 | FR-AUTH-07 | Khôi phục mật khẩu 3 bước: Email → OTP 6 chữ số (hiệu lực 5 phút, dùng một lần, nhập sai từ lần thứ 5 thì OTP bị vô hiệu) → mật khẩu mới. | High | UC-03 | BR-31 |
 | FR-AUTH-08 | Hiển thị giờ mở cửa và trạng thái Đang mở/Đang đóng cửa tại màn hình đăng nhập. | Low | UC-01 | BR-37 |
 | FR-ACC-01 | Xem và cập nhật hồ sơ cá nhân (Họ tên, SĐT…). | Medium | UC-18 | BR-26 |
 | FR-ACC-02 | Đổi mật khẩu (mật khẩu hiện tại, mới, nhập lại). | Medium | UC-18 | BR-27 |
-| FR-AUTH-09 | Quản lý phiên: access token (JWT) hiệu lực 15 phút, refresh token 7 ngày; client WPF giữ token trong bộ nhớ phiên, không ghi ra đĩa; đăng xuất thu hồi refresh token. [BỔ SUNG D-12] | High | UC-01 | BR-41 |
+| FR-AUTH-09 | ~~Quản lý phiên: access token (JWT) hiệu lực 15 phút, refresh token 7 ngày; đăng xuất thu hồi refresh token.~~ **Không áp dụng [HIỆU CHỈNH D-20]:** JWT hiệu lực 480 phút, không có refresh token (D-A3); client WPF giữ token trong bộ nhớ phiên, không ghi ra đĩa. [BỔ SUNG D-12] | High | UC-01 | BR-41 |
 
 ## 6.2 User Management
 

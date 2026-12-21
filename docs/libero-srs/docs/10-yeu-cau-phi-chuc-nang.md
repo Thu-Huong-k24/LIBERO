@@ -17,7 +17,7 @@
 | --- | --- | --- | --- | --- |
 | NFR-05 | Mật khẩu băm BCrypt; không lưu plain text; App Password SMTP được mã hóa khi lưu. | High | BR-27 | password_hash VARCHAR(255) work factor 12; App Password chỉ ghi. |
 | NFR-06 | JWT Bearer bảo vệ mọi API; kiểm tra RBAC tại server cho từng request. | High | BR-32, BR-41, BR-42 | Middleware xác thực + policy phân quyền từng endpoint. |
-| NFR-07 | Kết nối Client–Server qua HTTPS (TLS 1.2 trở lên); HTTP bị chuyển hướng 308 sang HTTPS. | High | – | Reverse proxy TLS; HTTP 308 redirect. |
+| NFR-07 | Kết nối Client–Server qua HTTPS (TLS 1.2 trở lên); HTTP bị chuyển hướng 308 sang HTTPS. Áp dụng khi triển khai (reverse proxy TLS); môi trường dev chạy HTTP cục bộ. [HIỆU CHỈNH D-21] | High | – | Reverse proxy TLS; HTTP 308 redirect. |
 
 ## 10.3 Độ tin cậy và sẵn sàng
 
@@ -32,7 +32,7 @@
 | ID | Yêu cầu | Ưu tiên | Business Rule | Giải pháp thiết kế |
 | --- | --- | --- | --- | --- |
 | NFR-11 | Giao diện tiếng Việt; thông báo lỗi rõ ràng; hỗ trợ truy cập (AutomationProperties.Name cho điều khiển biểu tượng, đóng hộp thoại bằng Esc, tôn trọng thiết lập giảm hiệu ứng của Windows). [HIỆU CHỈNH D-01] | Medium | BR-45 | Ngôn ngữ thông báo trong catalog lỗi 3.8; quy ước 5.1. |
-| NFR-12 | Ứng dụng Desktop WPF chạy trên Windows 10/11 (.NET 8); bố cục co giãn theo kích thước cửa sổ, sidebar thu gọn khi chiều rộng dưới 821 px. [HIỆU CHỈNH D-01] | Medium | – | Co giãn sidebar; lưới 4/8/24 cột. |
+| NFR-12 | Ứng dụng Desktop WPF chạy trên Windows 10/11 (.NET 8); bố cục co giãn theo kích thước cửa sổ, cửa sổ có chiều rộng tối thiểu 1100 px; sidebar thu gọn/mở rộng bằng nút trên thanh trên cùng (FR-UI-02). [HIỆU CHỈNH D-01, D-21] | Medium | – | Co giãn sidebar; lưới 4/8/24 cột. |
 
 ## 10.5 Chất lượng phần mềm
 

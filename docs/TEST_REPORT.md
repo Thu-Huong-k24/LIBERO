@@ -3,7 +3,59 @@
 > Mẫu báo cáo. Không điền `Passed` nếu không có bằng chứng chạy. Mỗi đợt chạy
 > tạo một mục mới, không ghi đè kết quả cũ.
 
-## Đợt TR-20261221-03 (hiện hành)
+## Đợt TR-20261221-05 (hiện hành, bổ sung cho TR-20261221-03)
+
+Đợt nhỏ sau khi rà Phụ lục C với giao diện WPF: phát hiện client đã có xuất CSV cho kho sách và báo cáo, nên FR-BOOK-07 và FR-RPT-05 được đưa lại vào phạm vi ở phần xuất CSV (Test Plan 2.3). Chỉ thêm test LogicHarness, mã sản phẩm không đổi.
+
+| Trường | Giá trị |
+| --- | --- |
+| SHA / branch | `dbf7057` / `fix/def02-srs-sync` (PR #57) |
+| Người chạy | Claude Code (agent), theo yêu cầu nhóm |
+| Ngày (Asia/Ho_Chi_Minh) | 21/12/2026 |
+| Máy | `DESKTOP-93BBH64` / Windows 11 Home 10.0.26200 / .NET SDK 10.0.405 |
+
+| Nhóm | Passed | Failed | Blocked | Not Executed | Bằng chứng |
+| --- | ---: | ---: | ---: | ---: | --- |
+| LogicHarness | 1.815 | 0 | 0 | 0 | `TestResults/TR-05/logic-harness.log`: `TỔNG: 1815 đạt, 0 lỗi`; thêm 10 kiểm tra `BookExportTests` (FR-BOOK-07) |
+| API xUnit | – | – | – | – | Không chạy lại: API không đổi; dùng kết quả TR-20261221-03 (1.734/1.734) |
+| Manual | 80 | 0 | 0 | 0 | Như TR-20261221-04 |
+
+Lệnh đã chạy: `dotnet build src/LIBERO -c Release` (0 warning, 0 error); `dotnet run --project tests/LogicHarness -c Release` (mã thoát 0).
+
+Bao phủ theo Test Plan 2.3: 66/66 FR và 44/44 BR trong phạm vi có test case (một phần: FR-LOAN-02, FR-BOOK-07, FR-BOOK-08, FR-RPT-05). Không có defect mở.
+
+---
+
+## Đợt TR-20261221-04 (bổ sung cho TR-20261221-03)
+
+Đợt nhỏ sau khi sửa DEF-02 (ghi nhớ đăng nhập) và đồng bộ SRS, Test Plan 2.3 với repo. Chỉ mã WPF thay đổi, API và schema không đổi nên kết quả API xUnit của TR-20261221-03 vẫn áp dụng.
+
+| Trường | Giá trị |
+| --- | --- |
+| SHA / branch | `9b35ce3` / `fix/def02-srs-sync` (PR #57) |
+| Người chạy | Claude Code (agent), theo yêu cầu nhóm |
+| Ngày (Asia/Ho_Chi_Minh) | 21/12/2026 |
+| Máy | `DESKTOP-93BBH64` / Windows 11 Home 10.0.26200 / .NET SDK 10.0.405 |
+
+| Nhóm | Passed | Failed | Blocked | Not Executed | Bằng chứng |
+| --- | ---: | ---: | ---: | ---: | --- |
+| LogicHarness | 1.805 | 0 | 0 | 0 | `TestResults/TR-04/logic-harness.log`: `TỔNG: 1805 đạt, 0 lỗi`; gồm 19 kiểm tra mới `RememberLoginTests` (FR-AUTH-04) |
+| API xUnit | – | – | – | – | Không chạy lại: API không đổi; dùng kết quả TR-20261221-03 (1.734/1.734) |
+| Manual X-08 (ghi nhớ đăng nhập) | 1 | 0 | 0 | 0 | Nhóm chạy tay trên WPF ngày 21/12/2026: đạt |
+
+Lệnh đã chạy: `dotnet build src/LIBERO -c Release` (0 warning, 0 error); `dotnet run --project tests/LogicHarness -c Release` (mã thoát 0).
+
+Test tái hiện DEF-02 (`RememberLoginTests`) được viết trước, chạy và fail (5 kiểm tra fail: không lưu, không điền sẵn tên đăng nhập) trước khi sửa `LoginFormViewModel`; sau khi sửa thì pass.
+
+| ID | Severity | Mô tả | Trạng thái |
+| --- | --- | --- | --- |
+| DEF-02 | Low | Ô "Ghi nhớ đăng nhập" không có tác dụng | Verified: sửa ở `9b35ce3`, LogicHarness pass, X-08 đạt khi chạy tay; Closed sau khi PR #57 merge |
+
+Thay đổi phạm vi theo Test Plan 2.3: FR-AUTH-04 trở lại đủ phạm vi; phần in phiếu/biên nhận của FR-DESK-03, FR-DESK-07 và NFR-07 ra ngoài phạm vi. Bao phủ vẫn 64/64 FR và 44/44 BR có test case. Manual: 80/80 đạt.
+
+---
+
+## Đợt TR-20261221-03
 
 ### Thông tin đợt chạy
 

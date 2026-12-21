@@ -76,7 +76,7 @@ public partial class App : Application
         navigation = new NavigationService(pageFactory);
 
         var notifications = new NotificationDrawerViewModel(session, notificationService, navigation, toasts);
-        var auth = new AuthViewModel(authService, ThemeManager, toasts, TimeProvider.System, apiOptions.AnyEnabled ? new ApiOpeningHoursService(api) : null);
+        var auth = new AuthViewModel(authService, ThemeManager, toasts, TimeProvider.System, apiOptions.AnyEnabled ? new ApiOpeningHoursService(api) : null, new FileRememberedLoginStore());
         var shell = new ShellViewModel(ThemeManager, session, navigation, dialogs, toasts, notifications, auth, users);
 
         var window = new MainWindow { DataContext = shell };
