@@ -250,6 +250,17 @@ Các ca sau chạy với API thật, sau M1–M5. Mỗi ca độc lập trừ kh
 | X-02 | Thủ thư đang đăng nhập; Admin đổi vai trò thủ thư đó thành Độc giả; thủ thư bấm một thao tác bất kỳ | Thủ thư bị đăng xuất (token cũ hết hiệu lực); đăng nhập lại thì menu theo vai trò mới. Cần hai cửa sổ WPF; làm được thì làm | Đạt |
 | X-03 | Đổi mọi cờ `Use*` trong `libero.settings.json` thành `false`, Rebuild `LIBERO`, chạy lại WPF | App chạy bằng dữ liệu mock, không lỗi. Xong thì bật lại cờ | Đạt |
 
+### X bổ sung: FR chỉ kiểm được trên WPF
+
+Bổ sung ngày 21/12/2026 để phủ các FR chưa có ca thủ công (Test Plan 2.2). Phần logic đã có kiểm tra trong LogicHarness; các ca dưới đây kiểm phần hiển thị và thao tác.
+
+| ID | Bước | Kết quả mong đợi | Yêu cầu | Đạt |
+|---|---|---|---|---|
+| X-04 | Ở màn Đăng nhập, gõ một mật khẩu bất kỳ vào ô Mật khẩu. Bấm biểu tượng con mắt ("Hiện mật khẩu"), rồi bấm lại | Lần bấm đầu: mật khẩu hiện dạng chữ. Lần bấm sau: ẩn lại thành dấu chấm. Nội dung ô không đổi. (Ô "Ghi nhớ đăng nhập" ngoài phạm vi, không kiểm) | FR-AUTH-04 (phần hiện/ẩn mật khẩu) | |
+| X-05 | Đăng nhập độc giả A, mở Yêu thích. Gõ vài chữ đầu tên một cuốn vào ô lọc trên thanh trên cùng (thử cả chữ hoa, không dấu). Nhấn Esc. Gõ `zzzz` | Danh sách chỉ còn sách khớp từ khóa, không phân biệt hoa thường và dấu. Esc xóa ô lọc và hiện lại đủ danh sách. `zzzz`: hiện "Không có sách phù hợp" | FR-CAT-06 | |
+| X-06 | (a) Bấm nút "Thu gọn / mở menu" ở góc trái thanh trên cùng, rồi bấm lại. (b) Lần lượt đăng nhập Độc giả, Thủ thư, Admin, xem menu bên trái. (c) Độc giả mở chi tiết một cuốn sách, bấm nút Quay lại | (a) Sidebar thu hẹp chỉ còn biểu tượng, rồi mở rộng lại. (b) Mỗi vai trò chỉ thấy menu của mình (Độc giả không thấy Quầy mượn trả, Người dùng, Cấu hình; Thủ thư không thấy Người dùng, Cấu hình; Admin không thấy Quầy mượn trả). (c) Về lại danh sách trước đó | FR-UI-02, BR-32 | |
+| X-07 | Độc giả A bỏ hết sách yêu thích (hoặc dùng độc giả chưa có sách yêu thích), mở Yêu thích. Sau đó ở Tra cứu, lọc bằng từ khóa không khớp | Yêu thích: hiện hình minh họa, tiêu đề "Chưa có sách yêu thích" và gợi ý cách thêm. Tra cứu: hiện "Không tìm thấy sách phù hợp" kèm gợi ý. Không hiện bảng trống | FR-UI-04 | |
+
 ---
 
 ## Câu SQL hỗ trợ
@@ -286,7 +297,8 @@ Các phần dưới đây **không** nằm trong luồng nghiệm thu M1–M5 (h
 - **Đã triển khai sau M1–M5:** Quên mật khẩu / OTP (`BE-104`), Tải ảnh bìa sách (`BE-210`), Báo cáo & 3 Dashboard (`BE-307`), Chuông thông báo & Giờ mở cửa công khai (`BE-111`, `BE-110`), Đánh giá sách (`BE-208`) có kịch bản nghiệm thu ở mục **Mở rộng sau M1–M5** phía trên.
 - **Chưa có endpoint / ngoài phạm vi hiện tại:**
   - Sửa bản sao lẻ (đổi tình trạng, vị trí) trong hộp thoại Quản lý bản sao — đã khóa ở chế độ API (PR #48).
-  - Import/export Excel qua API, chế độ Kiosk.
+  - Import/export Excel qua API (FR-BOOK-06, FR-BOOK-07, BR-23), xuất báo cáo PDF/Excel (FR-RPT-05), chế độ Kiosk.
+  - "Ghi nhớ đăng nhập" trên màn Đăng nhập (FR-AUTH-04): ô chọn chưa có tác dụng (DEF-02 trong `TEST_REPORT.md`).
 
 ## Tổng kết
 
@@ -299,4 +311,5 @@ Các phần dưới đây **không** nằm trong luồng nghiệm thu M1–M5 (h
 | M5 | 8 | 8 | 0 | Đã chạy tay: tất cả đạt |
 | Mở rộng sau M1–M5 | 14 | 14 | 0 | Đã chạy tay: tất cả đạt |
 | X | 3 | 3 | 0 | Đã chạy tay: tất cả đạt |
-| **Tổng** | **75** | **75** | **0** | **Đạt** |
+| **Tổng (75 ca gốc)** | **75** | **75** | **0** | **Đạt** |
+| X bổ sung (X-04…X-07) | 4 | | | Thêm ngày 21/12/2026, chưa chạy |
