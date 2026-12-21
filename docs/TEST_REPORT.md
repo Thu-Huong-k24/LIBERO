@@ -3,7 +3,30 @@
 > Mẫu báo cáo. Không điền `Passed` nếu không có bằng chứng chạy. Mỗi đợt chạy
 > tạo một mục mới, không ghi đè kết quả cũ.
 
-## Đợt TR-20261221-04 (hiện hành, bổ sung cho TR-20261221-03)
+## Đợt TR-20261221-05 (hiện hành, bổ sung cho TR-20261221-03)
+
+Đợt nhỏ sau khi rà Phụ lục C với giao diện WPF: phát hiện client đã có xuất CSV cho kho sách và báo cáo, nên FR-BOOK-07 và FR-RPT-05 được đưa lại vào phạm vi ở phần xuất CSV (Test Plan 2.3). Chỉ thêm test LogicHarness, mã sản phẩm không đổi.
+
+| Trường | Giá trị |
+| --- | --- |
+| SHA / branch | `dbf7057` / `fix/def02-srs-sync` (PR #57) |
+| Người chạy | Claude Code (agent), theo yêu cầu nhóm |
+| Ngày (Asia/Ho_Chi_Minh) | 21/12/2026 |
+| Máy | `DESKTOP-93BBH64` / Windows 11 Home 10.0.26200 / .NET SDK 10.0.405 |
+
+| Nhóm | Passed | Failed | Blocked | Not Executed | Bằng chứng |
+| --- | ---: | ---: | ---: | ---: | --- |
+| LogicHarness | 1.815 | 0 | 0 | 0 | `TestResults/TR-05/logic-harness.log`: `TỔNG: 1815 đạt, 0 lỗi`; thêm 10 kiểm tra `BookExportTests` (FR-BOOK-07) |
+| API xUnit | – | – | – | – | Không chạy lại: API không đổi; dùng kết quả TR-20261221-03 (1.734/1.734) |
+| Manual | 80 | 0 | 0 | 0 | Như TR-20261221-04 |
+
+Lệnh đã chạy: `dotnet build src/LIBERO -c Release` (0 warning, 0 error); `dotnet run --project tests/LogicHarness -c Release` (mã thoát 0).
+
+Bao phủ theo Test Plan 2.3: 66/66 FR và 44/44 BR trong phạm vi có test case (một phần: FR-LOAN-02, FR-BOOK-07, FR-BOOK-08, FR-RPT-05). Không có defect mở.
+
+---
+
+## Đợt TR-20261221-04 (bổ sung cho TR-20261221-03)
 
 Đợt nhỏ sau khi sửa DEF-02 (ghi nhớ đăng nhập) và đồng bộ SRS, Test Plan 2.3 với repo. Chỉ mã WPF thay đổi, API và schema không đổi nên kết quả API xUnit của TR-20261221-03 vẫn áp dụng.
 

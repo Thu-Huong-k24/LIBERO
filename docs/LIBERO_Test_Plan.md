@@ -32,7 +32,7 @@ Kế hoạch này xác định mục tiêu, phạm vi, chiến lược, môi tr�
 | Người soạn | Nhóm LIBERO |
 | Trạng thái | Chờ GVHD xem xét |
 | Thay đổi so với bản 1.0 | Đồng bộ với SRS v1.0 và với hiện thực trong repo (PR #54); tách trạng thái thực thi khỏi kế hoạch; thêm quản lý lỗi, vai trò, lịch, rủi ro, sản phẩm bàn giao, kỹ thuật thiết kế test theo BR, ngưỡng tiêu chí kết thúc; danh sách test case cần bổ sung; Phụ lục A về sai lệch giữa SRS v1.0 và repo |
-| Thay đổi ở bản 2.3 | FR-AUTH-04 trở lại đủ phạm vi vì đã sửa "Ghi nhớ đăng nhập" (DEF-02), thêm ca X-08; phần in phiếu/biên nhận của FR-DESK-03, FR-DESK-07 và NFR-07 (HTTPS) ra ngoài phạm vi; NFR-12 theo cửa sổ tối thiểu 1100 px; ENV-1 cần cả .NET 8 và .NET 10 SDK; Phụ lục A cập nhật sau khi SRS sửa theo D-19…D-21 |
+| Thay đổi ở bản 2.3 | FR-BOOK-07, FR-RPT-05 trở lại phạm vi ở phần xuất CSV ở client (66 FR); FR-AUTH-04 trở lại đủ phạm vi vì đã sửa "Ghi nhớ đăng nhập" (DEF-02), thêm ca X-08; phần in phiếu/biên nhận của FR-DESK-03, FR-DESK-07 và NFR-07 (HTTPS) ra ngoài phạm vi; NFR-12 theo cửa sổ tối thiểu 1100 px; ENV-1 cần cả .NET 8 và .NET 10 SDK; Phụ lục A cập nhật sau khi SRS sửa theo D-19…D-21 |
 | Thay đổi ở bản 2.2 | Sửa lịch tác vụ nền theo mã thực tế (khớp SRS mục 9.6); ghi nhận đồng hồ giả lập (`TimeProvider`) trong test tự động; thay số liệu 103 UTCID bằng bộ test thực có (xUnit, LogicHarness); ENV-2 cần Docker; bỏ Coverlet và Excel; đưa FR-BOOK-06, FR-BOOK-07, FR-RPT-05, BR-23, NFR-10 và phần "Ghi nhớ đăng nhập" của FR-AUTH-04 ra ngoài phạm vi vì chưa hiện thực |
 
 ## 2. Tổng quan dự án
@@ -44,7 +44,7 @@ Quy mô yêu cầu theo SRS v1.0 (đây là căn cứ của kế hoạch này):
 | Loại | Số lượng | Ghi chú |
 | --- | --- | --- |
 | Use case | 20 | UC-01 … UC-20 |
-| Yêu cầu chức năng (FR) | 72 (64 trong phạm vi kiểm thử) | 66 FR gốc + 6 FR bổ sung. 8 FR chưa được hiện thực trong repo nên ngoài phạm vi: FR-AUTH-09 (refresh token), FR-KIO-01…04 (Kiosk), FR-BOOK-06 (import Excel/CSV), FR-BOOK-07 (export kho), FR-RPT-05 (xuất báo cáo PDF/Excel). FR-DESK-03 và FR-DESK-07 không kiểm phần in phiếu, in biên nhận (chưa hiện thực); xem Phụ lục A |
+| Yêu cầu chức năng (FR) | 72 (66 trong phạm vi kiểm thử) | 66 FR gốc + 6 FR bổ sung. 6 FR chưa được hiện thực trong repo nên ngoài phạm vi: FR-AUTH-09 (refresh token), FR-KIO-01…04 (Kiosk), FR-BOOK-06 (import Excel/CSV). Một phần: FR-BOOK-07 và FR-RPT-05 chỉ kiểm phần xuất CSV ở client (chưa có Excel/PDF, chọn cột/nội dung, endpoint API); FR-DESK-03 và FR-DESK-07 không kiểm phần in phiếu, in biên nhận (chưa hiện thực); xem Phụ lục A |
 | Business Rule (BR) | 45 (44 trong phạm vi) | BR-17 đã có định nghĩa (D-04); BR-15, BR-31 được bổ sung điều kiện (D-06, D-09). BR-23 (import Excel) ngoài phạm vi cùng FR-BOOK-06 |
 | Yêu cầu dữ liệu (DR) | 12 (11 trong phạm vi) | DR-12 gắn với refresh_tokens, chưa hiện thực |
 | Yêu cầu phi chức năng (NFR) | 14 (11 trong phạm vi) | NFR-12 nay là WPF desktop (D-01, D-21). Ngoài phạm vi: NFR-07 (HTTPS, chỉ có khi triển khai), NFR-09 (độ sẵn sàng), NFR-10 (BackupJob chưa hiện thực) |
@@ -60,7 +60,7 @@ Thông số hiện thực quan trọng cho kiểm thử: JWT có hiệu lực 48
 2. Kiểm tra luật nghiệp vụ bằng phân vùng tương đương, giá trị biên, bảng quyết định và chuyển trạng thái (mục 5.3).
 3. Kiểm tra phân quyền phía server (AC-02) và phân biệt đúng mã 401 và 403; kiểm tra toàn vẹn dữ liệu và giao dịch, gồm tranh chấp bản sao cuối (AC-04, AC-05).
 4. Chạy và duy trì bộ kiểm thử tự động mức Unit và API, bổ sung case cho các yêu cầu mới (mục 4.3).
-5. Đạt độ bao phủ yêu cầu 100% trong RTM cho 64 FR trong phạm vi: mỗi FR có ít nhất một test case, và mỗi test case truy được về FR, BR hoặc UC.
+5. Đạt độ bao phủ yêu cầu 100% trong RTM cho 66 FR trong phạm vi: mỗi FR có ít nhất một test case, và mỗi test case truy được về FR, BR hoặc UC.
 6. Báo cáo trung thực theo bốn trạng thái: đã thiết kế, đã cài đặt, đã chạy, bị chặn; nêu rõ nguồn bằng chứng của từng kết quả.
 
 ## 4. Phạm vi kiểm thử
@@ -81,8 +81,8 @@ Thông số hiện thực quan trọng cho kiểm thử: JWT có hiệu lực 48
 | LOAN | Theo dõi mượn của Độc giả | UC-19 | FR-LOAN-01…05 | 6 | FR-LOAN-05 phạt tạm tính (D-04) |
 | REN | Gia hạn | UC-12 | FR-REN-01 | 8 | – |
 | DESK | Mượn và trả tại quầy | UC-10, 11 | FR-DESK-01…07 | 37 | OverdueDays theo ngày lịch (D-05), BR-07 và BR-17 |
-| BOOK | Quản lý sách và kho | UC-13 | FR-BOOK-01…05, 08 | 23 | FR-BOOK-06, 07 và BR-23 ngoài phạm vi (mục 4.2) |
-| RPT | Báo cáo và Dashboard | UC-14 | FR-RPT-01…04 | 8 | FR-RPT-05 ngoài phạm vi (mục 4.2) |
+| BOOK | Quản lý sách và kho | UC-13 | FR-BOOK-01…05, 07, 08 | 23 | FR-BOOK-07 chỉ phần xuất CSV; FR-BOOK-06 và BR-23 ngoài phạm vi (mục 4.2) |
+| RPT | Báo cáo và Dashboard | UC-14 | FR-RPT-01…05 | 8 | FR-RPT-05 chỉ phần xuất CSV (mục 4.2) |
 | CFG | Cấu hình hệ thống và Audit Log | UC-15 | FR-CFG-01…03 | 11 | – |
 | NTF | Thông báo | UC-17 | FR-NTF-01…03 | 7 | email_outbox; kiểm email qua Mailpit |
 | JOB | Tác vụ nền | UC-20 | FR-JOB-01 | 11 | Lịch theo SRS mục 9.6; kích hoạt khi chạy tay theo mục 9 |
@@ -99,7 +99,7 @@ Thông số hiện thực quan trọng cho kiểm thử: JWT có hiệu lực 48
 | Thanh toán trực tuyến | Nghiệp vụ chỉ có thu tiền mặt (BR-16). |
 | Chế độ Kiosk (FR-KIO-01…04, AC-11, KioskIdleMinutes) | Repo ghi Kiosk ngoài phạm vi và chưa có endpoint tương ứng; case Kiosk không thiết kế ở giai đoạn này. |
 | Refresh token (FR-AUTH-09, DR-12) | Repo không dùng refresh token; chỉ kiểm hành vi JWT 480 phút. |
-| Import danh mục sách từ Excel/CSV (FR-BOOK-06, BR-23), export kho sách (FR-BOOK-07), xuất báo cáo PDF/Excel (FR-RPT-05) | Contracts đã định nghĩa DTO nhưng API chưa có endpoint (`CONTRACT_MAPPING.md` ghi "Chưa triển khai" cho `/api/books/import`, `/api/books/export`, `/api/books/import/template`, `/api/reports/export`). |
+| Import danh mục sách từ Excel/CSV (FR-BOOK-06, BR-23); export kho dạng Excel và chọn cột (phần còn lại của FR-BOOK-07); xuất báo cáo PDF/Excel và chọn nội dung (phần còn lại của FR-RPT-05) | Client chỉ có xuất CSV cố định cột cho kho sách (theo bộ lọc) và báo cáo (theo kỳ). API chưa có endpoint `/api/books/import`, `/api/books/export`, `/api/books/import/template`, `/api/reports/export` ("Chưa triển khai" trong `CONTRACT_MAPPING.md`). |
 | In phiếu mượn (FR-DESK-03) và in biên nhận (FR-DESK-07) | Client WPF chưa có chức năng in và chưa có máy in trong môi trường kiểm thử. Phần còn lại của hai FR vẫn trong phạm vi. |
 | HTTPS và chuyển hướng 308 (NFR-07) | Chỉ có khi triển khai sau reverse proxy TLS; API dev chạy `http://localhost:5080` (SRS D-21). |
 | Sao lưu tự động hằng ngày (NFR-10, BackupJob) | Repo chưa có BackupJob. |
@@ -262,7 +262,7 @@ Các ngưỡng dưới đây là mục tiêu đề xuất, GVHD và nhóm xác n
 | Tỷ lệ Passed của case ưu tiên Cao đã chạy | ≥ 95% |
 | Lỗi Critical | 0 lỗi còn mở |
 | Lỗi High | 0 lỗi còn mở, hoặc có chấp thuận ngoại lệ bằng văn bản |
-| Bao phủ yêu cầu trong RTM | 100% trong 64 FR thuộc phạm vi có ít nhất 1 test case |
+| Bao phủ yêu cầu trong RTM | 100% trong 66 FR thuộc phạm vi có ít nhất 1 test case |
 | Bao phủ BR | 100% trong 44 BR thuộc phạm vi có ít nhất 1 test case, hoặc được ghi nhận lý do không kiểm được |
 | Kết quả tự động | Có báo cáo xUnit và file bằng chứng kèm theo |
 | Báo cáo cuối | Thống kê Passed, Failed, Blocked, Not Executed; nêu giới hạn môi trường, phạm vi và case thiếu bằng chứng |
@@ -348,7 +348,7 @@ Lịch theo tuần tương đối kể từ ngày Test Plan được duyệt (Tu
 - Nguồn đối chiếu: ma trận truy vết ở SRS chương 12 (FR → UC, màn hình, API, bảng, BR) và RTM của workbook (FR → test case).
 - Mỗi test case có cột: mã case, module, FR, BR, UC, kỹ thuật thiết kế, mức ưu tiên, môi trường, loại kiểm thử.
 - Khi SRS thay đổi, cập nhật RTM trước, sau đó mới sửa test case; thay đổi được ghi trong log PR của kho tài liệu.
-- Báo cáo bao phủ: FR có test case / 64 FR trong phạm vi; BR có test case / 44 BR trong phạm vi; AC đã chạy / 11 AC trong phạm vi.
+- Báo cáo bao phủ: FR có test case / 66 FR trong phạm vi; BR có test case / 44 BR trong phạm vi; AC đã chạy / 11 AC trong phạm vi.
 
 ## 19. Phê duyệt
 
@@ -371,7 +371,7 @@ Bảng dưới liệt kê các điểm SRS v1.0 (bản gốc) khác repo và ả
 | 5 | Test Plan 1.0: MailHog hoặc Papercut | Mailpit, docker compose --profile mail up -d | Dùng Mailpit ở ENV-3M | Không thuộc SRS |
 | 6 | SRS mục 9.6: ExpireReservations mỗi 10 phút, MarkOverdue 01:00, DueReminder 08:00, ReservationExpiryReminder mỗi giờ, BackupJob 02:00; Test Plan 1.0: đồng hồ điều khiển được | Bốn job đầu chạy đúng lịch SRS (`CirculationJobsHostedService`); không có BackupJob; test tự động dùng `TimeProvider` giả lập, ứng dụng đang chạy thì không chỉnh được giờ | NFR-10 ngoài phạm vi; chạy tay dùng SQL hỗ trợ và khởi động lại API (mục 9) | Khớp; BackupJob chưa hiện thực |
 | 7 | Test Plan 1.0: workbook 261 case / 103 UTCID / RTM | Không có trong repo; đã lập workbook và RTM mới | Số liệu 261 và 103 không dùng làm căn cứ | Không thuộc SRS |
-| 8 | Import Excel/CSV (FR-BOOK-06, BR-23), export kho (FR-BOOK-07), xuất báo cáo PDF/Excel (FR-RPT-05) | Contracts có DTO; API chưa có endpoint ("Chưa triển khai" trong `CONTRACT_MAPPING.md`) | Ngoài phạm vi; 3 FR và BR-23 không tính vào bao phủ | Còn là yêu cầu, chưa hiện thực |
+| 8 | Import Excel/CSV (FR-BOOK-06, BR-23), export kho Excel/CSV chọn cột (FR-BOOK-07), xuất báo cáo PDF/Excel (FR-RPT-05) | API chưa có endpoint; WPF xuất CSV ở client cho kho sách và báo cáo | FR-BOOK-06, BR-23 ngoài phạm vi; FR-BOOK-07, FR-RPT-05 kiểm phần xuất CSV (`BookExportTests`, `Phase7Tests`, `Phase7VmTests`) | Còn là yêu cầu; Phụ lục C ghi theo hiện thực (D-22) |
 | 9 | FR-AUTH-04: "Ghi nhớ đăng nhập" ghi nhớ mã người dùng | Đã nối: lưu tên đăng nhập (mã hoặc email) vào `%LOCALAPPDATA%\LIBERO\remembered-login.json`, không lưu mật khẩu | FR-AUTH-04 đủ phạm vi; test LogicHarness `RememberLoginTests`, ca X-08 | Đã sửa mã (DEF-02); SRS ghi rõ cách lưu |
 | 10 | Mục 7.4, 7.5: tiền tố /api/v1, envelope data/error, Idempotency-Key, mã lỗi ERR_* | Route /api/…, trả thẳng DTO, `ApiError` + `ApiErrorCodes` (Contracts v2.2.0), không Idempotency-Key | Kỳ vọng mã lỗi trong test case theo `ApiErrorCodes` | Đã đồng bộ (D-20) |
 | 11 | In phiếu mượn, in biên nhận (FR-DESK-03, FR-DESK-07) | WPF chưa có chức năng in | Phần in ngoài phạm vi (mục 4.2) | Còn là yêu cầu, chưa hiện thực |

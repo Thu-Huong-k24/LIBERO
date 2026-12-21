@@ -12,14 +12,14 @@ Mọi request đi qua cùng một pipeline 7 bước (xem sơ đồ ở mục 2.
 
 | Bước | Hành động | Kiểm tra | Nếu vi phạm |
 | :-: | :-: | :-: | :-: |
-| 1 | Thủ thư nhập mã thẻ (UserCode) → bấm "Kiểm tra thẻ". | User tồn tại; role = Reader; status = Active; không có Fine Unpaid; không có phiếu Overdue (BR-07, BR-17); số đang mượn < MaxBooks. | 404 / 409 "Tài khoản của bạn đã bị khóa…"; 409 "Độc giả còn nợ phạt, chưa thể mượn" (BR-29, BR-05, BR-12). |
+| 1 | Thủ thư nhập mã thẻ (UserCode) → bấm "Kiểm tra thẻ" (`GET /api/readers/{code}/eligibility`). | User tồn tại; role = Reader; status = Active; không có Fine Unpaid; không có phiếu Overdue (BR-07, BR-17); số đang mượn < MaxBooks. | 404 / 409 "Tài khoản của bạn đã bị khóa…"; 409 "Độc giả còn nợ phạt, chưa thể mượn" (BR-29, BR-05, BR-12). |
 | 2 | Hệ thống trả về thẻ: họ tên, đang mượn x/5, nợ phạt. | Hiển thị số còn được thêm = 5 − đang mượn − phiếu tạm. | Nút quét bị vô hiệu hóa khi còn lại = 0 (BR-12). |
 | 3 | Thủ thư quét Barcode/ISBN thêm từng cuốn vào phiếu tạm. | BookCopy tồn tại; status Available hoặc Reserved cho chính độc giả này; đầu sách đang lưu hành (IsActive). | 409 "Sách đang được người khác đặt giữ"; 404; 409 "Bản sao ngừng lưu hành" (BR-07, BR-13, BR-21). |
-| 4 | Bấm "Xác nhận mượn". | Mở transaction; khóa các dòng BookCopy và Book; kiểm tra lại hạn mức và tồn kho. | Rollback toàn bộ phiếu, 409 Conflict (BR-38, BR-39). |
+| 4 | Bấm "Xác nhận mượn" (`POST /api/loans`). | Mở transaction; khóa dòng độc giả, các dòng BookCopy (id tăng dần), đơn giữ liên quan, rồi Book; kiểm tra lại hạn mức và tồn kho. | Rollback toàn bộ phiếu, 409 Conflict (BR-38, BR-39). |
 | 5 | Hệ thống tạo Loan (mã TX-xxxx), DueDate = BorrowDate + LoanDays. | RenewCount = 0; status Borrowed. | – |
 | 6 | BookCopy.status → Borrowed; nếu đến từ đơn giữ thì Reservation.status → Completed. | BR-13. | – |
 | 7 | Book.available_copies −= n; ràng buộc 0 ≤ available ≤ total. | BR-09, BR-40. | Rollback. |
-| 8 | Ghi AuditLog, trả phiếu mượn để in. | FR-DESK-03, BR-36. | – |
+| 8 | Ghi AuditLog, trả danh sách phiếu mượn (`CreateLoansResponse`). | FR-DESK-03, BR-36. In phiếu chưa hiện thực ở client. | – |
 
 ## 9.3 Luồng trả sách và thu phạt (UC-11)
 
@@ -30,9 +30,9 @@ Mọi request đi qua cùng một pipeline 7 bước (xem sơ đồ ở mục 2.
 | 3 | Thủ thư chọn tình trạng: Tốt / Hỏng / Mất. | Hỏng/Mất → branch đền bù (FR-DESK-06). |
 | 4 | Tính phạt. | FineLate = OverdueDays × FineRate (5.000đ/cuốn/ngày). FineDamage = 100% × Book.price + 20.000đ phí xử lý. Tổng thu = tổng hai nhánh (BR-05, BR-06). |
 | 5 | Xác nhận trả. | Transaction: Loan.status = Returned, ReturnDate = now; BookCopy.status = Available (Tốt) hoặc Withdrawn (Hỏng/Mất); Book.available_copies += 1 chỉ khi tình trạng Tốt (BR-18 thắng BR-09). |
-| 6 | Tạo Fine (Unpaid) nếu tổng > 0. | amount > 0 theo BR-40; reason ghi rõ "Quá hạn n ngày" hoặc "Mất sách"/"Hỏng sách". |
-| 7 | Thu tiền mặt. | Thủ thư bấm "Đã thu tiền mặt" → Fine.status = Paid, PaidAt, CollectedBy = LibrarianId (BR-16). |
-| 8 | In biên nhận, ghi AuditLog. | FR-DESK-07, BR-36. |
+| 6 | Tạo Fine cho từng loại phát sinh. | Mỗi phiếu tối đa một Fine mỗi loại (`fine_type` ∈ Overdue, Damaged, Lost); amount > 0 (BR-40); reason ghi rõ lý do. |
+| 7 | Thu tiền mặt. | Request `ReturnLoanRequest.CashCollected`: true → Fine.status = Paid, PaidAt, CollectedBy ngay trong transaction trả; false → Unpaid, thu sau bằng `PUT /api/fines/{id}/collect` (BR-16). |
+| 8 | Ghi AuditLog. | BR-36. In biên nhận (FR-DESK-07) chưa hiện thực ở client. |
 
 ## 9.4 Kiểm soát đồng thời và transaction
 
@@ -40,21 +40,22 @@ Rủi ro lớn nhất là hai độc giả cùng đặt giữ hoặc mượn b�
 
 | Tình huống | Cơ chế khóa | Hành vi khi tranh chấp |
 | --- | --- | --- |
-| Đặt giữ bản sao cuối | SELECT … FROM book_copies WHERE book_copy_id = :id FOR UPDATE | Request đến sau chờ, thấy status ≠ Available thì rollback và nhận 409 CONCURRENCY_CONFLICT (BR-39). |
-| Mượn tại quầy nhiều cuốn | Khóa các BookCopy theo book_copy_id sắp xếp tăng dần | Tránh deadlock khi hai phiếu chứa cùng tập sách theo thứ tự khác nhau. |
-| Cập nhật available_copies | Khóa dòng Book sau khi đã khóa BookCopy (thứ tự cố định: BookCopy → Book) | Không cho tồn kho âm (CHECK, BR-40). |
-| Hủy / xác nhận đặt giữ | Khóa dòng Reservation | Hai thao tác song song trên cùng đơn chỉ một thành công. |
+| Đặt giữ bản sao cuối | Khóa mọi BookCopy của đầu sách: `SELECT … FROM book_copies WHERE book_id = :bookId ORDER BY book_copy_id FOR UPDATE`, rồi chọn một bản Available | Request đến sau chờ, thấy status ≠ Available thì rollback và nhận 409 CONCURRENCY_CONFLICT (BR-39). |
+| Mượn tại quầy nhiều cuốn | Khóa dòng độc giả bằng `FOR NO KEY UPDATE` trước (giữ đúng hạn mức BR-01 khi hai phiếu của cùng độc giả chạy song song), rồi khóa các BookCopy theo book_copy_id tăng dần | Tránh deadlock khi hai phiếu chứa cùng tập sách theo thứ tự khác nhau. |
+| Cập nhật available_copies | Khóa dòng Book sau cùng (thứ tự cố định toàn hệ thống: BookCopy → Reservation/Loan/Fine → Book, mỗi loại theo id tăng dần) | Không cho tồn kho âm (CHECK, BR-40). |
+| Hủy / xác nhận / từ chối / hết hạn đặt giữ, trả sách, thu phạt | Khóa dòng Reservation, Loan hoặc Fine tương ứng (`FOR UPDATE`) | Hai thao tác song song trên cùng đơn, phiếu hoặc khoản phạt chỉ một thành công, request sau nhận 409. |
 
 Mẫu SQL cho đặt giữ bản sao cuối (PostgreSQL; phần điều kiện viết ở tầng Service):
 
 ```sql
 BEGIN;
 
-SELECT status FROM book_copies
- WHERE book_copy_id = :copyId
+SELECT book_copy_id, status FROM book_copies
+ WHERE book_id = :bookId
+ ORDER BY book_copy_id
    FOR UPDATE;                       -- chặn request đến sau
 
--- Service: nếu status <> 'Available' thì ROLLBACK và trả HTTP 409.
+-- Service: chọn :copyId là bản có status = 'Available'; không còn bản nào thì ROLLBACK và trả HTTP 409.
 
 UPDATE book_copies SET status = 'Reserved'
  WHERE book_copy_id = :copyId;
@@ -62,8 +63,8 @@ UPDATE book_copies SET status = 'Reserved'
 UPDATE books SET available_copies = available_copies - 1
  WHERE book_id = :bookId AND available_copies > 0;   -- CHECK, BR-40
 
-INSERT INTO reservations (user_id, book_id, expiration_date, status)
-VALUES (:userId, :bookId, now() + make_interval(hours => :reserveHours), 'Pending');  -- BR-04, DR-07
+INSERT INTO reservations (user_id, book_id, book_copy_id, expiration_date, status)
+VALUES (:userId, :bookId, :copyId, now() + make_interval(hours => :reserveHours), 'Pending');  -- BR-04, BR-13, DR-07
 
 COMMIT;
 ```
@@ -110,7 +111,7 @@ classDiagram
   class Category {
     +int categoryId
     +string categoryName
-    +string parentCode
+    +bool isActive
   }
   class Author {
     +int authorId
@@ -148,6 +149,8 @@ classDiagram
     +string status
   }
   class Fine {
+    +string fineType
+    +int overdueDays
     +decimal amount
     +string reason
     +string status
@@ -162,22 +165,24 @@ classDiagram
     +int bookId
   }
   class Notification {
-    +string level
+    +string notificationType
     +string title
+    +bool isImportant
     +bool isRead
   }
   class SystemConfig {
     +string configKey
-    +string configValue
+    +json configValue
+    +bool isSecret
   }
   class AuditLog {
     +string action
-    +string tableName
-    +int recordId
+    +string entityType
+    +string entityId
+    +json details
   }
-  Author "1" --> "*" Book
+  Author "*" -- "*" Book : book_authors
   Category "1" --> "*" Book
-  Category "0..1" --> "*" Category : parent
   Book "1" *-- "*" BookCopy
   User "1" --> "*" Reservation
   Book "1" --> "*" Reservation
@@ -276,6 +281,22 @@ classDiagram
   NotificationService --> Repositories
   BackupJob --> Repositories
 ```
+
+**[HIỆU CHỈNH D-21]** Sơ đồ trên là mô hình khái niệm. Lớp tương ứng trong `src/LIBERO.Api`:
+
+| Lớp thiết kế | Lớp trong mã |
+| --- | --- |
+| Controllers | `AuthController`, `MeController`, `AdminUsersController`, `BooksController`, `CategoriesController`, `WishlistController`, `ReservationsController`, `LoansController`, `ReadersController`, `FinesController`, `NotificationsController`, `DashboardController`, `ReportsController`, `AdminConfigController`, `AuditLogsController`, `PublicController` |
+| AuthService | `LoginService`, `RegisterService`, `ForgotPasswordService`, `ProfileService`, `AdminUserService` |
+| LoanService | `LoanService` (kiểm tra thẻ, mượn, trả, gia hạn, thu phạt), `LoanQueries` (đọc phiếu, phạt), `LoanMaintenanceService` (đánh dấu quá hạn, nhắc trả) |
+| ReservationService | `ReservationService`, `ReservationReminderService` |
+| InventoryService | `BookAdminService`, `CatalogQueries`, `BookReviewService`, `WishlistService` |
+| ReportService | `DashboardService`, `ReportSummaryService` |
+| NotificationService | `NotificationService`, `NotificationReadService`, `EmailOutboxDispatcher`, `EmailOutboxWorker` |
+| ConfigService | `SystemConfigService`, `SmtpTestService`, `DbBusinessParametersProvider` |
+| ExpireReservationsJob, MarkOverdueJob, ReminderJobs | `CirculationJobsHostedService` (lịch, mục 9.6) gọi `CirculationJobRunner` |
+| BackupJob | Chưa hiện thực (NFR-10) |
+| Repositories | `LiberoDbContext` (EF Core 10), `EfReservationRepository`, `EfLoanRepository`, `EfUnitOfWork`, `RowLockExtensions` (khóa hàng) |
 
 *Hình 21: Sơ đồ lớp Service và Repository*
 
