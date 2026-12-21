@@ -3,7 +3,7 @@ flowchart LR
     WPF["WPF Desktop Client<br/>.NET 8<br/>Reader / Kiosk<br/>Librarian • Admin"]
     DEV["Thiết bị ngoại vi<br/>Máy quét mã vạch<br/>Máy in"]
   end
-  subgraph T2["Tầng ứng dụng - ASP.NET Core 8 Web API"]
+  subgraph T2["Tầng ứng dụng - ASP.NET Core Web API (.NET 10)"]
     API["API Host<br/>JWT • RBAC<br/>Validation"]
     SVC["Service Layer<br/>Auth • Loan • Reservation<br/>Inventory • Report<br/>Notification • Config"]
     REPO["Repository Layer<br/>EF Core 10 + Npgsql<br/>Transaction • FOR UPDATE"]

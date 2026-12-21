@@ -5,12 +5,12 @@ sequenceDiagram
   participant A as API - InventoryService
   participant D as PostgreSQL
   L->>C: Chọn file xlsx, xls hoặc csv
-  C->>A: POST /inventory/import/preview
+  C->>A: POST /api/books/import (mode=preview, chưa triển khai)
   A->>A: Kiểm tra dung lượng tối đa 10 MB, cột bắt buộc
   A->>D: Kiểm tra ISBN, thể loại, tác giả từng dòng
   A-->>C: Kết quả từng dòng, Hợp lệ hoặc lỗi (BR-23)
   L->>C: Nhấn Nhập dữ liệu
-  C->>A: POST /inventory/import/commit
+  C->>A: POST /api/books/import (mode=commit, chưa triển khai)
   A->>D: BEGIN, tạo hoặc cập nhật đầu sách, sinh bản sao và barcode
   A->>D: Tính lại total, available, ghi AuditLog INVENTORY_IMPORT, COMMIT
   A-->>C: Số dòng nhập thành công, số dòng bị bỏ qua

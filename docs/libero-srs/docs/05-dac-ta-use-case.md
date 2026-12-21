@@ -261,24 +261,24 @@ sequenceDiagram
   participant A as API - LoanService
   participant D as PostgreSQL
   L->>C: Nhập mã thẻ, nhấn Kiểm tra thẻ
-  C->>A: GET /counter/reader/{userCode}
+  C->>A: GET /api/readers/{code}/eligibility
   A->>D: Đọc user, loans, fines
-  A-->>C: Họ tên, đang mượn x/5, nợ phạt (BR-07, BR-12)
+  A-->>C: Họ tên, đang mượn x/5, nợ phạt, hoặc 409 (BR-07, BR-12)
   loop Mỗi cuốn
     L->>C: Quét barcode
-    C->>A: POST /counter/scan
-    A->>D: Kiểm tra bản sao, tồn kho, giữ chỗ, hạn mức
-    A-->>C: Thêm vào phiếu tạm, hoặc 409
+    C->>A: GET /api/books/lookup?barcode=...
+    A->>D: Đọc bản sao, trạng thái, đơn giữ
+    A-->>C: Thông tin bản sao, client thêm vào phiếu tạm nếu cho mượn được và còn hạn mức
   end
   L->>C: Xác nhận mượn
-  C->>A: POST /counter/checkout
-  A->>D: BEGIN, khóa BookCopy theo id tăng dần, khóa Book
+  C->>A: POST /api/loans {userCode, bookCopyIds}
+  A->>D: BEGIN, khóa dòng độc giả, BookCopy theo id tăng dần, đơn giữ, Book
   A->>D: Kiểm tra lại hạn mức và tồn kho
   A->>D: INSERT Loan TX-xxxx, copy = Borrowed, available_copies - n
   A->>D: Reservation Completed nếu mượn từ đơn giữ (BR-13)
   A->>D: Ghi AuditLog, COMMIT
-  A-->>C: 201 Created, payload in phiếu mượn
-  C-->>L: In phiếu mượn
+  A-->>C: 201 Created, danh sách phiếu mượn
+  C-->>L: Hiện phiếu đã lập (in phiếu chưa hiện thực)
 ```
 
 *Hình 10: Trình tự mượn sách tại quầy (UC-10)*
@@ -334,29 +334,28 @@ sequenceDiagram
   participant A as API - LoanService
   participant D as PostgreSQL
   L->>C: Quét barcode sách trả
-  C->>A: GET /counter/return/{barcode}
+  C->>A: GET /api/loans/by-barcode/{barcode}
   A->>D: Tìm Loan Borrowed hoặc Overdue theo barcode
-  A-->>C: Độc giả, hạn trả, số ngày trễ
+  A-->>C: Độc giả, hạn trả, số ngày trễ, phạt tạm tính và đền bù (BR-05, BR-06, BR-17)
   L->>C: Chọn tình trạng Tốt, Hỏng hoặc Mất
-  C->>A: GET /counter/return/{barcode}/calculation
-  A-->>C: Phạt quá hạn + đền bù, tổng thu (BR-05, BR-06)
+  C->>C: Tính tổng thu theo tình trạng đã chọn
   L->>C: Xác nhận trả sách, tích Đã thu tiền mặt nếu có thu
-  C->>A: POST /counter/return
+  C->>A: POST /api/loans/{id}/return {condition, cashCollected}
   A->>D: BEGIN, Loan = Returned, ghi ReturnDate
   alt Tình trạng Tốt
     A->>D: copy = Available, available_copies + 1
   else Hỏng hoặc Mất
     A->>D: copy = Withdrawn, không cộng tồn (BR-18)
   end
-  opt Tổng thu lớn hơn 0
-    A->>D: INSERT Fine Unpaid, reason
+  opt Có phạt quá hạn hoặc đền bù
+    A->>D: INSERT Fine mỗi loại (Overdue, Damaged, Lost): Paid nếu cashCollected, ngược lại Unpaid (BR-16)
   end
   A->>D: Ghi AuditLog, COMMIT
-  opt Đã thu tiền mặt
-    C->>A: PUT /fines/{id}/collect
+  A-->>C: 200 OK, phiếu đã trả và khoản phạt
+  opt Chưa thu tại quầy, thu sau
+    C->>A: PUT /api/fines/{id}/collect
     A->>D: Fine = Paid, PaidAt, CollectedBy (BR-16)
   end
-  A-->>C: 200 OK, dữ liệu biên nhận
 ```
 
 *Hình 12: Trình tự trả sách và thu phạt (UC-11)*
@@ -453,12 +452,12 @@ sequenceDiagram
   participant A as API - InventoryService
   participant D as PostgreSQL
   L->>C: Chọn file xlsx, xls hoặc csv
-  C->>A: POST /inventory/import/preview
+  C->>A: POST /api/books/import (mode=preview, chưa triển khai)
   A->>A: Kiểm tra dung lượng tối đa 10 MB, cột bắt buộc
   A->>D: Kiểm tra ISBN, thể loại, tác giả từng dòng
   A-->>C: Kết quả từng dòng, Hợp lệ hoặc lỗi (BR-23)
   L->>C: Nhấn Nhập dữ liệu
-  C->>A: POST /inventory/import/commit
+  C->>A: POST /api/books/import (mode=commit, chưa triển khai)
   A->>D: BEGIN, tạo hoặc cập nhật đầu sách, sinh bản sao và barcode
   A->>D: Tính lại total, available, ghi AuditLog INVENTORY_IMPORT, COMMIT
   A-->>C: Số dòng nhập thành công, số dòng bị bỏ qua

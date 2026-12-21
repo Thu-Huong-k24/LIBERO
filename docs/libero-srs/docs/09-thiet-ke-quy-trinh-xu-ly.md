@@ -253,7 +253,7 @@ classDiagram
     <<job>>
   }
   class BackupJob {
-    <<job>>
+    <<job, chưa hiện thực>>
   }
   class Repositories {
     <<repository>>

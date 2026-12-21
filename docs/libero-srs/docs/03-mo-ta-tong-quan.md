@@ -121,7 +121,7 @@ flowchart LR
   end
   subgraph N3["Server dữ liệu"]
     PG[("Container elibrary_postgres<br/>postgres:16-alpine<br/>volume pgdata<br/>host 5433 -> 5432")]
-    BK["BackupJob 02:00<br/>pg_dump, giữ 7 bản"]
+    BK["BackupJob 02:00 (chưa hiện thực)<br/>pg_dump, giữ 7 bản"]
     BK --> PG
   end
   SM["SMTP Server<br/>vd smtp.gmail.com:587"]

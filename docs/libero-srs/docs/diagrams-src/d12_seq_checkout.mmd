@@ -5,21 +5,21 @@ sequenceDiagram
   participant A as API - LoanService
   participant D as PostgreSQL
   L->>C: Nhập mã thẻ, nhấn Kiểm tra thẻ
-  C->>A: GET /counter/reader/{userCode}
+  C->>A: GET /api/readers/{code}/eligibility
   A->>D: Đọc user, loans, fines
-  A-->>C: Họ tên, đang mượn x/5, nợ phạt (BR-07, BR-12)
+  A-->>C: Họ tên, đang mượn x/5, nợ phạt, hoặc 409 (BR-07, BR-12)
   loop Mỗi cuốn
     L->>C: Quét barcode
-    C->>A: POST /counter/scan
-    A->>D: Kiểm tra bản sao, tồn kho, giữ chỗ, hạn mức
-    A-->>C: Thêm vào phiếu tạm, hoặc 409
+    C->>A: GET /api/books/lookup?barcode=...
+    A->>D: Đọc bản sao, trạng thái, đơn giữ
+    A-->>C: Thông tin bản sao, client thêm vào phiếu tạm nếu cho mượn được và còn hạn mức
   end
   L->>C: Xác nhận mượn
-  C->>A: POST /counter/checkout
-  A->>D: BEGIN, khóa BookCopy theo id tăng dần, khóa Book
+  C->>A: POST /api/loans {userCode, bookCopyIds}
+  A->>D: BEGIN, khóa dòng độc giả, BookCopy theo id tăng dần, đơn giữ, Book
   A->>D: Kiểm tra lại hạn mức và tồn kho
   A->>D: INSERT Loan TX-xxxx, copy = Borrowed, available_copies - n
   A->>D: Reservation Completed nếu mượn từ đơn giữ (BR-13)
   A->>D: Ghi AuditLog, COMMIT
-  A-->>C: 201 Created, payload in phiếu mượn
-  C-->>L: In phiếu mượn
+  A-->>C: 201 Created, danh sách phiếu mượn
+  C-->>L: Hiện phiếu đã lập (in phiếu chưa hiện thực)
