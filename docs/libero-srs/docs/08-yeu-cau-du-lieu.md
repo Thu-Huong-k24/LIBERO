@@ -58,7 +58,6 @@ erDiagram
   BOOKS {
     int book_id PK
     string isbn UK
-    int author_id FK
     int category_id FK
     int available_copies
     bool is_active
@@ -104,7 +103,7 @@ erDiagram
   NOTIFICATIONS {
     int notification_id PK
     int user_id FK
-    string level
+    string notification_type
     bool is_read
   }
   SYSTEM_CONFIGS {
@@ -113,13 +112,16 @@ erDiagram
   }
   PASSWORD_RESET_OTPS {
     int otp_id PK
-    string email
-    bool is_used
+    int user_id FK
+    string otp_hash
+    datetime expires_at
+    int attempts
   }
   AUDIT_LOGS {
-    int log_id PK
+    int audit_log_id PK
     int user_id FK
     string action
+    string entity_type
   }
   BOOK_AUTHORS {
     int book_id PK, FK
@@ -134,6 +136,7 @@ erDiagram
     datetime next_attempt_at
   }
   USERS ||--o{ EMAIL_OUTBOX : "nhận email"
+  USERS ||--o{ PASSWORD_RESET_OTPS : "khôi phục mật khẩu"
 ```
 
 *Hình 19: ERD của LIBERO (16 bảng, theo `0001_init_schema.sql`) [HIỆU CHỈNH D-21]*
