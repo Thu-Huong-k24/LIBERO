@@ -41,7 +41,7 @@ Không xóa hoặc làm yếu test đang có để cho qua; nếu test sai thì 
 ## 2. Nguồn sự thật và thứ tự ưu tiên
 
 1. Quyết định của chủ dự án.
-2. **`src/LIBERO.Contracts` v2.1.0** là hợp đồng duy nhất giữa FE và BE (route, DTO, mã lỗi, enum). Chi tiết: `docs/api-contracts/CONTRACT_MAPPING.md`.
+2. **`src/LIBERO.Contracts` v2.2.0** là hợp đồng duy nhất giữa FE và BE (route, DTO, mã lỗi, enum). Chi tiết: `docs/api-contracts/CONTRACT_MAPPING.md`.
 3. SRS ở `docs/libero-srs/` (quy tắc nghiệp vụ BR-01…45 ở `docs/04-*`, use case ở `docs/05-*`, đọc theo `docs/libero-srs/AGENTS.md`).
 4. `docs/BUSINESS_DECISIONS.md`, `docs/api-contracts/ARCHITECTURE_DECISIONS.md`.
 5. Mã hiện có, rồi prototype HTML (chỉ tham khảo giao diện).

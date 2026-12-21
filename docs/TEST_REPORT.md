@@ -49,7 +49,7 @@ Test tái hiện DEF-02 (`RememberLoginTests`) được viết trước, chạy 
 
 | ID | Severity | Mô tả | Trạng thái |
 | --- | --- | --- | --- |
-| DEF-02 | Low | Ô "Ghi nhớ đăng nhập" không có tác dụng | Verified: sửa ở `9b35ce3`, LogicHarness pass, X-08 đạt khi chạy tay; Closed sau khi PR #57 merge |
+| DEF-02 | Low | Ô "Ghi nhớ đăng nhập" không có tác dụng | Closed (đã sửa ở `9b35ce3`, LogicHarness pass, X-08 đạt khi chạy tay, PR #57 đã merge) |
 
 Thay đổi phạm vi theo Test Plan 2.3: FR-AUTH-04 trở lại đủ phạm vi; phần in phiếu/biên nhận của FR-DESK-03, FR-DESK-07 và NFR-07 ra ngoài phạm vi. Bao phủ vẫn 64/64 FR và 44/44 BR có test case. Manual: 80/80 đạt.
 
