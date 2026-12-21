@@ -3,7 +3,7 @@
 Hệ thống quản lý thư viện trực tuyến **LIBERO** – môn Kiểm chứng phần mềm, UIT.
 GVHD: Nguyễn Thị Thanh Trúc. Nhóm: 24520085 Bùi Hồ Trúc Anh · 24520638 Bùi Thị Thu Hương · 24520812 Đỗ Đăng Khoa · 24520675 Nguyễn Gia Huy.
 
-> Phiên bản 2.3 · 21/12/2026 · Đồng bộ với SRS v1.0 (đã hiệu chỉnh đến D-21) và repo (nhánh `test/plan-evidence`, PR #56). Quy ước mã định danh (FR, BR, UC, DR, NFR, AC, SCR) theo SRS.
+> Phiên bản 2.3 · 21/12/2026 · Đồng bộ với SRS v1.0 (đã hiệu chỉnh đến D-21) và repo (nhánh `fix/def02-srs-sync`, PR #57). Quy ước mã định danh (FR, BR, UC, DR, NFR, AC, SCR) theo SRS.
 
 ---
 ## 1. Giới thiệu

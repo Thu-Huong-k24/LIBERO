@@ -9,7 +9,7 @@
 
 | Trường | Giá trị |
 | --- | --- |
-| SHA / branch | `9b35ce3` / `test/plan-evidence` |
+| SHA / branch | `9b35ce3` / `fix/def02-srs-sync` (PR #57) |
 | Người chạy | Claude Code (agent), theo yêu cầu nhóm |
 | Ngày (Asia/Ho_Chi_Minh) | 21/12/2026 |
 | Máy | `DESKTOP-93BBH64` / Windows 11 Home 10.0.26200 / .NET SDK 10.0.405 |
