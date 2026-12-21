@@ -19,8 +19,8 @@ Kế hoạch này xác định mục tiêu, phạm vi, chiến lược, môi tr�
 | SRS tổng hợp (LIBERO_SRS) | 1.0 (12/2026) | 72 FR, 45 BR, 20 UC, 12 DR, 14 NFR, 12 AC, 23 màn hình, ma trận truy vết (chương 12) |
 | Phụ lục B của SRS | 1.0 | Nhật ký quyết định D-01…D-18: các điểm đã được làm rõ hoặc hiệu chỉnh |
 | Phụ lục D của SRS | 1.0 | Câu hỏi mở còn chờ nhóm xác nhận (ảnh hưởng tới kỳ vọng của một số test case) |
-| MANUAL_TEST_M1_M5.md (repo) | Hiện hành | 75 ca kiểm thử thủ công trên WPF với API thật, và 4 ca X-04…X-07 cho các FR chỉ có trên WPF |
-| Workbook test case và RTM | `TEST_CASE_WORKBOOK.md`, `REQUIREMENTS_TEST_RTM.md` | Danh mục 79 case manual và 32 case bổ sung; RTM dòng-một cho FR, BR, DR, AC. Số liệu 261 case / 103 UTCID của bản 1.0 không có trong repo và không dùng làm căn cứ |
+| MANUAL_TEST_M1_M5.md (repo) | Hiện hành | 75 ca kiểm thử thủ công trên WPF với API thật, 4 ca X-04…X-07 cho các FR chỉ có trên WPF và ca X-08 cho ghi nhớ đăng nhập |
+| Workbook test case và RTM | `TEST_CASE_WORKBOOK.md`, `REQUIREMENTS_TEST_RTM.md` | Danh mục 80 case manual và 32 case bổ sung; RTM dòng-một cho FR, BR, DR, AC. Số liệu 261 case / 103 UTCID của bản 1.0 không có trong repo và không dùng làm căn cứ |
 | Mã nguồn và schema (repo, PR #54) | Hiện hành | Nguồn thực tế về công nghệ, schema, cấu hình xác thực, job nền, môi trường (Mailpit) |
 
 ### 1.3. Kiểm soát tài liệu
@@ -67,7 +67,7 @@ Thông số hiện thực quan trọng cho kiểm thử: JWT có hiệu lực 48
 
 ### 4.1. Trong phạm vi
 
-19 module. Số case theo Test Plan 1.0 (261 case) chỉ để lưu vết: workbook lịch sử không có trong repo nên không dùng làm căn cứ. Danh mục case hiện hành là `TEST_CASE_WORKBOOK.md` (79 case thủ công và 32 case bổ sung ở mục 4.3), cộng với các test tự động được RTM truy vết theo tên. Cột "Cần cập nhật" cho biết nội dung mà các case hiện có phải được rà soát lại.
+19 module. Số case theo Test Plan 1.0 (261 case) chỉ để lưu vết: workbook lịch sử không có trong repo nên không dùng làm căn cứ. Danh mục case hiện hành là `TEST_CASE_WORKBOOK.md` (80 case thủ công và 32 case bổ sung ở mục 4.3), cộng với các test tự động được RTM truy vết theo tên. Cột "Cần cập nhật" cho biết nội dung mà các case hiện có phải được rà soát lại.
 
 | Module | Tên | Use case | FR liên quan | Số case (Plan 1.0, chưa đối chiếu) | Cần cập nhật |
 | --- | --- | --- | --- | --- | --- |
@@ -118,12 +118,12 @@ Các yêu cầu bổ sung hoặc hiệu chỉnh ở SRS v1.0 và hành vi thực
 | --- | --- | --- | --- | --- |
 | TC-DESK-0xx | AC-08, BR-05, D-05 | Trả sách đúng ngày DueDate không phạt; trả sau 1 ngày lịch phạt 1 × FineRate mỗi cuốn; trả lúc 23:59 và 00:01 quanh nửa đêm Asia/Ho_Chi_Minh | BVA | 4 |
 | TC-AUTH-0xx | AC-09, BR-31 | OTP nhập sai lần 4 vẫn hợp lệ; lần 5 vô hiệu; yêu cầu OTP mới được chấp nhận | BVA, chuyển trạng thái | 3 |
-| TC-AUTH-0xx | BR-27, D-14 | JWT hết hạn sau 480 phút: 479 phút còn hợp lệ, 481 phút bị từ chối 401; không có endpoint refresh | BVA | 3 |
+| TC-AUTH-0xx | BR-41, D-A3, D-14 | JWT hết hạn sau 480 phút: 479 phút còn hợp lệ, 481 phút bị từ chối 401; không có endpoint refresh | BVA | 3 |
 | TC-RES-0xx | AC-10, BR-15 | Đơn Pending hoặc Confirmed cùng đầu sách trả 409 ERR_DUP_RESERVATION; đơn Expired, Cancelled, Rejected thì cho đặt lại (chờ xác nhận D-06) | Bảng quyết định | 4 |
 | TC-LOAN-0xx | FR-LOAN-05, AC-12, BR-17 | Phiếu Overdue hiển thị phạt tạm tính = OverdueDays × FineRate; chưa có bản ghi Fine cho tới khi trả sách | EP | 3 |
 | TC-DESK-0xx | BR-07, BR-17 | Độc giả có phiếu Overdue không mượn được; job MarkOverdue chuyển Borrowed sang Overdue | Bảng quyết định | 3 |
 | TC-SEC-0xx | D-14, AC-02 | Không token hoặc token hết hạn: 401; token hợp lệ ngoài quyền: 403; tài khoản Locked: 403 ERR_ACCOUNT_LOCKED | Bảng quyết định | 4 |
-| TC-DATA-0xx | DR-09…DR-11 | Level thông báo, ValueType, khoảng hợp lệ của tham số | EP, BVA | 5 |
+| TC-DATA-0xx | DR-09, DR-10 | Level thông báo, kiểu giá trị cấu hình, khoảng hợp lệ của tham số | EP, BVA | 5 |
 | TC-NTF-0xx | FR-NTF-01…03, FR-AUTH-07 | Gửi OTP và thông báo tạo bản ghi email_outbox; Mailpit nhận đúng nội dung; lỗi gửi được ghi nhận mà không hỏng giao dịch | EP | 3 |
 | Tổng ước tính |  |  |  | 32 |
 
@@ -315,7 +315,7 @@ Lịch theo tuần tương đối kể từ ngày Test Plan được duyệt (Tu
 | --- | --- | --- | --- |
 | 1. Chuẩn bị | Duyệt kế hoạch; lập workbook và RTM; thiết kế ~32 case mới; dựng ENV-3, ENV-3M và seed | Tuần 1 | Workbook, RTM, case mới |
 | 2. Unit và API | Chạy xUnit và LogicHarness; bổ sung test API cho yêu cầu mới | Tuần 2 | Báo cáo xUnit, log LogicHarness |
-| 3. Chức năng nhóm rủi ro cao | DESK, RES, SEC, DATA (mức API và thủ công); chạy 79 ca thủ công, ca nhóm rủi ro cao trước | Tuần 3 | Kết quả và lỗi |
+| 3. Chức năng nhóm rủi ro cao | DESK, RES, SEC, DATA (mức API và thủ công); chạy 80 ca thủ công, ca nhóm rủi ro cao trước | Tuần 3 | Kết quả và lỗi |
 | 4. Chức năng còn lại và UI | Các module còn lại; UI trên ENV-4 | Tuần 4 | Kết quả và lỗi |
 | 5. Tích hợp, nghiệm thu | ENV-5 nếu sẵn sàng: SMTP, scheduler, tải, AC-01…12 | Tuần 5 | Kết quả AC |
 | 6. Hồi quy và báo cáo | Chạy lại lỗi đã sửa, chốt RTM, viết Test Report | Tuần 6 | Test Report |
@@ -336,7 +336,7 @@ Lịch theo tuần tương đối kể từ ngày Test Plan được duyệt (Tu
 ## 17. Sản phẩm bàn giao
 
 - Test Plan (tài liệu này).
-- `TEST_CASE_WORKBOOK.md`: 79 case thủ công và 32 case bổ sung ở mục 4.3, kèm trạng thái và bằng chứng.
+- `TEST_CASE_WORKBOOK.md`: 80 case thủ công và 32 case bổ sung ở mục 4.3, kèm trạng thái và bằng chứng.
 - `MANUAL_TEST_M1_M5.md`: kịch bản và kết quả chạy từng ca thủ công.
 - `REQUIREMENTS_TEST_RTM.md`: RTM dòng-một theo SRS v1.0 cho FR, BR, DR, AC.
 - Báo cáo thực thi xUnit (`api-tests.trx`), log LogicHarness và bằng chứng thủ công (ảnh, log).

@@ -18,7 +18,7 @@
 | --- | ---: | ---: | ---: | ---: | --- |
 | LogicHarness | 1.805 | 0 | 0 | 0 | `TestResults/TR-04/logic-harness.log`: `TỔNG: 1805 đạt, 0 lỗi`; gồm 19 kiểm tra mới `RememberLoginTests` (FR-AUTH-04) |
 | API xUnit | – | – | – | – | Không chạy lại: API không đổi; dùng kết quả TR-20261221-03 (1.734/1.734) |
-| Manual X-08 (ghi nhớ đăng nhập) | 0 | 0 | 0 | 1 | Chưa chạy WPF |
+| Manual X-08 (ghi nhớ đăng nhập) | 1 | 0 | 0 | 0 | Nhóm chạy tay trên WPF ngày 21/12/2026: đạt |
 
 Lệnh đã chạy: `dotnet build src/LIBERO -c Release` (0 warning, 0 error); `dotnet run --project tests/LogicHarness -c Release` (mã thoát 0).
 
@@ -26,9 +26,9 @@ Test tái hiện DEF-02 (`RememberLoginTests`) được viết trước, chạy 
 
 | ID | Severity | Mô tả | Trạng thái |
 | --- | --- | --- | --- |
-| DEF-02 | Low | Ô "Ghi nhớ đăng nhập" không có tác dụng | Fixed ở `9b35ce3`; logic đã kiểm bằng LogicHarness; chờ chạy tay X-08 để Verified |
+| DEF-02 | Low | Ô "Ghi nhớ đăng nhập" không có tác dụng | Verified: sửa ở `9b35ce3`, LogicHarness pass, X-08 đạt khi chạy tay; Closed sau khi PR #57 merge |
 
-Thay đổi phạm vi theo Test Plan 2.3: FR-AUTH-04 trở lại đủ phạm vi; phần in phiếu/biên nhận của FR-DESK-03, FR-DESK-07 và NFR-07 ra ngoài phạm vi. Bao phủ vẫn 64/64 FR và 44/44 BR có test case.
+Thay đổi phạm vi theo Test Plan 2.3: FR-AUTH-04 trở lại đủ phạm vi; phần in phiếu/biên nhận của FR-DESK-03, FR-DESK-07 và NFR-07 ra ngoài phạm vi. Bao phủ vẫn 64/64 FR và 44/44 BR có test case. Manual: 80/80 đạt.
 
 ---
 

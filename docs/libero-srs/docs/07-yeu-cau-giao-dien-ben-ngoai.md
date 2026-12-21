@@ -19,7 +19,7 @@ Toàn bộ màn hình nội dung nằm trong khung ứng dụng SCR-23 App Shell
 | Trạng thái rỗng | Empty state có minh họa + gợi ý hành động khi danh sách trống hoặc không có kết quả lọc. | FR-UI-04 |
 | Hộp thoại | Xác nhận bắt buộc cho thao tác không đảo ngược: xác nhận mượn, thu phạt, khóa tài khoản, xóa mềm, hủy đặt giữ. Đóng bằng Esc. | NFR-11 |
 | Điều hướng | Nút "Quay lại" trong luồng chi tiết/chỉnh sửa; breadcrumb cho màn hình 2 cấp. | FR-UI-02 |
-| Responsive | Sidebar tự thu gọn khi chiều rộng cửa sổ dưới 821 px. | NFR-12 |
+| Responsive | Cửa sổ rộng tối thiểu 1100 px; sidebar thu gọn/mở rộng bằng nút trên thanh trên cùng. [HIỆU CHỈNH D-21] | NFR-12 |
 | Truy cập | AutomationProperties.Name cho điều khiển biểu tượng; focus ring nhìn thấy được; tôn trọng thiết lập giảm hiệu ứng chuyển động của Windows. | NFR-11 |
 | Phân quyền hiển thị | Menu và nút bị ẩn theo vai trò, nhưng server vẫn kiểm tra quyền — client không được coi là hàng rào bảo mật. | BR-32 |
 

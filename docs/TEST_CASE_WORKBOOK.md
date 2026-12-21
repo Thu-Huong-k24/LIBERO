@@ -30,11 +30,11 @@ chính thức của workbook; mỗi ID giữ nguyên bước và expected result
 | Mở rộng | E208-01…E208-03 | Manual, đánh giá | ENV-3M | Passed (3/3) | § BE-208 |
 | Chung | X-01…X-03 | Manual, lỗi kết nối/fallback | ENV-3M/ENV-4 | Passed (3/3) | § X |
 | Chung | X-04…X-07 | Manual, FR chỉ có trên WPF | ENV-3M | Passed (4/4) | § X bổ sung |
-| Chung | X-08 | Manual, ghi nhớ đăng nhập (sau khi sửa DEF-02) | ENV-3M | Not Executed (0/1) | § X bổ sung |
+| Chung | X-08 | Manual, ghi nhớ đăng nhập (sau khi sửa DEF-02) | ENV-3M | Passed (1/1) | § X bổ sung |
 
-Tổng: **79 Passed, 0 Failed, 0 Blocked, 1 Not Executed** (X-08). 75 ca gốc do Trúc Anh
+Tổng: **80 Passed, 0 Failed, 0 Blocked, 0 Not Executed**. 75 ca gốc do Trúc Anh
 chạy tay trên WPF với API thật ngày 18/12/2026 (ghi trong `MANUAL_TEST_M1_M5.md`)
-và nhóm xác nhận lại tất cả đạt ngày 21/12/2026; X-04…X-07 nhóm chạy tay và đạt ngày 21/12/2026. Kịch bản nguồn chưa ghi commit
+và nhóm xác nhận lại tất cả đạt ngày 21/12/2026; X-04…X-08 nhóm chạy tay và đạt ngày 21/12/2026. Kịch bản nguồn chưa ghi commit
 và máy chạy (xem `TEST_REPORT.md`, đợt TR-20261221-03).
 
 ## Danh mục dòng-một của case manual
@@ -122,7 +122,7 @@ Cột `Evidence` ghi mục nguồn trong `MANUAL_TEST_M1_M5.md`, người chạy
 | X-05 | CAT | FR-CAT-06 | Low | ENV-3M | Manual | Passed | §X bổ sung; nhóm chạy tay 21/12/2026; logic lọc đã pass trong LogicHarness (`Phase8Tests`, nhóm Yêu thích) |
 | X-06 | UI | FR-UI-02, BR-32 | Low | ENV-3M | Manual | Passed | §X bổ sung; nhóm chạy tay 21/12/2026; menu theo vai trò đã pass trong LogicHarness (`Phase7VmTests.Routes`) |
 | X-07 | UI | FR-UI-04 | Low | ENV-3M | Manual | Passed | §X bổ sung; nhóm chạy tay 21/12/2026; `IsEmpty`/`IsFilteredEmpty` đã pass trong LogicHarness |
-| X-08 | AUTH | FR-AUTH-04 (Ghi nhớ đăng nhập), DEF-02 | Low | ENV-3M | Manual | Not Executed | §X bổ sung; logic đã pass trong LogicHarness (`RememberLoginTests`, TR-20261221-04) |
+| X-08 | AUTH | FR-AUTH-04 (Ghi nhớ đăng nhập), DEF-02 | Low | ENV-3M | Manual | Passed | §X bổ sung; nhóm chạy tay 21/12/2026; logic cũng pass trong LogicHarness (`RememberLoginTests`, TR-20261221-04) |
 
 ## Case bổ sung theo §4.3 Test Plan
 

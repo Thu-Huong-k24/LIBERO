@@ -447,7 +447,7 @@
 | 4 thẻ KPI | Card | Chỉ đọc | Mượn hôm nay · Trả hôm nay · Đơn chờ xác nhận · Quá hạn |
 | Hàng đợi đơn giữ | List | Tối đa 10 | Link "Xem tất cả" → SCR-14 |
 | Sách sắp hết kho | List | N ≤ 3 | Badge "Còn ít" (BR-08) |
-| Biểu đồ mượn/trả 7 ngày | LiveCharts | Chỉ đọc |  |
+| Biểu đồ mượn/trả 7 ngày | Biểu đồ (`TrendChart`) | Chỉ đọc |  |
 
 #### Main Flow
 
@@ -709,10 +709,10 @@
 | :-: | :-: | :-: | :-: |
 | Chọn kỳ | Segmented | Bắt buộc | 3 tháng / 6 tháng / Năm nay (FR-RPT-03) |
 | 4 thẻ KPI | Card | Chỉ đọc | Lượt mượn · Sách quá hạn · Doanh thu phạt · So sánh kỳ trước |
-| Biểu đồ xu hướng mượn/trả | LiveCharts line | Chỉ đọc | Trục tung = số phiếu, trục hoành = tháng |
+| Biểu đồ xu hướng mượn/trả | Biểu đồ đường (`TrendChart`) | Chỉ đọc | Trục tung = số phiếu, trục hoành = tháng |
 | Top sách mượn nhiều | Bar + bảng | Chỉ đọc | Top 10, có % và số lượt |
 | Danh sách sách quá hạn | DataGrid | Chỉ đọc | Độc giả · Ngày quá hạn · Số ngày · Tiền phạt tạm |
-| Biểu đồ doanh thu phạt | LiveCharts column | Chỉ đọc | Theo tháng |
+| Biểu đồ doanh thu phạt | Biểu đồ cột (`TrendChart`) | Chỉ đọc | Theo tháng |
 | Nút "Xuất báo cáo" | Button | – | Hộp thoại chọn PDF/Excel + nội dung + phạm vi (FR-RPT-05) |
 
 #### Main Flow
@@ -754,7 +754,7 @@
 | Nhóm / Trường | Kiểu điều khiển | Ràng buộc | Mặc định / Ghi chú |
 | :-: | :-: | :-: | :-: |
 | 4 thẻ KPI | Card | Chỉ đọc | Tổng user · Đang khóa · Phạt thu tháng · Lượt mượn tháng |
-| Biểu đồ theo tháng | LiveCharts | Chỉ đọc | 12 tháng gần nhất |
+| Biểu đồ theo tháng | Biểu đồ (`TrendChart`) | Chỉ đọc | 12 tháng gần nhất |
 | Hoạt động gần đây | List | Tối đa 10 | Link → SCR-20 tab Audit Log |
 
 #### Main Flow
@@ -945,7 +945,7 @@
 
 2. Chọn menu → điều hướng màn hình, giữ sidebar/topbar.
 
-3. Thu sidebar dưới 821 px (NFR-12).
+3. Thu gọn sidebar bằng nút trên thanh trên cùng; cửa sổ rộng tối thiểu 1100 px (NFR-12, D-21).
 
 #### Alternative / Exception Flow
 

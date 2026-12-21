@@ -7,7 +7,7 @@
 ## Quy ước
 
 - `Passed (manual)`: ca thủ công trong `MANUAL_TEST_M1_M5.md` đạt (Trúc Anh chạy
-  18/12/2026, nhóm xác nhận lại 21/12/2026; X-04…X-07 nhóm chạy 21/12/2026).
+  18/12/2026, nhóm xác nhận lại 21/12/2026; X-04…X-08 nhóm chạy 21/12/2026).
 - `Passed (API)`: test xUnit (PostgreSQL thật qua Testcontainers) hoặc TC-* gắn
   với test đó pass trong đợt `TR-20261221-03` (`TestResults/TR-03/api-tests.trx`).
 - `Passed (LogicHarness)`: kiểm tra logic WPF pass trong `TestResults/TR-03/logic-harness.log`.
@@ -27,7 +27,7 @@ Bảng theo nhóm của bản 1.0 đã bỏ vì trùng và lệch với bảng d
 | FR-AUTH-01 | M1-01, M1-02 | Passed (manual) |
 | FR-AUTH-02 | M1-03, M1-04 | Passed (manual) |
 | FR-AUTH-03 | `LoginEndpointTests.BR_28_Login_FifthWrongAttempt_Returns401ButLocksAccountWithReasonAndTimestamp`, `BR_28_Login_LockingAccount_NotifiesOnlyActiveAdminsOnce`, `AdminUsersUpdateLockEndpointsTests.BR_28_BR_36_Unlock_RestoresActive_ClearsReasonAndFailedLoginCount_AndAudits` | Passed (API); chưa có ca WPF riêng |
-| FR-AUTH-04 | X-04; X-08; LogicHarness `RememberLoginTests` | Passed (manual) phần hiện/ẩn mật khẩu; phần "Ghi nhớ đăng nhập" Passed (LogicHarness, TR-20261221-04), X-08 Not Executed |
+| FR-AUTH-04 | X-04; X-08; LogicHarness `RememberLoginTests` | Passed (manual) phần hiện/ẩn mật khẩu; phần "Ghi nhớ đăng nhập" Passed (LogicHarness, TR-20261221-04) + Passed (manual, X-08) |
 | FR-AUTH-05 | X-02 | Passed (manual) |
 | FR-AUTH-06 | M1-05…M1-07 | Passed (manual) |
 | FR-AUTH-07 | E104-01…E104-03, TC-AUTH-001…003 | Passed (manual) + Passed (API) |
