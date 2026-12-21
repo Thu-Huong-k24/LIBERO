@@ -11,7 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- DTO, enum và mã lỗi dùng chung với LIBERO.Api (hợp đồng v2.1.0). Contracts không phụ thuộc WPF. -->
+    <!-- DTO, enum và mã lỗi dùng chung với LIBERO.Api (hợp đồng v2.2.0). Contracts không phụ thuộc WPF. -->
     <ProjectReference Include="..\LIBERO.Contracts\LIBERO.Contracts.csproj" />
   </ItemGroup>
 
