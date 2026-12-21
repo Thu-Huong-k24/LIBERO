@@ -10,7 +10,7 @@
 | Trường | Giá trị |
 | --- | --- |
 | Mã đợt chạy | `TR-20261221-03` |
-| SHA / branch | `96e7275` / `test/plan-evidence` (commit chứa sửa DEF-01, 21 test mới và CI). Test tự động chạy trên `8240dfd`, commit trước khi sửa commit message; cây mã giống hệt `96e7275` (cùng tree `2c73e1e`). Không có sửa mã chưa commit. |
+| SHA / branch | `87ba77f` / `test/plan-evidence` (commit chứa sửa DEF-01, 21 test mới và CI). Test tự động chạy trên `8240dfd`, trước khi sửa commit message và rebase lên `origin/master` sau khi lịch sử được viết lại; cây mã giống hệt `87ba77f` (cùng tree `2c73e1e`). Không có sửa mã chưa commit. |
 | Người chạy | Test tự động: Claude Code (agent), theo yêu cầu nhóm. Test tay WPF: Bùi Hồ Trúc Anh (18/12/2026), nhóm xác nhận lại 21/12/2026 |
 | Ngày giờ (Asia/Ho_Chi_Minh) | 21/12/2026, API xUnit 07:13–07:20 |
 | Máy / Windows / .NET SDK | `DESKTOP-93BBH64` / Windows 11 Home 10.0.26200 / .NET SDK 10.0.405 |
@@ -57,7 +57,7 @@ của FR-AUTH-04.
 
 | ID | Severity | Test case | Mô tả / tái hiện | Trạng thái | Owner |
 | --- | --- | --- | --- | --- | --- |
-| DEF-01 | Medium (hạ tầng test) | `PostgresFixtureTests.Infra_CreateEmptyDatabase_*` | Xem đợt TR-20261221-02. Bản sửa đã commit ở `96e7275`; full suite xanh trên commit đó. | Verified, chờ merge PR | Dev |
+| DEF-01 | Medium (hạ tầng test) | `PostgresFixtureTests.Infra_CreateEmptyDatabase_*` | Xem đợt TR-20261221-02. Bản sửa đã commit ở `87ba77f`; full suite xanh trên commit đó. | Verified, chờ merge PR | Dev |
 | DEF-02 | Low | X-04 | Ô "Ghi nhớ đăng nhập" trên màn Đăng nhập không có tác dụng: `LoginFormViewModel.RememberMe` không được đọc ở đâu, đăng xuất thì xóa tên đăng nhập. FR-AUTH-04 yêu cầu ghi nhớ mã người dùng. | Deferred (ngoài phạm vi giai đoạn này) | Dev |
 | E-01 | Ngoại lệ tài liệu (Low) | TC-DATA-005 | SRS DR-10 cho `FineRate ≥ 0`; Contracts, API và DB yêu cầu `> 0`. | Closed: nhóm quyết định sửa SRS thành `FineRate > 0` (D-19, mục 4.6, 8.5, 8.6) | Nhóm |
 | E-02 | Ngoại lệ tài liệu (Low) | TC-DATA-003/004 | SRS DR-09 mô tả cột `ValueType`; schema không có cột này mà ép kiểu bằng CHECK `jsonb_typeof` theo từng khóa. | Closed: nhóm quyết định sửa SRS theo schema (D-19, mục 8.3.12, 8.5) | Nhóm |
