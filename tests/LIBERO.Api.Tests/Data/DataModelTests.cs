@@ -417,6 +417,78 @@ public class DataModelTests(PostgresFixture postgres) : IAsyncLifetime
         await AssertViolationAsync(db2, PostgresErrorCodes.CheckViolation, "ck_system_configs_business_positive");
     }
 
+    // ---------- DR-09: miền giá trị Notifications.Level và kiểu giá trị SystemConfigs (TC-DATA-001…004) ----------
+
+    [Theory]
+    [InlineData("Info")]
+    [InlineData("Success")]
+    [InlineData("Warning")]
+    [InlineData("Error")]
+    public async Task DR_09_BR_25_NotificationLevel_EveryEnumValue_IsAccepted(string level)
+    {
+        await using var db = NewDb();
+        var user = await Seed.AddUserAsync(db);
+
+        await ExecAsync($"INSERT INTO notifications (user_id, notification_type, title, message) VALUES ({user.UserId}, '{level}', 't', 'm')");
+
+        Assert.Equal(level, await ScalarAsync($"SELECT notification_type FROM notifications WHERE user_id = {user.UserId}"));
+    }
+
+    [Theory]
+    [InlineData("Critical")]
+    [InlineData("info")]
+    [InlineData("")]
+    public async Task DR_09_BR_25_NotificationLevel_OutsideEnum_IsRejected_AndNothingIsWritten(string level)
+    {
+        await using var db = NewDb();
+        var user = await Seed.AddUserAsync(db);
+
+        var pg = await Assert.ThrowsAsync<PostgresException>(() =>
+            ExecAsync($"INSERT INTO notifications (user_id, notification_type, title, message) VALUES ({user.UserId}, '{level}', 't', 'm')"));
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, pg.SqlState);
+        Assert.Equal("0", await CountAsync($"SELECT count(*) FROM notifications WHERE user_id = {user.UserId}"));
+    }
+
+    [Theory]
+    [InlineData("FineRate", "7500")]
+    [InlineData("SmtpPort", "587")]
+    [InlineData("SmtpEnableSsl", "true")]
+    [InlineData("SmtpServer", "\"smtp.example.com\"")]
+    public async Task DR_09_BR_35_SystemConfig_ValueOfTheRightType_IsStoredAndReadBack(string key, string json)
+    {
+        await ExecAsync($"INSERT INTO system_configs (config_key, config_value) VALUES ('{key}', '{json}'::jsonb) " +
+                        "ON CONFLICT (config_key) DO UPDATE SET config_value = EXCLUDED.config_value");
+
+        Assert.Equal(json, await ScalarAsync($"SELECT config_value::text FROM system_configs WHERE config_key = '{key}'"));
+    }
+
+    [Theory]
+    [InlineData("FineRate", "\"7500\"", "ck_system_configs_business_positive")]
+    [InlineData("SmtpPort", "\"587\"", "ck_system_configs_other_numeric")]
+    [InlineData("SmtpEnableSsl", "\"true\"", "ck_system_configs_boolean")]
+    [InlineData("SmtpEnableSsl", "1", "ck_system_configs_boolean")]
+    public async Task DR_09_BR_35_SystemConfig_ValueOfTheWrongType_IsRejectedByCheckConstraint(string key, string json, string constraint)
+    {
+        var before = await ScalarAsync($"SELECT config_value::text FROM system_configs WHERE config_key = '{key}'");
+
+        var pg = await Assert.ThrowsAsync<PostgresException>(() =>
+            ExecAsync($"INSERT INTO system_configs (config_key, config_value) VALUES ('{key}', '{json}'::jsonb) " +
+                      "ON CONFLICT (config_key) DO UPDATE SET config_value = EXCLUDED.config_value"));
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, pg.SqlState);
+        Assert.Equal(constraint, pg.ConstraintName);
+        Assert.Equal(before, await ScalarAsync($"SELECT config_value::text FROM system_configs WHERE config_key = '{key}'"));
+    }
+
+    private async Task<string> CountAsync(string sql)
+    {
+        await using var connection = new NpgsqlConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        return Convert.ToString(await cmd.ExecuteScalarAsync())!;
+    }
+
     [Fact]
     public async Task BE_002_BR_31_OnlyOneOutstandingOtpPerUser()
     {

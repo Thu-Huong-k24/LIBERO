@@ -9,6 +9,7 @@ using LIBERO.Contracts.Users;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Xunit;
+using Microsoft.AspNetCore.Hosting;
 
 namespace LIBERO.Api.Tests;
 
@@ -130,7 +131,10 @@ public class JwtAuthTests : IClassFixture<ApiFactory>
     private sealed class KeylessFactory : Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
-            => builder.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?> { ["Jwt:Key"] = "" }));
+        {
+            builder.UseEnvironment("Testing");
+            builder.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?> { ["Jwt:Key"] = "" }));
+        }
     }
 
     // ---- 401 (BR-41) ----
@@ -182,6 +186,31 @@ public class JwtAuthTests : IClassFixture<ApiFactory>
         var token = TestTokens.For(UserRole.Admin, minutes: 480, now: DateTimeOffset.UtcNow.AddMinutes(-481));
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await Send("/_test/auth/any", token)).StatusCode);
+    }
+
+    [Fact]
+    public async Task BE_003_BR_41_D_A3_TokenIssued479MinutesAgo_IsStillAccepted()
+    {
+        // TC-AUTH-004: biên trong của thời hạn 480 phút; cặp với TokenJustExpired_BeyondClockSkew (481 phút, TC-AUTH-005).
+        var token = TestTokens.For(UserRole.Admin, minutes: 480, now: DateTimeOffset.UtcNow.AddMinutes(-479));
+
+        Assert.Equal(HttpStatusCode.OK, (await Send("/_test/auth/any", token)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/api/auth/refresh")]
+    [InlineData("/api/auth/refresh-token")]
+    [InlineData("/api/auth/token/refresh")]
+    public async Task FR_AUTH_09_D_A3_RefreshTokenRoute_DoesNotExist_Returns404(string url)
+    {
+        // TC-AUTH-006: D-A3 không có refresh token; route không được tồn tại, kể cả khi gửi token hợp lệ.
+        var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = JsonContent.Create(new { refreshToken = "x" })
+        };
+        request.Headers.Authorization = new("Bearer", TestTokens.For(UserRole.Reader));
+
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.SendAsync(request)).StatusCode);
     }
 
     [Fact]

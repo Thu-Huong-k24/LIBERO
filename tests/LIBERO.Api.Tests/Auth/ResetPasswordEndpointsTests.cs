@@ -143,6 +143,32 @@ public class ResetPasswordEndpointsTests(PostgresFixture postgres) : IAsyncLifet
     }
 
     [Fact]
+    public async Task FR_AUTH_07_BR_31_AC_09_NewOtpAfterFifthWrongAttempt_Verifies_OldOtpStaysRejected()
+    {
+        // TC-AUTH-003: sau khi OTP bị vô hiệu ở lần sai thứ 5, yêu cầu OTP mới phải dùng được; OTP cũ vẫn bị từ chối.
+        var user = await AddUserAsync();
+        var oldOtp = await RequestOtpFromOutboxAsync(user.Email);
+        var wrongOtp = oldOtp == "000000" ? "111111" : "000000";
+        for (var i = 0; i < 5; i++)
+            await AssertInvalidOtpAsync(await VerifyAsync(user.Email, wrongOtp));
+
+        var newOtp = await RequestOtpFromOutboxAsync(user.Email);
+
+        await using (var db = PostgresFixture.NewContext(_connectionString))
+        {
+            var otps = await db.PasswordResetOtps.AsNoTracking().Where(o => o.UserId == user.UserId).ToListAsync();
+            Assert.Equal(2, otps.Count);
+            Assert.Single(otps, o => o.ConsumedAt is null && o.Attempts == 0);
+        }
+
+        if (newOtp != oldOtp) // trùng ngẫu nhiên 1/10^6 thì OTP cũ chính là OTP mới hợp lệ
+            await AssertInvalidOtpAsync(await VerifyAsync(user.Email, oldOtp));
+
+        Assert.Equal(HttpStatusCode.OK, (await VerifyAsync(user.Email, newOtp)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await ResetAsync(user.Email, newOtp, "MatKhauMoi@2026")).StatusCode);
+    }
+
+    [Fact]
     public async Task BR_31_ExpiredOtp_Returns400InvalidOtp_AndDoesNotConsumeOrChangePassword()
     {
         var user = await AddUserAsync();
