@@ -3,7 +3,7 @@
 Hệ thống quản lý thư viện trực tuyến **LIBERO** – môn Kiểm chứng phần mềm, UIT.
 GVHD: Nguyễn Thị Thanh Trúc. Nhóm: 24520085 Bùi Hồ Trúc Anh · 24520638 Bùi Thị Thu Hương · 24520812 Đỗ Đăng Khoa · 24520675 Nguyễn Gia Huy.
 
-> Phiên bản 2.1 · 20/12/2026 · Đồng bộ với SRS v1.0 và repo (PR #54). Quy ước mã định danh (FR, BR, UC, DR, NFR, AC, SCR) theo SRS.
+> Phiên bản 2.2 · 21/12/2026 · Đồng bộ với SRS v1.0 và repo (PR #54, nhánh `test/plan-evidence`). Quy ước mã định danh (FR, BR, UC, DR, NFR, AC, SCR) theo SRS.
 
 ---
 ## 1. Giới thiệu
@@ -19,38 +19,39 @@ Kế hoạch này xác định mục tiêu, phạm vi, chiến lược, môi tr�
 | SRS tổng hợp (LIBERO_SRS) | 1.0 (12/2026) | 72 FR, 45 BR, 20 UC, 12 DR, 14 NFR, 12 AC, 23 màn hình, ma trận truy vết (chương 12) |
 | Phụ lục B của SRS | 1.0 | Nhật ký quyết định D-01…D-18: các điểm đã được làm rõ hoặc hiệu chỉnh |
 | Phụ lục D của SRS | 1.0 | Câu hỏi mở còn chờ nhóm xác nhận (ảnh hưởng tới kỳ vọng của một số test case) |
-| MANUAL_TEST_M1_M5.md (repo) | Hiện hành | 75 ca kiểm thử thủ công sau cập nhật; kịch bản thủ công cho các tính năng mới |
-| Workbook test case và RTM | Chưa có trong repo | Số liệu 261 case và 103 UTCID lấy từ Test Plan 1.0, chưa đối chiếu được |
+| MANUAL_TEST_M1_M5.md (repo) | Hiện hành | 75 ca kiểm thử thủ công trên WPF với API thật, và 4 ca X-04…X-07 cho các FR chỉ có trên WPF |
+| Workbook test case và RTM | `TEST_CASE_WORKBOOK.md`, `REQUIREMENTS_TEST_RTM.md` | Danh mục 79 case manual và 32 case bổ sung; RTM dòng-một cho FR, BR, DR, AC. Số liệu 261 case / 103 UTCID của bản 1.0 không có trong repo và không dùng làm căn cứ |
 | Mã nguồn và schema (repo, PR #54) | Hiện hành | Nguồn thực tế về công nghệ, schema, cấu hình xác thực, job nền, môi trường (Mailpit) |
 
 ### 1.3. Kiểm soát tài liệu
 
 | Mục | Nội dung |
 | --- | --- |
-| Phiên bản | 2.1 (thay thế bản 2.0 và bản tháng 11/2026) |
-| Ngày | 20/12/2026 |
+| Phiên bản | 2.2 (thay thế bản 2.1, 2.0 và bản tháng 11/2026) |
+| Ngày | 21/12/2026 |
 | Người soạn | Nhóm LIBERO |
 | Trạng thái | Chờ GVHD xem xét |
 | Thay đổi so với bản 1.0 | Đồng bộ với SRS v1.0 và với hiện thực trong repo (PR #54); tách trạng thái thực thi khỏi kế hoạch; thêm quản lý lỗi, vai trò, lịch, rủi ro, sản phẩm bàn giao, kỹ thuật thiết kế test theo BR, ngưỡng tiêu chí kết thúc; danh sách test case cần bổ sung; Phụ lục A về sai lệch giữa SRS v1.0 và repo |
+| Thay đổi ở bản 2.2 | Sửa lịch tác vụ nền theo mã thực tế (khớp SRS mục 9.6); ghi nhận đồng hồ giả lập (`TimeProvider`) trong test tự động; thay số liệu 103 UTCID bằng bộ test thực có (xUnit, LogicHarness); ENV-2 cần Docker; bỏ Coverlet và Excel; đưa FR-BOOK-06, FR-BOOK-07, FR-RPT-05, BR-23, NFR-10 và phần "Ghi nhớ đăng nhập" của FR-AUTH-04 ra ngoài phạm vi vì chưa hiện thực |
 
 ## 2. Tổng quan dự án
 
-LIBERO là hệ thống quản lý thư viện kiến trúc 3 tầng Client–Server: ứng dụng Desktop WPF cho Độc giả, Thủ thư và Admin; Web API chạy trên .NET 10 (ASP.NET Core) với xác thực JWT và phân quyền RBAC ba vai trò; PostgreSQL truy cập qua EF Core 10 và Npgsql 10; email gửi qua SMTP và ghi vào bảng email_outbox; các tác vụ nền chạy khi ứng dụng khởi động và lặp mỗi 10 phút.
+LIBERO là hệ thống quản lý thư viện kiến trúc 3 tầng Client–Server: ứng dụng Desktop WPF cho Độc giả, Thủ thư và Admin; Web API chạy trên .NET 10 (ASP.NET Core) với xác thực JWT và phân quyền RBAC ba vai trò; PostgreSQL truy cập qua EF Core 10 và Npgsql 10; email gửi qua SMTP và ghi vào bảng email_outbox; các tác vụ nền chạy trong Hosted Service theo lịch của SRS mục 9.6 (chi tiết ở mục 9).
 
 Quy mô yêu cầu theo SRS v1.0 (đây là căn cứ của kế hoạch này):
 
 | Loại | Số lượng | Ghi chú |
 | --- | --- | --- |
 | Use case | 20 | UC-01 … UC-20 |
-| Yêu cầu chức năng (FR) | 72 (67 trong phạm vi kiểm thử) | 66 FR gốc + 6 FR bổ sung. 5 FR chưa được hiện thực trong repo nên ngoài phạm vi: FR-AUTH-09 (refresh token) và FR-KIO-01…04 (Kiosk); xem Phụ lục A |
-| Business Rule (BR) | 45 | BR-17 đã có định nghĩa (D-04); BR-15, BR-31 được bổ sung điều kiện (D-06, D-09) |
+| Yêu cầu chức năng (FR) | 72 (64 trong phạm vi kiểm thử) | 66 FR gốc + 6 FR bổ sung. 8 FR chưa được hiện thực trong repo nên ngoài phạm vi: FR-AUTH-09 (refresh token), FR-KIO-01…04 (Kiosk), FR-BOOK-06 (import Excel/CSV), FR-BOOK-07 (export kho), FR-RPT-05 (xuất báo cáo PDF/Excel). FR-AUTH-04 chỉ kiểm phần hiện/ẩn mật khẩu; xem Phụ lục A |
+| Business Rule (BR) | 45 (44 trong phạm vi) | BR-17 đã có định nghĩa (D-04); BR-15, BR-31 được bổ sung điều kiện (D-06, D-09). BR-23 (import Excel) ngoài phạm vi cùng FR-BOOK-06 |
 | Yêu cầu dữ liệu (DR) | 12 (11 trong phạm vi) | DR-12 gắn với refresh_tokens, chưa hiện thực |
-| Yêu cầu phi chức năng (NFR) | 14 | NFR-12 nay là WPF desktop (D-01), không còn mâu thuẫn web |
+| Yêu cầu phi chức năng (NFR) | 14 (13 trong phạm vi) | NFR-12 nay là WPF desktop (D-01), không còn mâu thuẫn web. NFR-10 (BackupJob 02:00) chưa hiện thực |
 | Tiêu chí nghiệm thu (AC) | 12 (11 trong phạm vi) | AC-11 (Kiosk) chưa hiện thực |
 | Màn hình (SCR) | 23 |  |
 | Bảng CSDL (schema thực tế) | 16 | Có email_outbox và password_reset_otps; không có refresh_tokens (SRS v1.0 giả định có) |
 
-Thông số hiện thực quan trọng cho kiểm thử: JWT có hiệu lực 480 phút và không dùng refresh token; tác vụ nền không có lịch theo giờ cố định như SRS mục 9.6. Trạng thái triển khai: WPF Client có các thành phần dùng mock service để phát triển và kiểm thử giao diện độc lập; Backend đã có API và bộ kiểm thử tự động xUnit. Mức hoàn thiện từng chức năng được xác định theo Test Report, không suy ra từ kế hoạch.
+Thông số hiện thực quan trọng cho kiểm thử: JWT có hiệu lực 480 phút và không dùng refresh token; tác vụ nền theo lịch SRS mục 9.6, riêng BackupJob chưa có. Trạng thái triển khai: WPF Client đã nối API thật theo từng nhóm chức năng qua cờ cấu hình (`Use*` trong `libero.settings.json`), tắt cờ thì quay về mock service; Backend đã có API, bộ kiểm thử tự động xUnit và bộ LogicHarness cho logic phía client. Mức hoàn thiện từng chức năng được xác định theo Test Report, không suy ra từ kế hoạch.
 
 ## 3. Mục tiêu kiểm thử
 
@@ -58,14 +59,14 @@ Thông số hiện thực quan trọng cho kiểm thử: JWT có hiệu lực 48
 2. Kiểm tra luật nghiệp vụ bằng phân vùng tương đương, giá trị biên, bảng quyết định và chuyển trạng thái (mục 5.3).
 3. Kiểm tra phân quyền phía server (AC-02) và phân biệt đúng mã 401 và 403; kiểm tra toàn vẹn dữ liệu và giao dịch, gồm tranh chấp bản sao cuối (AC-04, AC-05).
 4. Chạy và duy trì bộ kiểm thử tự động mức Unit và API, bổ sung case cho các yêu cầu mới (mục 4.3).
-5. Đạt độ bao phủ yêu cầu 100% trong RTM cho 67 FR trong phạm vi: mỗi FR có ít nhất một test case, và mỗi test case truy được về FR, BR hoặc UC.
+5. Đạt độ bao phủ yêu cầu 100% trong RTM cho 64 FR trong phạm vi: mỗi FR có ít nhất một test case, và mỗi test case truy được về FR, BR hoặc UC.
 6. Báo cáo trung thực theo bốn trạng thái: đã thiết kế, đã cài đặt, đã chạy, bị chặn; nêu rõ nguồn bằng chứng của từng kết quả.
 
 ## 4. Phạm vi kiểm thử
 
 ### 4.1. Trong phạm vi
 
-19 module. Số case theo Test Plan 1.0 (261 case) chưa đối chiếu được vì workbook chưa có trong repo; con số kiểm chứng được hiện nay là 75 ca thủ công trong MANUAL_TEST_M1_M5.md. Cột "Cần cập nhật" cho biết nội dung mà các case hiện có phải được rà soát lại.
+19 module. Số case theo Test Plan 1.0 (261 case) chỉ để lưu vết: workbook lịch sử không có trong repo nên không dùng làm căn cứ. Danh mục case hiện hành là `TEST_CASE_WORKBOOK.md` (79 case thủ công và 32 case bổ sung ở mục 4.3), cộng với các test tự động được RTM truy vết theo tên. Cột "Cần cập nhật" cho biết nội dung mà các case hiện có phải được rà soát lại.
 
 | Module | Tên | Use case | FR liên quan | Số case (Plan 1.0, chưa đối chiếu) | Cần cập nhật |
 | --- | --- | --- | --- | --- | --- |
@@ -79,15 +80,15 @@ Thông số hiện thực quan trọng cho kiểm thử: JWT có hiệu lực 48
 | LOAN | Theo dõi mượn của Độc giả | UC-19 | FR-LOAN-01…05 | 6 | FR-LOAN-05 phạt tạm tính (D-04) |
 | REN | Gia hạn | UC-12 | FR-REN-01 | 8 | – |
 | DESK | Mượn và trả tại quầy | UC-10, 11 | FR-DESK-01…07 | 37 | OverdueDays theo ngày lịch (D-05), BR-07 và BR-17 |
-| BOOK | Quản lý sách và kho | UC-13 | FR-BOOK-01…08 | 23 | – |
-| RPT | Báo cáo và Dashboard | UC-14 | FR-RPT-01…05 | 8 | – |
+| BOOK | Quản lý sách và kho | UC-13 | FR-BOOK-01…05, 08 | 23 | FR-BOOK-06, 07 và BR-23 ngoài phạm vi (mục 4.2) |
+| RPT | Báo cáo và Dashboard | UC-14 | FR-RPT-01…04 | 8 | FR-RPT-05 ngoài phạm vi (mục 4.2) |
 | CFG | Cấu hình hệ thống và Audit Log | UC-15 | FR-CFG-01…03 | 11 | – |
 | NTF | Thông báo | UC-17 | FR-NTF-01…03 | 7 | email_outbox; kiểm email qua Mailpit |
-| JOB | Tác vụ nền | UC-20 | FR-JOB-01 | 11 | Job chạy khi khởi động và mỗi 10 phút, khác lịch SRS mục 9.6 (Phụ lục A) |
+| JOB | Tác vụ nền | UC-20 | FR-JOB-01 | 11 | Lịch theo SRS mục 9.6; kích hoạt khi chạy tay theo mục 9 |
 | SEC | Bảo mật và phân quyền | xuyên suốt | NFR-05…07, BR-32 | 14 | 401 và 403 tách rõ (D-14) |
 | DATA | Toàn vẹn dữ liệu và giao dịch | xuyên suốt | DR-01…11, BR-38…40 | 8 | DR-09…DR-11; schema 16 bảng |
 | UI | Giao diện chung | UC-01, xuyên suốt | FR-UI-01…04 | 8 | – |
-| NFR | Phi chức năng | xuyên suốt | NFR-01…14 | 7 | NFR-11, 12, 13 viết lại theo WPF (D-01, D-16) |
+| NFR | Phi chức năng | xuyên suốt | NFR-01…09, 11…14 | 7 | NFR-11, 12, 13 viết lại theo WPF (D-01, D-16); NFR-10 ngoài phạm vi |
 | Tổng (Plan 1.0) |  |  |  | 261 |  |
 
 ### 4.2. Ngoài phạm vi (ở giai đoạn này)
@@ -97,7 +98,10 @@ Thông số hiện thực quan trọng cho kiểm thử: JWT có hiệu lực 48
 | Thanh toán trực tuyến | Nghiệp vụ chỉ có thu tiền mặt (BR-16). |
 | Chế độ Kiosk (FR-KIO-01…04, AC-11, KioskIdleMinutes) | Repo ghi Kiosk ngoài phạm vi và chưa có endpoint tương ứng; case Kiosk không thiết kế ở giai đoạn này. |
 | Refresh token (FR-AUTH-09, DR-12) | Repo không dùng refresh token; chỉ kiểm hành vi JWT 480 phút. |
-| Đồng hồ điều khiển được cho tác vụ nền | Repo không có; dùng SQL hỗ trợ để đặt dữ liệu thời gian (mục 9). |
+| Import danh mục sách từ Excel/CSV (FR-BOOK-06, BR-23), export kho sách (FR-BOOK-07), xuất báo cáo PDF/Excel (FR-RPT-05) | Contracts đã định nghĩa DTO nhưng API chưa có endpoint (`CONTRACT_MAPPING.md` ghi "Chưa triển khai" cho `/api/books/import`, `/api/books/export`, `/api/books/import/template`, `/api/reports/export`). |
+| "Ghi nhớ đăng nhập" của FR-AUTH-04 | Ô chọn có trên màn đăng nhập nhưng chưa được nối với chức năng nào (`LoginFormViewModel.RememberMe` không được đọc). Chỉ kiểm phần hiện/ẩn mật khẩu. |
+| Sao lưu tự động hằng ngày (NFR-10, BackupJob) | Repo chưa có BackupJob. |
+| Đồng hồ điều khiển được khi chạy tay | Ứng dụng đang chạy dùng giờ hệ thống; khi chạy tay dùng SQL hỗ trợ để đặt dữ liệu thời gian (mục 9). Test tự động thì có đồng hồ giả lập (`TimeProvider`). |
 | Chạy trên trình duyệt, responsive web | Không còn áp dụng: client duy nhất là WPF (D-01). NFR-12 được kiểm theo thu phóng cửa sổ và sidebar dưới 821 px. |
 | Hành vi nội bộ của SMTP, hệ điều hành, driver máy quét | Bên thứ ba; chỉ kiểm điểm tích hợp. |
 | Độ sẵn sàng ≥ 99% (NFR-09) | Chỉ đo được sau triển khai; ghi nhận là không thực hiện được trong môn học. |
@@ -134,9 +138,10 @@ Các yêu cầu bổ sung hoặc hiệu chỉnh ở SRS v1.0 và hành vi thực
 
 | Mức | Phạm vi | Cách thực hiện | Môi trường |
 | --- | --- | --- | --- |
-| Unit | 15 đơn vị logic nghiệp vụ, 103 test case thiết kế (UTCID) | xUnit, chạy bằng dotnet test | ENV-1 |
-| API | Các endpoint REST: đầu vào/đầu ra, xác thực, phân quyền, mã lỗi | xUnit trên test host; bổ sung kiểm tay qua Swagger | ENV-2, ENV-3 |
-| Thành phần/UI | Màn hình và thành phần WPF: validation, điều hướng, tương tác | Thủ công theo test case; kết quả từ mock chỉ xác nhận giao diện | ENV-4 |
+| Unit | Logic nghiệp vụ không cần DB: công thức phạt, gia hạn, lịch Việt Nam, máy trạng thái, quy tắc mượn (`tests/LIBERO.Api.Tests/Domain`, `Persistence`) | xUnit, chạy bằng `dotnet test`; thời gian giả lập bằng `TimeProvider` | ENV-1 |
+| API | Các endpoint REST: đầu vào/đầu ra, xác thực, phân quyền, mã lỗi, ràng buộc DB, đồng thời | xUnit trên `WebApplicationFactory` với PostgreSQL thật qua Testcontainers; bổ sung kiểm tay qua Swagger | ENV-2, ENV-3 |
+| Logic client | ViewModel và adapter `ApiXxxService` của WPF: ánh xạ DTO, id `int` ↔ `string`, xử lý 401/403/400/409/500/mất mạng, lọc, trạng thái rỗng | `dotnet run --project tests/LogicHarness`, thoát mã 1 nếu có kiểm tra lỗi; không kiểm XAML, bố cục, màu sắc | ENV-1 |
+| Thành phần/UI | Màn hình và thành phần WPF: validation, điều hướng, tương tác, hiển thị | Thủ công theo test case; kết quả từ mock chỉ xác nhận giao diện | ENV-4 |
 | Tích hợp | Client ↔ API ↔ CSDL, SMTP (Mailpit), job nền | Thủ công và tự động từng phần trên môi trường tích hợp; dùng SQL hỗ trợ cho dữ liệu thời gian | ENV-3, ENV-3M, ENV-5 |
 | Hệ thống/Nghiệm thu | AC-01 … AC-12 | Kịch bản đầu-cuối theo từng AC | ENV-5 |
 
@@ -185,11 +190,11 @@ Nguyên tắc: kết quả từ mock service không được coi là bằng ch�
 | Mã | Cấu hình | Dùng cho | Yêu cầu chuẩn bị |
 | --- | --- | --- | --- |
 | ENV-1 | Windows, .NET 10 SDK | Unit Test | Build thành công |
-| ENV-2 | ENV-1 + API test host và cấu hình kiểm thử | API Test | Cấu hình kiểm thử tách khỏi dữ liệu thật |
+| ENV-2 | ENV-1 + API test host (môi trường `Testing`) + Docker Desktop cho Testcontainers | API Test | Docker đang chạy; mỗi test tạo DB PostgreSQL riêng, tách khỏi dữ liệu thật |
 | ENV-3 | ENV-2 + PostgreSQL + dữ liệu seed (schema 16 bảng) | API với CSDL thật, toàn vẹn dữ liệu, đồng thời | Script seed và reset (mục 9) |
 | ENV-3M | ENV-3 + Mailpit, bật bằng docker compose --profile mail up -d | Kiểm email OTP, thông báo, email_outbox | Docker chạy được; cấu hình SMTP trỏ tới Mailpit |
 | ENV-4 | WPF Client, có mock service khi backend chưa sẵn sàng | UI Test | Ghi rõ mỗi lần chạy dùng mock hay API thật |
-| ENV-5 | ENV-3M + SQL hỗ trợ dữ liệu thời gian (job nền chạy khi khởi động và mỗi 10 phút), máy in, chứng chỉ TLS, công cụ tải | Tích hợp, tác vụ nền, hiệu năng, nghiệm thu | Cần chuẩn bị; nếu không có thì các case liên quan được ghi Blocked kèm lý do |
+| ENV-5 | ENV-3M + SQL hỗ trợ dữ liệu thời gian (job nền theo lịch mục 9), máy in, chứng chỉ TLS, công cụ tải | Tích hợp, tác vụ nền, hiệu năng, nghiệm thu | Cần chuẩn bị; nếu không có thì các case liên quan được ghi Blocked kèm lý do |
 
 ## 8. Công cụ
 
@@ -199,10 +204,13 @@ Các quyết định dưới đây là đề xuất của kế hoạch, nhóm x�
 | --- | --- | --- | --- |
 | .NET 10 SDK, dotnet test, VSTest Adapter | Build và chạy test | Dùng | – |
 | xUnit | Unit Test và API Test | Dùng | – |
+| Testcontainers (PostgreSQL 16, Mailpit) | DB thật cho API Test, kiểm thử đồng thời, gửi email thật | Dùng; cần Docker Desktop | Ghi Blocked cho test cần DB nếu Docker không chạy |
+| LogicHarness | Test logic ViewModel và adapter WPF | Dùng | – |
 | Swagger | Kiểm tay API | Dùng | – |
-| Excel | Test case, RTM, kết quả | Dùng | – |
+| Markdown trong repo | Test case, RTM, kết quả (`TEST_CASE_WORKBOOK.md`, `REQUIREMENTS_TEST_RTM.md`, `TEST_REPORT.md`) | Dùng | Xuất ra Excel khi cần nộp |
+| GitHub Actions | Chạy build và test mỗi PR; lưu `api-tests.trx` và log LogicHarness làm artifact | Dùng | Chạy tay và lưu file trong `TestResults/` |
 | Git và GitHub | Quản lý mã nguồn, tài liệu và log PR | Dùng | – |
-| Coverlet (đo coverage) | Đo độ bao phủ mã Unit | Dùng nếu cài được trong ENV-1 (.NET 10) | Bỏ chỉ tiêu coverage, giữ chỉ tiêu bao phủ yêu cầu |
+| Coverlet (đo coverage) | Đo độ bao phủ mã | Không dùng (chưa thêm vào project test) | Không đặt chỉ tiêu coverage mã; dùng chỉ tiêu bao phủ yêu cầu trong RTM |
 | Mailpit | Bắt email SMTP (môi trường chuẩn hóa của repo) | Dùng, bật bằng docker compose --profile mail up -d | Ghi nhận Blocked cho case email nếu Docker không chạy |
 | Script SQL hỗ trợ | Tạo dữ liệu thời gian (lùi DueDate, ExpirationDate) để kích hoạt job nền | Dùng | – |
 | NBomber hoặc JMeter | Tải 50–100 client (NFR-03) | Dùng khi ENV-5 sẵn sàng | Chạy mức tải nhỏ bằng script và ghi giới hạn |
@@ -216,7 +224,17 @@ Cấu hình chi tiết và cách dùng từng công cụ nằm trong tài liệu
 - **Bộ seed tối thiểu cho ENV-3:** Reader hoạt động; Reader bị Locked; Reader còn Fine Unpaid; Reader có phiếu Overdue; Reader đang mượn 4 và 5 cuốn; Librarian; Admin.
 - **Sách và bản sao:** đầu sách có số bản khả dụng N = 0, 1, 3, 4; đầu sách chỉ còn 1 bản (cho kiểm thử tranh chấp); đầu sách đã có phiếu mượn (cho kiểm tra vô hiệu hóa thay vì xóa).
 - **Đặt giữ:** đơn ở từng trạng thái Pending, Confirmed, Expired, Cancelled, Rejected, Completed.
-- **Thời gian:** repo không có đồng hồ điều khiển được. Case ngày và giờ (hạn trả, hạn giữ, quá hạn) dùng script SQL lùi mốc thời gian của dữ liệu, sau đó kích hoạt job bằng khởi động lại ứng dụng hoặc chờ chu kỳ 10 phút. Case OTP hết hạn dùng SQL lùi thời điểm tạo OTP.
+- **Thời gian (test tự động):** mã dùng `TimeProvider`, test thay bằng đồng hồ giả lập để kiểm biên ngày lịch, hạn giữ 72 giờ, OTP 5 phút và lịch job mà không phải chờ.
+- **Thời gian (chạy tay):** ứng dụng dùng giờ hệ thống. Dùng script SQL lùi mốc thời gian của dữ liệu (ví dụ SQL A, SQL B trong `MANUAL_TEST_M1_M5.md`), rồi kích hoạt job. Lịch job trong `CirculationJobsHostedService` (khớp SRS mục 9.6), kiểm mỗi phút:
+
+  | Job | Lịch | Cách kích hoạt khi chạy tay |
+  | --- | --- | --- |
+  | ExpireReservations | Lần đầu khi API khởi động, sau đó mỗi 10 phút | Khởi động lại API hoặc chờ tối đa 10 phút |
+  | ReservationExpiryReminder | Lần đầu khi API khởi động, sau đó mỗi giờ | Khởi động lại API |
+  | MarkOverdueLoans | Mỗi ngày 1 lần, sau 01:00 giờ Việt Nam | Khởi động lại API sau 01:00 (mốc lần chạy chỉ lưu trong bộ nhớ); chờ 10 phút không có tác dụng |
+  | DueReminder | Mỗi ngày 1 lần, sau 08:00 giờ Việt Nam | Khởi động lại API sau 08:00 |
+
+  Tắt toàn bộ job bằng cấu hình `Jobs:Enabled=false`. Case OTP hết hạn dùng SQL lùi thời điểm tạo OTP.
 - **Khôi phục:** mỗi bộ test đặt trạng thái đầu bằng script seed hoặc transaction rollback và dọn lại sau khi chạy; không dùng chung dữ liệu giữa các bộ test.
 - **Bí mật:** không đưa mật khẩu thật, token thật, App Password SMTP vào dữ liệu test hoặc bằng chứng.
 
@@ -242,8 +260,8 @@ Các ngưỡng dưới đây là mục tiêu đề xuất, GVHD và nhóm xác n
 | Tỷ lệ Passed của case ưu tiên Cao đã chạy | ≥ 95% |
 | Lỗi Critical | 0 lỗi còn mở |
 | Lỗi High | 0 lỗi còn mở, hoặc có chấp thuận ngoại lệ bằng văn bản |
-| Bao phủ yêu cầu trong RTM | 100% trong 67 FR thuộc phạm vi có ít nhất 1 test case |
-| Bao phủ BR | 100% BR 01…45 có ít nhất 1 test case, hoặc được ghi nhận lý do không kiểm được |
+| Bao phủ yêu cầu trong RTM | 100% trong 64 FR thuộc phạm vi có ít nhất 1 test case |
+| Bao phủ BR | 100% trong 44 BR thuộc phạm vi có ít nhất 1 test case, hoặc được ghi nhận lý do không kiểm được |
 | Kết quả tự động | Có báo cáo xUnit và file bằng chứng kèm theo |
 | Báo cáo cuối | Thống kê Passed, Failed, Blocked, Not Executed; nêu giới hạn môi trường, phạm vi và case thiếu bằng chứng |
 
@@ -296,8 +314,8 @@ Lịch theo tuần tương đối kể từ ngày Test Plan được duyệt (Tu
 | Giai đoạn | Công việc | Thời lượng | Sản phẩm |
 | --- | --- | --- | --- |
 | 1. Chuẩn bị | Duyệt kế hoạch; lập workbook và RTM; thiết kế ~32 case mới; dựng ENV-3, ENV-3M và seed | Tuần 1 | Workbook, RTM, case mới |
-| 2. Unit và API | Chạy xUnit; đối chiếu UTCID với test đã có (khi có workbook); bổ sung test API cho yêu cầu mới | Tuần 2 | Báo cáo xUnit |
-| 3. Chức năng nhóm rủi ro cao | DESK, RES, SEC, DATA (mức API và thủ công); chạy 75 ca thủ công, ca nhóm rủi ro cao trước | Tuần 3 | Kết quả và lỗi |
+| 2. Unit và API | Chạy xUnit và LogicHarness; bổ sung test API cho yêu cầu mới | Tuần 2 | Báo cáo xUnit, log LogicHarness |
+| 3. Chức năng nhóm rủi ro cao | DESK, RES, SEC, DATA (mức API và thủ công); chạy 79 ca thủ công, ca nhóm rủi ro cao trước | Tuần 3 | Kết quả và lỗi |
 | 4. Chức năng còn lại và UI | Các module còn lại; UI trên ENV-4 | Tuần 4 | Kết quả và lỗi |
 | 5. Tích hợp, nghiệm thu | ENV-5 nếu sẵn sàng: SMTP, scheduler, tải, AC-01…12 | Tuần 5 | Kết quả AC |
 | 6. Hồi quy và báo cáo | Chạy lại lỗi đã sửa, chốt RTM, viết Test Report | Tuần 6 | Test Report |
@@ -307,38 +325,38 @@ Lịch theo tuần tương đối kể từ ngày Test Plan được duyệt (Tu
 | Rủi ro | Khả năng | Ảnh hưởng | Giảm thiểu |
 | --- | --- | --- | --- |
 | ENV-5 không kịp chuẩn bị (máy in, TLS, công cụ tải) | Cao | Case hiệu năng, nghiệm thu bị chặn | Ưu tiên API và thủ công; ghi Blocked kèm lý do; xin GVHD chấp nhận giới hạn |
-| Job nền không điều khiển được đồng hồ | Cao | Khó kiểm case hạn giữ, quá hạn | Dùng SQL hỗ trợ lùi mốc thời gian; kích hoạt job qua khởi động hoặc chu kỳ 10 phút |
-| SRS v1.0 và repo lệch nhau (refresh token, Kiosk, số bảng, lịch job) | Cao | Case sai kỳ vọng hoặc kiểm thứ không có | Phụ lục A; thống nhất với nhóm: cập nhật SRS hoặc đưa vào backlog |
-| WPF còn mock, backend chưa nối | Trung bình | UI Test không phản ánh hành vi thật | Ghi rõ mock hay thật; không dùng kết quả mock làm bằng chứng backend |
+| Không điều khiển được đồng hồ khi chạy tay | Trung bình | Khó kiểm tay case hạn giữ, quá hạn | Biên thời gian kiểm bằng test tự động với `TimeProvider` giả lập; chạy tay dùng SQL hỗ trợ và khởi động lại API theo bảng lịch job ở mục 9 |
+| SRS v1.0 và repo lệch nhau (refresh token, Kiosk, số bảng, import/export, BackupJob) | Cao | Case sai kỳ vọng hoặc kiểm thứ không có | Phụ lục A; thống nhất với nhóm: cập nhật SRS hoặc đưa vào backlog |
+| Chạy WPF nhầm chế độ mock (cờ `Use*` tắt) | Trung bình | UI Test không phản ánh hành vi thật | Ghi rõ mock hay thật; không dùng kết quả mock làm bằng chứng backend |
 | Điểm chờ xác nhận ở SRS Phụ lục D thay đổi kỳ vọng | Trung bình | Phải sửa case | Đánh dấu case phụ thuộc; rà soát lại khi nhóm chốt |
 | Tranh chấp bản cuối khó tái hiện | Trung bình | Bỏ sót lỗi Critical | Dùng test song song ở ENV-3, lặp nhiều lần |
-| Workbook 261 case, 103 UTCID và RTM chưa có trong repo | Cao | Không chứng minh được độ bao phủ | Đính kèm hoặc lập lại workbook và RTM ở giai đoạn 1; trước đó chỉ báo cáo 75 ca thủ công kiểm chứng được |
+| Workbook lịch sử 261 case / 103 UTCID không có trong repo | Thấp | Không đối chiếu được số liệu của bản 1.0 | Đã lập workbook và RTM mới trong repo; bao phủ được đo theo RTM mới |
 | Thiếu nhân lực hoặc thời gian | Trung bình | Không chạy hết | Theo mức ưu tiên ở mục 6; cắt từ nhóm Thấp |
 
 ## 17. Sản phẩm bàn giao
 
 - Test Plan (tài liệu này).
-- Workbook test case (hiện chưa có trong repo): các case hiện có và các case mới ở mục 4.3.
-- MANUAL_TEST_M1_M5.md có kết quả chạy từng ca (75 ca).
-- RTM cập nhật theo SRS v1.0.
-- Báo cáo thực thi xUnit và bằng chứng thủ công (ảnh, log).
-- Danh sách lỗi và trạng thái.
-- Test Report cuối.
+- `TEST_CASE_WORKBOOK.md`: 79 case thủ công và 32 case bổ sung ở mục 4.3, kèm trạng thái và bằng chứng.
+- `MANUAL_TEST_M1_M5.md`: kịch bản và kết quả chạy từng ca thủ công.
+- `REQUIREMENTS_TEST_RTM.md`: RTM dòng-một theo SRS v1.0 cho FR, BR, DR, AC.
+- Báo cáo thực thi xUnit (`api-tests.trx`), log LogicHarness và bằng chứng thủ công (ảnh, log).
+- Danh sách lỗi và trạng thái (mục Defect trong `TEST_REPORT.md`).
+- `TEST_REPORT.md`: kết quả từng đợt chạy.
 
 ## 18. Truy vết
 
 - Nguồn đối chiếu: ma trận truy vết ở SRS chương 12 (FR → UC, màn hình, API, bảng, BR) và RTM của workbook (FR → test case).
 - Mỗi test case có cột: mã case, module, FR, BR, UC, kỹ thuật thiết kế, mức ưu tiên, môi trường, loại kiểm thử.
 - Khi SRS thay đổi, cập nhật RTM trước, sau đó mới sửa test case; thay đổi được ghi trong log PR của kho tài liệu.
-- Báo cáo bao phủ: FR có test case / tổng FR; BR có test case / 45; AC đã chạy / 12.
+- Báo cáo bao phủ: FR có test case / 64 FR trong phạm vi; BR có test case / 44 BR trong phạm vi; AC đã chạy / 11 AC trong phạm vi.
 
 ## 19. Phê duyệt
 
 | Vai trò | Họ tên | Chữ ký | Ngày |
 | --- | --- | --- | --- |
 | Giảng viên hướng dẫn | Nguyễn Thị Thanh Trúc |  |  |
-| Trưởng nhóm |  |  |  |
-| Thành viên |  |  |  |
+| Trưởng nhóm | Bùi Thị Thu Hương  |  |  |
+| Thành viên | Bùi Hồ Trúc Anh |  |  |
 
 ## Phụ lục A. Sai lệch giữa SRS v1.0 và hiện thực trong repo
 
@@ -349,7 +367,9 @@ Bảng dưới liệt kê các điểm SRS v1.0 chưa khớp với repo (PR #54)
 | 1 | .NET 8, EF Core 8 | .NET 10, EF Core 10, Npgsql 10 | ENV-1 dùng .NET 10 SDK; SRS cần đồng bộ |
 | 2 | 15 bảng, có refresh_tokens (D-12, DR-12) | 16 bảng; có email_outbox và password_reset_otps; không có refresh_tokens | Không có DR-12; thêm case ghi email_outbox |
 | 3 | Access token 15 phút, refresh token 7 ngày (FR-AUTH-09) | JWT 480 phút, không dùng refresh token | Thay case refresh bằng case hết hạn 480 phút; FR-AUTH-09 ngoài phạm vi |
-| 4 | Chế độ Kiosk, KioskIdleMinutes (FR-KIO-01…04, AC-11) | Ngoài phạm vi, chưa có endpoint | Không thiết kế case Kiosk; 5 FR ngoài phạm vi |
+| 4 | Chế độ Kiosk, KioskIdleMinutes (FR-KIO-01…04, AC-11) | Ngoài phạm vi, chưa có endpoint | Không thiết kế case Kiosk; FR-KIO-01…04 ngoài phạm vi |
 | 5 | Test Plan 1.0: MailHog hoặc Papercut | Mailpit, docker compose --profile mail up -d | Dùng Mailpit ở ENV-3M |
-| 6 | SRS mục 9.6: job theo lịch giờ cố định; Test Plan 1.0: đồng hồ điều khiển được | Job chạy khi khởi động và mỗi 10 phút | Dùng SQL hỗ trợ lùi dữ liệu thời gian; không có đồng hồ điều khiển |
-| 7 | Test Plan 1.0: workbook 261 case / 103 UTCID / RTM | Chưa có trong repo; manual hiện có 75 ca | Số liệu 261 và 103 chưa kiểm chứng; cần đính kèm hoặc lập lại |
+| 6 | SRS mục 9.6: ExpireReservations mỗi 10 phút, MarkOverdue 01:00, DueReminder 08:00, ReservationExpiryReminder mỗi giờ, BackupJob 02:00; Test Plan 1.0: đồng hồ điều khiển được | Bốn job đầu chạy đúng lịch SRS (`CirculationJobsHostedService`); không có BackupJob; test tự động dùng `TimeProvider` giả lập, ứng dụng đang chạy thì không chỉnh được giờ | NFR-10 ngoài phạm vi; chạy tay dùng SQL hỗ trợ và khởi động lại API (mục 9) |
+| 7 | Test Plan 1.0: workbook 261 case / 103 UTCID / RTM | Không có trong repo; đã lập workbook và RTM mới | Số liệu 261 và 103 không dùng làm căn cứ |
+| 8 | Import Excel/CSV (FR-BOOK-06, BR-23), export kho (FR-BOOK-07), xuất báo cáo PDF/Excel (FR-RPT-05) | Contracts có DTO; API chưa có endpoint ("Chưa triển khai" trong `CONTRACT_MAPPING.md`) | Ngoài phạm vi; 3 FR và BR-23 không tính vào bao phủ |
+| 9 | FR-AUTH-04: "Ghi nhớ đăng nhập" ghi nhớ mã người dùng | Ô chọn có trên giao diện nhưng không có tác dụng; đăng xuất thì xóa tên đăng nhập | Phần ghi nhớ ngoài phạm vi; ghi nhận DEF-02 (Low, Deferred) trong Test Report |
