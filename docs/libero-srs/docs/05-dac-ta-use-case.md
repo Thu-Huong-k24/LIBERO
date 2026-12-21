@@ -39,7 +39,7 @@ Danh sách tác nhân (Reader, Librarian, Admin, System Scheduler, SMTP Email Se
 
 ## 5.4 Use Case chi tiết
 
-Mỗi use case có các trường: tác nhân chính/phụ, mô tả, tiền/hậu điều kiện, luồng chính, luồng thay thế [Ax], ngoại lệ [Ex], Business Rules, yêu cầu liên quan, màn hình. Đường dẫn API ghi theo hợp đồng ở mục 7.4 (tiền tố /api/v1). **[HIỆU CHỈNH D-08]**
+Mỗi use case có các trường: tác nhân chính/phụ, mô tả, tiền/hậu điều kiện, luồng chính, luồng thay thế [Ax], ngoại lệ [Ex], Business Rules, yêu cầu liên quan, màn hình. Đường dẫn API ghi theo hợp đồng ở mục 7.4 (tiền tố /api). **[HIỆU CHỈNH D-08, D-20]**
 
 ### 5.4.1 UC-01: Đăng nhập & Phân quyền
 
@@ -49,9 +49,9 @@ Mỗi use case có các trường: tác nhân chính/phụ, mô tả, tiền/h�
 | Tác nhân phụ | – |
 | Mô tả | Người dùng đăng nhập bằng Email hoặc Mã người dùng và mật khẩu. Hệ thống xác thực, cấp JWT và hiển thị giao diện/menu tương ứng với vai trò (RBAC). |
 | Tiền điều kiện | Người dùng đã có tài khoản.<br>Tài khoản ở trạng thái Active. |
-| Luồng sự kiện chính | 1. Người dùng mở ứng dụng; hệ thống hiển thị màn hình Đăng nhập cùng giờ mở cửa và trạng thái mở/đóng cửa thư viện.<br>2. Người dùng nhập "Tên đăng nhập / Email" và "Mật khẩu" (có thể bật/tắt hiển thị mật khẩu, tích "Ghi nhớ đăng nhập").<br>3. Người dùng nhấn "Đăng nhập".<br>4. Client gửi POST /api/v1/auth/login.<br>5. Server kiểm tra mật khẩu băm BCrypt và trạng thái tài khoản (Active); reset bộ đếm đăng nhập sai.<br>6. Server tạo JWT chứa UserId và Role trả về Client; Client giữ access token (15 phút) và refresh token (7 ngày) trong bộ nhớ của phiên làm việc; không lưu mật khẩu.<br>7. Client chuyển đến Trang chủ (Reader) hoặc Tổng quan (Librarian/Admin) và dựng sidebar theo vai trò. |
+| Luồng sự kiện chính | 1. Người dùng mở ứng dụng; hệ thống hiển thị màn hình Đăng nhập cùng giờ mở cửa và trạng thái mở/đóng cửa thư viện.<br>2. Người dùng nhập "Tên đăng nhập / Email" và "Mật khẩu" (có thể bật/tắt hiển thị mật khẩu, tích "Ghi nhớ đăng nhập").<br>3. Người dùng nhấn "Đăng nhập".<br>4. Client gửi POST /api/auth/login.<br>5. Server kiểm tra mật khẩu băm BCrypt và trạng thái tài khoản (Active); reset bộ đếm đăng nhập sai.<br>6. Server tạo JWT chứa UserId và Role trả về Client; Client giữ access token (15 phút) và refresh token (7 ngày) trong bộ nhớ của phiên làm việc; không lưu mật khẩu.<br>7. Client chuyển đến Trang chủ (Reader) hoặc Tổng quan (Librarian/Admin) và dựng sidebar theo vai trò. |
 | Luồng thay thế | [A1] Đăng xuất: người dùng chọn "Đăng xuất" từ sidebar hoặc menu tài khoản; token bị hủy và quay về màn hình Đăng nhập.<br>[A2] Quên mật khẩu: nhấn "Quên mật khẩu?" → UC-03.<br>[A3] Chưa có tài khoản: chuyển sang tab "Đăng ký" → UC-02.<br>[A4] Chế độ Kiosk: ứng dụng chạy ở chế độ Kiosk chỉ cho vai trò Reader và tự đăng xuất khi không thao tác (FR-KIO-01…03). [BỔ SUNG D-03] |
-| Ngoại lệ | [E1] Sai thông tin đăng nhập: Server trả 401, hiển thị "Tên đăng nhập hoặc mật khẩu không chính xác"; tăng bộ đếm sai.<br>[E2] Sai 5 lần liên tiếp: tài khoản chuyển Locked (BR-28), Admin nhận thông báo.<br>[E3] Tài khoản Locked: Server trả 403 ERR_ACCOUNT_LOCKED, hiển thị "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ Admin/Thủ thư".<br>[E4] Token hết hạn khi đang dùng: Server trả 401, Client đưa về màn hình Đăng nhập (BR-41). |
+| Ngoại lệ | [E1] Sai thông tin đăng nhập: Server trả 401, hiển thị "Tên đăng nhập hoặc mật khẩu không chính xác"; tăng bộ đếm sai.<br>[E2] Sai 5 lần liên tiếp: tài khoản chuyển Locked (BR-28), Admin nhận thông báo.<br>[E3] Tài khoản Locked: Server trả 403 ACCOUNT_LOCKED, hiển thị "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ Admin/Thủ thư".<br>[E4] Token hết hạn khi đang dùng: Server trả 401, Client đưa về màn hình Đăng nhập (BR-41). |
 | Hậu điều kiện | Đăng nhập thành công: người dùng vào trang Tổng quan/Trang chủ theo vai trò; menu chỉ hiển thị chức năng được phép.<br>Đăng nhập thất bại: bộ đếm đăng nhập sai tăng thêm 1. |
 | Business Rules | BR-28, BR-29, BR-32, BR-37 |
 | Yêu cầu liên quan | FR-AUTH-01..05, FR-AUTH-08 |
@@ -69,16 +69,16 @@ sequenceDiagram
   C->>A: POST /auth/login
   A->>D: Tìm user theo email hoặc user_code
   alt Tài khoản Locked
-    A-->>C: 403 ERR_ACCOUNT_LOCKED
+    A-->>C: 403 ACCOUNT_LOCKED
   else Không tồn tại hoặc sai mật khẩu
     A->>D: failed_login_count + 1 nếu user tồn tại
     opt failed_login_count = 5
       A->>D: status = Locked, tạo Notification cho Admin (BR-28)
     end
-    A-->>C: 401 ERR_BAD_CREDENTIALS
+    A-->>C: 401 INVALID_CREDENTIALS
   else Hợp lệ
     A->>D: failed_login_count = 0
-    A-->>C: 200 accessToken 15 phút, refreshToken 7 ngày, role
+    A-->>C: 200 accessToken (JWT 480 phút), role
     C->>C: Dựng Sidebar theo vai trò, mở Dashboard
   end
 ```
@@ -93,7 +93,7 @@ sequenceDiagram
 | Tác nhân phụ | – |
 | Mô tả | Người dùng tự tạo tài khoản Độc giả để sử dụng dịch vụ thư viện. |
 | Tiền điều kiện | Người dùng chưa có tài khoản trong hệ thống. |
-| Luồng sự kiện chính | 1. Người dùng chọn tab "Đăng ký" tại màn hình Đăng nhập.<br>2. Hệ thống hiển thị biểu mẫu: Họ tên, Email, SĐT, Số CCCD / Thẻ SV, Mật khẩu, Nhập lại mật khẩu.<br>3. Người dùng điền thông tin và nhấn "Tạo tài khoản".<br>4. Client kiểm tra định dạng (Email hợp lệ, CCCD/Thẻ SV, mật khẩu ≥ 8 ký tự, mật khẩu khớp).<br>5. Client gửi POST /api/v1/auth/register.<br>6. Server kiểm tra trùng Email / Số CCCD; nếu chưa tồn tại, băm mật khẩu và tạo tài khoản.<br>7. Hệ thống hiển thị "Đăng ký thành công! Vui lòng đăng nhập" và chuyển về tab Đăng nhập. |
+| Luồng sự kiện chính | 1. Người dùng chọn tab "Đăng ký" tại màn hình Đăng nhập.<br>2. Hệ thống hiển thị biểu mẫu: Họ tên, Email, SĐT, Số CCCD / Thẻ SV, Mật khẩu, Nhập lại mật khẩu.<br>3. Người dùng điền thông tin và nhấn "Tạo tài khoản".<br>4. Client kiểm tra định dạng (Email hợp lệ, CCCD/Thẻ SV, mật khẩu ≥ 8 ký tự, mật khẩu khớp).<br>5. Client gửi POST /api/auth/register.<br>6. Server kiểm tra trùng Email / Số CCCD; nếu chưa tồn tại, băm mật khẩu và tạo tài khoản.<br>7. Hệ thống hiển thị "Đăng ký thành công! Vui lòng đăng nhập" và chuyển về tab Đăng nhập. |
 | Luồng thay thế | [A1] Người dùng chuyển lại tab "Đăng nhập" bất kỳ lúc nào mà không lưu dữ liệu. |
 | Ngoại lệ | [E1] Sai định dạng hoặc thiếu dữ liệu: lỗi hiển thị trực tiếp tại ô nhập tương ứng.<br>[E2] Trùng Email/CCCD: Server trả 409, hiển thị "Email hoặc Số CCCD này đã được đăng ký".<br>[E3] Mật khẩu nhập lại không khớp. |
 | Hậu điều kiện | Tài khoản mới được tạo với vai trò Reader, trạng thái Active; người dùng được yêu cầu đăng nhập. |
@@ -141,7 +141,7 @@ sequenceDiagram
 | Tác nhân phụ | – |
 | Mô tả | Người dùng tìm kiếm và duyệt danh mục sách theo từ khóa, thể loại, trạng thái; xem dạng lưới hoặc bảng, có phân trang. |
 | Tiền điều kiện | Người dùng đã đăng nhập (Reader hoặc Librarian). |
-| Luồng sự kiện chính | 1. Reader chọn "Tra cứu sách" (hoặc nhập từ khóa ở ô tìm kiếm trên Trang chủ, hoặc bấm từ khóa "Phổ biến").<br>2. Người dùng nhập từ khóa (tên sách, tác giả, ISBN, ký hiệu) và/hoặc chọn Thể loại, Trạng thái (Sẵn sàng, Còn ít, Hết sách).<br>3. Hệ thống lọc tức thời (không phân biệt hoa/thường và dấu tiếng Việt); ISBN khớp cả khi nhập có hoặc không có dấu gạch.<br>4. Client gọi GET /api/v1/books?q=...&categoryId=...&status=...&page=...&pageSize=...<br>5. Hệ thống hiển thị "n đầu sách", mỗi sách gồm ảnh bìa, tên, tác giả, nhãn trạng thái (BR-08) và "x / y bản sao".<br>6. Người dùng chuyển giữa dạng lưới / dạng bảng, chọn số dòng trên trang (4, 8, 24) và chuyển trang.<br>7. Người dùng bấm vào một sách để xem chi tiết (UC-06). |
+| Luồng sự kiện chính | 1. Reader chọn "Tra cứu sách" (hoặc nhập từ khóa ở ô tìm kiếm trên Trang chủ, hoặc bấm từ khóa "Phổ biến").<br>2. Người dùng nhập từ khóa (tên sách, tác giả, ISBN, ký hiệu) và/hoặc chọn Thể loại, Trạng thái (Sẵn sàng, Còn ít, Hết sách).<br>3. Hệ thống lọc tức thời (không phân biệt hoa/thường và dấu tiếng Việt); ISBN khớp cả khi nhập có hoặc không có dấu gạch.<br>4. Client gọi GET /api/books/search?query=...&categoryId=...&status=...&page=...&pageSize=...<br>5. Hệ thống hiển thị "n đầu sách", mỗi sách gồm ảnh bìa, tên, tác giả, nhãn trạng thái (BR-08) và "x / y bản sao".<br>6. Người dùng chuyển giữa dạng lưới / dạng bảng, chọn số dòng trên trang (4, 8, 24) và chuyển trang.<br>7. Người dùng bấm vào một sách để xem chi tiết (UC-06). |
 | Luồng thay thế | [A1] Nhấn "Xóa bộ lọc" để đặt lại toàn bộ điều kiện.<br>[A2] Ô lọc nhanh trên Topbar lọc nội dung của màn hình đang mở; nhấn Esc để xóa. |
 | Ngoại lệ | [E1] Không có kết quả: "Không tìm thấy sách phù hợp – Thử đổi từ khóa hoặc xóa bộ lọc". |
 | Hậu điều kiện | Danh sách đầu sách thỏa điều kiện được hiển thị cùng tổng số kết quả. |
@@ -183,7 +183,7 @@ sequenceDiagram
   S-->>A: 201 Created, mã RS-xxxx, email xác nhận
   D-->>S: B: nhận khóa, status = Reserved
   S->>D: B: ROLLBACK
-  S-->>B: 409 ERR_CONFLICT_COPY (BR-39)
+  S-->>B: 409 CONCURRENCY_CONFLICT (BR-39)
 ```
 
 *Hình 9: Trình tự đặt giữ khi hai độc giả tranh bản sao cuối (UC-06)*
@@ -196,7 +196,7 @@ sequenceDiagram
 | Tác nhân phụ | – |
 | Mô tả | Độc giả chủ động hủy đơn đặt giữ còn hiệu lực để trả sách về kho cho người khác. |
 | Tiền điều kiện | Độc giả đã đăng nhập.<br>Đơn đặt giữ đang ở trạng thái Pending hoặc Confirmed, chưa quá 72 giờ và chưa chuyển thành phiếu mượn. |
-| Luồng sự kiện chính | 1. Độc giả chọn "Sách đã đặt giữ".<br>2. Hệ thống hiển thị danh sách đơn: Mã, Sách, Còn lại (giờ), Trạng thái ("Đang giữ"/"Đã hủy").<br>3. Độc giả nhấn "Hủy đặt giữ" ở đơn muốn hủy.<br>4. Hệ thống hiển thị hộp thoại "Hủy đặt giữ? Bạn có chắc muốn hủy đơn này? Sách sẽ được trả về kho".<br>5. Độc giả nhấn "Xác nhận".<br>6. Client gửi DELETE /api/v1/reservations/{id}.<br>7. Server (transaction): đặt Reservation.Status = Cancelled, BookCopy.Status = Available, tăng AvailableCopies.<br>8. Hệ thống hiển thị "Hủy đặt giữ thành công" và cập nhật danh sách. |
+| Luồng sự kiện chính | 1. Độc giả chọn "Sách đã đặt giữ".<br>2. Hệ thống hiển thị danh sách đơn: Mã, Sách, Còn lại (giờ), Trạng thái ("Đang giữ"/"Đã hủy").<br>3. Độc giả nhấn "Hủy đặt giữ" ở đơn muốn hủy.<br>4. Hệ thống hiển thị hộp thoại "Hủy đặt giữ? Bạn có chắc muốn hủy đơn này? Sách sẽ được trả về kho".<br>5. Độc giả nhấn "Xác nhận".<br>6. Client gửi DELETE /api/reservations/{id}/cancel.<br>7. Server (transaction): đặt Reservation.Status = Cancelled, BookCopy.Status = Available, tăng AvailableCopies.<br>8. Hệ thống hiển thị "Hủy đặt giữ thành công" và cập nhật danh sách. |
 | Luồng thay thế | [A1] Độc giả nhấn "Không": đóng hộp thoại, giữ nguyên đơn. |
 | Ngoại lệ | [E1] Đơn đã hết hạn/đã hoàn tất/đã bị xử lý: Server trả 409, hiển thị trạng thái hiện tại.<br>[E2] Chưa có đơn nào: hiển thị "Chưa có đơn đặt giữ nào". |
 | Hậu điều kiện | Đơn chuyển Cancelled; bản sao về Available; AvailableCopies tăng 1. |
@@ -212,8 +212,8 @@ sequenceDiagram
 | Tác nhân phụ | – |
 | Mô tả | Độc giả thêm/bỏ các đầu sách quan tâm vào danh sách yêu thích cá nhân. |
 | Tiền điều kiện | Độc giả đã đăng nhập. |
-| Luồng sự kiện chính | 1. Tại màn hình Chi tiết sách, độc giả nhấn "Thêm yêu thích".<br>2. Client gửi POST /api/v1/wishlist/{bookId}; Server lưu liên kết.<br>3. Nút đổi thành "Bỏ yêu thích".<br>4. Độc giả mở "Yêu thích" trên sidebar để xem danh sách các sách đã lưu (dạng lưới).<br>5. Độc giả bấm vào sách để xem chi tiết. |
-| Luồng thay thế | [A1] Bỏ yêu thích: nhấn "Bỏ yêu thích" → DELETE /api/v1/wishlist/{bookId}; sách biến mất khỏi danh sách. |
+| Luồng sự kiện chính | 1. Tại màn hình Chi tiết sách, độc giả nhấn "Thêm yêu thích".<br>2. Client gửi POST /api/wishlist/{bookId}; Server lưu liên kết.<br>3. Nút đổi thành "Bỏ yêu thích".<br>4. Độc giả mở "Yêu thích" trên sidebar để xem danh sách các sách đã lưu (dạng lưới).<br>5. Độc giả bấm vào sách để xem chi tiết. |
+| Luồng thay thế | [A1] Bỏ yêu thích: nhấn "Bỏ yêu thích" → DELETE /api/wishlist/{bookId}; sách biến mất khỏi danh sách. |
 | Ngoại lệ | [E1] Danh sách trống: hiển thị "Chưa có sách yêu thích – Nhấn biểu tượng trái tim ở trang chi tiết để lưu sách".<br>[E2] Sách đã có trong Wishlist (thêm trùng): hệ thống bỏ qua, không tạo bản ghi thứ hai. |
 | Hậu điều kiện | Liên kết (UserId, BookId) trong Wishlist được thêm hoặc xóa. |
 | Business Rules | BR-40 |
@@ -399,7 +399,7 @@ flowchart TD
 | Tác nhân phụ | – |
 | Mô tả | Độc giả tự gia hạn thời gian mượn thêm 7 ngày ngay trên ứng dụng. |
 | Tiền điều kiện | Độc giả đã đăng nhập và đang có sách ở trạng thái Borrowed. |
-| Luồng sự kiện chính | 1. Độc giả chọn "Đang mượn & lịch sử" → tab "Đang mượn".<br>2. Hệ thống liệt kê: Sách, Ngày mượn, Hạn trả, Gia hạn (x / 1) và nút "Gia hạn".<br>3. Độc giả nhấn "Gia hạn" ở cuốn muốn gia hạn.<br>4. Client gửi POST /api/v1/loans/{id}/renew.<br>5. Server kiểm tra BR-03: RenewCount < 1, chưa quá hạn, không nợ phạt, chưa có người đặt giữ.<br>6. Server cập nhật DueDate += 7 ngày, RenewCount = 1.<br>7. Hệ thống hiển thị "Gia hạn thành công · hạn mới dd/MM" và cập nhật dòng. |
+| Luồng sự kiện chính | 1. Độc giả chọn "Đang mượn & lịch sử" → tab "Đang mượn".<br>2. Hệ thống liệt kê: Sách, Ngày mượn, Hạn trả, Gia hạn (x / 1) và nút "Gia hạn".<br>3. Độc giả nhấn "Gia hạn" ở cuốn muốn gia hạn.<br>4. Client gửi POST /api/loans/{id}/renew.<br>5. Server kiểm tra BR-03: RenewCount < 1, chưa quá hạn, không nợ phạt, chưa có người đặt giữ.<br>6. Server cập nhật DueDate += 7 ngày, RenewCount = 1.<br>7. Hệ thống hiển thị "Gia hạn thành công · hạn mới dd/MM" và cập nhật dòng. |
 | Luồng thay thế | [A1] Nút "Gia hạn" bị vô hiệu hóa sẵn khi lượt mượn đã quá hạn hoặc đã gia hạn. |
 | Ngoại lệ | [E1] Đã quá hạn hoặc hết lượt: "Lượt mượn đã quá hạn hoặc đã dùng hết lượt gia hạn (tối đa 1 lần)".<br>[E2] Có người khác đặt giữ đầu sách: Server trả 409 và từ chối gia hạn.<br>[E3] Độc giả nợ phạt: Server trả 409. |
 | Hậu điều kiện | DueDate tăng 7 ngày; RenewCount tăng 1. |
@@ -422,7 +422,7 @@ sequenceDiagram
     A->>D: DueDate + 7 ngày, RenewCount = 1
     A-->>C: 200 OK, hạn mới
   else Không đủ điều kiện
-    A-->>C: 409 ERR_RENEW_BLOCKED, không đổi dữ liệu
+    A-->>C: 409 RENEWAL_LIMIT_REACHED / LOAN_OVERDUE / BOOK_RESERVED_BY_OTHERS, không đổi dữ liệu
   end
 ```
 
@@ -501,7 +501,7 @@ flowchart TD
 | Tác nhân phụ | – |
 | Mô tả | Hiển thị chỉ số KPI hoạt động của thư viện, biểu đồ và xuất báo cáo PDF/Excel. |
 | Tiền điều kiện | Đăng nhập bằng tài khoản Librarian hoặc Admin. |
-| Luồng sự kiện chính | 1. Người dùng chọn "Tổng quan" (dashboard) hoặc "Báo cáo" trên sidebar.<br>2. Dashboard thủ thư hiển thị: lượt mượn/trả hôm nay, đơn giữ chờ xác nhận, sách quá hạn, bảng đơn chờ, bảng sách sắp hết kho. Dashboard Admin hiển thị: số người dùng, tài khoản bị khóa, phạt thu tháng này, lượt mượn tháng này, biểu đồ lượt mượn theo tháng, hoạt động gần đây.<br>3. Tại "Báo cáo", người dùng chọn kỳ: 3 tháng gần nhất, 6 tháng gần nhất, Năm nay.<br>4. Client gọi GET /api/v1/reports/summary?period=3m\|6m\|y (cùng nhóm /reports/loan-trend, /top-books, /overdue, /fine-revenue).<br>5. Hệ thống hiển thị: KPI (Lượt mượn tháng này, Sách quá hạn, Doanh thu phạt, kèm so sánh kỳ trước), biểu đồ "Xu hướng mượn trả", "Sách mượn nhiều nhất", bảng "Sách quá hạn", biểu đồ "Doanh thu phạt".<br>6. Người dùng nhấn "Xuất PDF" hoặc "Xuất Excel"; chọn Định dạng, Phạm vi, Nội dung (Biểu đồ, Sách quá hạn, Doanh thu phạt, Top sách) và nhấn "Xuất file".<br>7. Hệ thống tạo file và tải xuống. |
+| Luồng sự kiện chính | 1. Người dùng chọn "Tổng quan" (dashboard) hoặc "Báo cáo" trên sidebar.<br>2. Dashboard thủ thư hiển thị: lượt mượn/trả hôm nay, đơn giữ chờ xác nhận, sách quá hạn, bảng đơn chờ, bảng sách sắp hết kho. Dashboard Admin hiển thị: số người dùng, tài khoản bị khóa, phạt thu tháng này, lượt mượn tháng này, biểu đồ lượt mượn theo tháng, hoạt động gần đây.<br>3. Tại "Báo cáo", người dùng chọn kỳ: 3 tháng gần nhất, 6 tháng gần nhất, Năm nay.<br>4. Client gọi GET /api/reports/summary?range=Last3Months\|Last6Months\|ThisYear (cùng nhóm /reports/loan-trend, /top-books, /overdue, /fine-revenue).<br>5. Hệ thống hiển thị: KPI (Lượt mượn tháng này, Sách quá hạn, Doanh thu phạt, kèm so sánh kỳ trước), biểu đồ "Xu hướng mượn trả", "Sách mượn nhiều nhất", bảng "Sách quá hạn", biểu đồ "Doanh thu phạt".<br>6. Người dùng nhấn "Xuất PDF" hoặc "Xuất Excel"; chọn Định dạng, Phạm vi, Nội dung (Biểu đồ, Sách quá hạn, Doanh thu phạt, Top sách) và nhấn "Xuất file".<br>7. Hệ thống tạo file và tải xuống. |
 | Luồng thay thế | [A1] Nhấn vào thao tác nhanh (Mượn sách, Trả sách, Thêm sách mới, Xem báo cáo…) để điều hướng. |
 | Ngoại lệ | [E1] Kỳ không có dữ liệu: biểu đồ rỗng, KPI = 0.<br>[E2] Lỗi tạo file: thông báo lỗi, cho phép thử lại. |
 | Hậu điều kiện | Biểu đồ/báo cáo được hiển thị hoặc file báo cáo được tạo. |

@@ -16,7 +16,7 @@ flowchart LR
   subgraph T2["Tầng ứng dụng - ASP.NET Core 8 Web API"]
     API["API Host<br/>JWT • RBAC<br/>Validation"]
     SVC["Service Layer<br/>Auth • Loan • Reservation<br/>Inventory • Report<br/>Notification • Config"]
-    REPO["Repository Layer<br/>EF Core 8 + Npgsql<br/>Transaction • FOR UPDATE"]
+    REPO["Repository Layer<br/>EF Core 10 + Npgsql<br/>Transaction • FOR UPDATE"]
     JOB["Background Jobs<br/>Hết hạn giữ • Quá hạn<br/>Nhắc hạn • Sao lưu"]
     API --> SVC --> REPO
     JOB --> SVC
@@ -45,13 +45,13 @@ Ba đặc trưng thiết kế chi phối toàn bộ tài liệu:
 
 | Thành phần | Công nghệ | Trách nhiệm | Ràng buộc bởi |
 | --- | --- | --- | --- |
-| WPF Client | .NET 8, WPF, MaterialDesignThemes 5.1.0, LiveCharts 2.0.0-rc3.3 | Kết xuất 23 màn hình; điều hướng theo vai trò; toast/empty state; gọi API qua HTTPS; giữ token phiên làm việc. | FR-UI-01…04, NFR-11, NFR-12 |
-| API Host | ASP.NET Core 8 | Routing REST; xác thực JWT; kiểm tra RBAC; validate đầu vào; đóng gói response lỗi chuẩn. | BR-32, BR-41…BR-45, NFR-06 |
+| WPF Client | .NET 8, WPF, MaterialDesignThemes 5.1.0; biểu đồ vẽ bằng control riêng (`TrendChart`) | Kết xuất 23 màn hình; điều hướng theo vai trò; toast/empty state; gọi API qua HTTPS; giữ token phiên làm việc. | FR-UI-01…04, NFR-11, NFR-12 |
+| API Host | ASP.NET Core (.NET 10) | Routing REST; xác thực JWT; kiểm tra RBAC; validate đầu vào; đóng gói response lỗi chuẩn. | BR-32, BR-41…BR-45, NFR-06 |
 | Service Layer | C#, Dependency Injection | Nghiệp vụ Mượn/Trả/Đặt giữ/Gia hạn/Phạt/Kho/Báo cáo/Cấu hình; quản lý transaction. | BR-01…BR-23, BR-38 |
-| Repository Layer | EF Core 8 + Npgsql | Truy cập dữ liệu, sinh mã vạch, tính lại tồn kho, khóa bi quan, ghi Audit Log. | DR-01…DR-12, BR-40 |
-| Database | PostgreSQL 16 (docker, host port 5433) | Lưu 15 bảng (14 bảng gốc + refresh_tokens); thực thi UNIQUE/CHECK/FK; index tìm kiếm. | DR-01…DR-12 |
-| Background Jobs | Hosted Service (timer) | Hết hạn đặt giữ, nhắc trả, đánh dấu quá hạn và tính phạt tạm, sao lưu 02:00. | UC-20, FR-RES-06, FR-JOB-01, NFR-10 |
-| Notification | SMTP client | Gửi OTP và email thông báo; tham số SMTP đọc từ SystemConfigs. | BR-11, FR-CFG-02 |
+| Repository Layer | EF Core 10 + Npgsql 10 | Truy cập dữ liệu, sinh mã vạch, tính lại tồn kho, khóa bi quan, ghi Audit Log. | DR-01…DR-12, BR-40 |
+| Database | PostgreSQL 16 (docker, host port 5433) | Lưu 16 bảng theo `database/scripts/0001_init_schema.sql` (có email_outbox, book_authors; không có refresh_tokens); thực thi UNIQUE/CHECK/FK; index tìm kiếm. [HIỆU CHỈNH D-21] | DR-01…DR-12 |
+| Background Jobs | Hosted Service (timer) | Hết hạn đặt giữ, nhắc trả, nhắc đơn sắp hết hạn, đánh dấu quá hạn và tính phạt tạm (mục 9.6); sao lưu 02:00 chưa hiện thực. | UC-20, FR-RES-06, FR-JOB-01, NFR-10 |
+| Notification | SMTP client (MailKit) + bảng email_outbox | Gửi OTP và email thông báo qua hàng đợi email_outbox, gửi lại khi lỗi; tham số SMTP đọc từ SystemConfigs. | BR-11, FR-CFG-02 |
 | Cache (tùy chọn) | Redis | Cache danh mục tra cứu và kết quả báo cáo; không cache số liệu tồn kho đang giao dịch. Không bắt buộc ở bản 1.0. | NFR-02, NFR-03 |
 
 ### 3.1.2 Pipeline xử lý một request

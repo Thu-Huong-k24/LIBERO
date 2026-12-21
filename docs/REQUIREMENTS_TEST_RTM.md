@@ -1,6 +1,6 @@
 # LIBERO — Requirements Test RTM
 
-> Phiên bản 1.1 · 21/12/2026 · Theo Test Plan 2.2. Truy vết từng yêu cầu trong
+> Phiên bản 1.2 · 21/12/2026 · Theo Test Plan 2.3. Truy vết từng yêu cầu trong
 > phạm vi tới test case (workbook) hoặc test tự động (tên test). Không thay thế
 > `CONTRACT_TRACEABILITY_MATRIX.md`.
 
@@ -13,7 +13,8 @@
 - `Passed (LogicHarness)`: kiểm tra logic WPF pass trong `TestResults/TR-03/logic-harness.log`.
 - `Một phần`: có test pass cho một phần yêu cầu; phần còn lại ghi trong ô. Vẫn
   tính là có test case khi đo bao phủ.
-- Ngoài phạm vi (Test Plan 2.2 §4.2) không tính vào bao phủ.
+- `Not Executed`: ca đã thiết kế, chưa chạy.
+- Ngoài phạm vi (Test Plan 2.3 §4.2) không tính vào bao phủ.
 
 Bảng theo nhóm của bản 1.0 đã bỏ vì trùng và lệch với bảng dòng-một dưới đây.
 
@@ -26,7 +27,7 @@ Bảng theo nhóm của bản 1.0 đã bỏ vì trùng và lệch với bảng d
 | FR-AUTH-01 | M1-01, M1-02 | Passed (manual) |
 | FR-AUTH-02 | M1-03, M1-04 | Passed (manual) |
 | FR-AUTH-03 | `LoginEndpointTests.BR_28_Login_FifthWrongAttempt_Returns401ButLocksAccountWithReasonAndTimestamp`, `BR_28_Login_LockingAccount_NotifiesOnlyActiveAdminsOnce`, `AdminUsersUpdateLockEndpointsTests.BR_28_BR_36_Unlock_RestoresActive_ClearsReasonAndFailedLoginCount_AndAudits` | Passed (API); chưa có ca WPF riêng |
-| FR-AUTH-04 | X-04 | Passed (manual) (phần hiện/ẩn mật khẩu). Phần "Ghi nhớ đăng nhập" ngoài phạm vi (DEF-02) |
+| FR-AUTH-04 | X-04; X-08; LogicHarness `RememberLoginTests` | Passed (manual) phần hiện/ẩn mật khẩu; phần "Ghi nhớ đăng nhập" Passed (LogicHarness, TR-20261221-04), X-08 Not Executed |
 | FR-AUTH-05 | X-02 | Passed (manual) |
 | FR-AUTH-06 | M1-05…M1-07 | Passed (manual) |
 | FR-AUTH-07 | E104-01…E104-03, TC-AUTH-001…003 | Passed (manual) + Passed (API) |
@@ -61,11 +62,11 @@ Bảng theo nhóm của bản 1.0 đã bỏ vì trùng và lệch với bảng d
 | FR-REN-01 | M3-07, M3-12, M5-03 | Passed (manual) |
 | FR-DESK-01 | M3-01, M3-02, M3-13, M5-02 | Passed (manual) |
 | FR-DESK-02 | M3-05 | Passed (manual) |
-| FR-DESK-03 | M3-03, M3-04 | Passed (manual) |
+| FR-DESK-03 | M3-03, M3-04 | Passed (manual); phần in phiếu mượn ngoài phạm vi (Test Plan 2.3 §4.2) |
 | FR-DESK-04 | M3-08, M3-09 | Passed (manual) |
 | FR-DESK-05 | M3-09, TC-DESK-001…004 | Passed (manual) + Passed (API) |
 | FR-DESK-06 | M3-10 | Passed (manual) |
-| FR-DESK-07 | M5-01 | Passed (manual) |
+| FR-DESK-07 | M5-01 | Passed (manual); phần in biên nhận ngoài phạm vi (Test Plan 2.3 §4.2) |
 | FR-BOOK-01 | M4-01 | Passed (manual) |
 | FR-BOOK-02 | M4-02, M4-03, M4-06 | Passed (manual) |
 | FR-BOOK-03 | M4-04, M4-05 | Passed (manual) |

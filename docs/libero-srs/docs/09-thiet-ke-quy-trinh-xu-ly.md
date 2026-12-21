@@ -40,7 +40,7 @@ Rủi ro lớn nhất là hai độc giả cùng đặt giữ hoặc mượn b�
 
 | Tình huống | Cơ chế khóa | Hành vi khi tranh chấp |
 | --- | --- | --- |
-| Đặt giữ bản sao cuối | SELECT … FROM book_copies WHERE book_copy_id = :id FOR UPDATE | Request đến sau chờ, thấy status ≠ Available thì rollback và nhận 409 ERR_CONFLICT_COPY (BR-39). |
+| Đặt giữ bản sao cuối | SELECT … FROM book_copies WHERE book_copy_id = :id FOR UPDATE | Request đến sau chờ, thấy status ≠ Available thì rollback và nhận 409 CONCURRENCY_CONFLICT (BR-39). |
 | Mượn tại quầy nhiều cuốn | Khóa các BookCopy theo book_copy_id sắp xếp tăng dần | Tránh deadlock khi hai phiếu chứa cùng tập sách theo thứ tự khác nhau. |
 | Cập nhật available_copies | Khóa dòng Book sau khi đã khóa BookCopy (thứ tự cố định: BookCopy → Book) | Không cho tồn kho âm (CHECK, BR-40). |
 | Hủy / xác nhận đặt giữ | Khóa dòng Reservation | Hai thao tác song song trên cùng đơn chỉ một thành công. |
@@ -252,7 +252,7 @@ classDiagram
   }
   class Repositories {
     <<repository>>
-    EF Core 8 - Npgsql
+    EF Core 10 - Npgsql
     transaction, FOR UPDATE
   }
   Controllers --> AuthService

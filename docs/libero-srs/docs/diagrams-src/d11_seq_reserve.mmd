@@ -14,4 +14,4 @@ sequenceDiagram
   S-->>A: 201 Created, mã RS-xxxx, email xác nhận
   D-->>S: B: nhận khóa, status = Reserved
   S->>D: B: ROLLBACK
-  S-->>B: 409 ERR_CONFLICT_COPY (BR-39)
+  S-->>B: 409 CONCURRENCY_CONFLICT (BR-39)

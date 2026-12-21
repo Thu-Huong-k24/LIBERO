@@ -29,7 +29,7 @@ Bảng dưới liệt kê các loại mã định danh. Chương 12 là ma trậ
 | NFR-xx | Yêu cầu phi chức năng | NFR-08 | Chương 10 |
 | AC-xx | Tiêu chí chấp nhận | AC-05 | Chương 11 |
 | AD-xx | Quyết định kiến trúc | AD-02 | Chương 3 |
-| ERR_* | Mã lỗi ứng dụng trả về trong response lỗi | ERR_CONFLICT_COPY | Chương 7 |
+| `ApiErrorCodes` | Mã lỗi ứng dụng (`ApiError.Code`) trả về trong response lỗi | CONCURRENCY_CONFLICT | Mục 7.5 |
 | RS-xxxx | Mã đơn đặt giữ (Reservation) | RS-0042 | Chương 4, 8 |
 | TX-xxxx | Mã phiếu mượn (Loan) | TX-0731 | Chương 4, 8 |
 

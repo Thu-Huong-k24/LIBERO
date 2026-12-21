@@ -11,5 +11,5 @@ sequenceDiagram
     A->>D: DueDate + 7 ngày, RenewCount = 1
     A-->>C: 200 OK, hạn mới
   else Không đủ điều kiện
-    A-->>C: 409 ERR_RENEW_BLOCKED, không đổi dữ liệu
+    A-->>C: 409 RENEWAL_LIMIT_REACHED / LOAN_OVERDUE / BOOK_RESERVED_BY_OTHERS, không đổi dữ liệu
   end

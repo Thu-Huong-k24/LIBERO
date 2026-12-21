@@ -260,6 +260,7 @@ Bổ sung ngày 21/12/2026 để phủ các FR chưa có ca thủ công (Test Pl
 | X-05 | Đăng nhập độc giả A, mở Yêu thích. Gõ vài chữ đầu tên một cuốn vào ô lọc trên thanh trên cùng (thử cả chữ hoa, không dấu). Nhấn Esc. Gõ `zzzz` | Danh sách chỉ còn sách khớp từ khóa, không phân biệt hoa thường và dấu. Esc xóa ô lọc và hiện lại đủ danh sách. `zzzz`: hiện "Không có sách phù hợp" | FR-CAT-06 | Đạt |
 | X-06 | (a) Bấm nút "Thu gọn / mở menu" ở góc trái thanh trên cùng, rồi bấm lại. (b) Lần lượt đăng nhập Độc giả, Thủ thư, Admin, xem menu bên trái. (c) Độc giả mở chi tiết một cuốn sách, bấm nút Quay lại | (a) Sidebar thu hẹp chỉ còn biểu tượng, rồi mở rộng lại. (b) Mỗi vai trò chỉ thấy menu của mình (Độc giả không thấy Quầy mượn trả, Người dùng, Cấu hình; Thủ thư không thấy Người dùng, Cấu hình; Admin không thấy Quầy mượn trả). (c) Về lại danh sách trước đó | FR-UI-02, BR-32 | Đạt |
 | X-07 | Độc giả A bỏ hết sách yêu thích (hoặc dùng độc giả chưa có sách yêu thích), mở Yêu thích. Sau đó ở Tra cứu, lọc bằng từ khóa không khớp | Yêu thích: hiện hình minh họa, tiêu đề "Chưa có sách yêu thích" và gợi ý cách thêm. Tra cứu: hiện "Không tìm thấy sách phù hợp" kèm gợi ý. Không hiện bảng trống | FR-UI-04 | Đạt |
+| X-08 | Đăng xuất. Ở màn Đăng nhập, gõ `22520001` và mật khẩu đúng, tích "Ghi nhớ đăng nhập", đăng nhập. Đăng xuất, rồi đóng và mở lại ứng dụng. Sau đó bỏ tích, đăng nhập, đăng xuất và mở lại ứng dụng | Sau lần đầu: khi đăng xuất và khi mở lại, ô tên đăng nhập có sẵn `22520001`, ô Ghi nhớ đã tích, ô mật khẩu trống. Mở `%LOCALAPPDATA%\LIBERO\remembered-login.json` chỉ thấy tên đăng nhập, không có mật khẩu. Sau khi bỏ tích: ô tên đăng nhập trống, file bị xóa | FR-AUTH-04 (Ghi nhớ đăng nhập), DEF-02 | |
 
 ---
 
@@ -298,7 +299,7 @@ Các phần dưới đây **không** nằm trong luồng nghiệm thu M1–M5 (h
 - **Chưa có endpoint / ngoài phạm vi hiện tại:**
   - Sửa bản sao lẻ (đổi tình trạng, vị trí) trong hộp thoại Quản lý bản sao — đã khóa ở chế độ API (PR #48).
   - Import/export Excel qua API (FR-BOOK-06, FR-BOOK-07, BR-23), xuất báo cáo PDF/Excel (FR-RPT-05), chế độ Kiosk.
-  - "Ghi nhớ đăng nhập" trên màn Đăng nhập (FR-AUTH-04): ô chọn chưa có tác dụng (DEF-02 trong `TEST_REPORT.md`).
+  - In phiếu mượn và biên nhận (FR-DESK-03, FR-DESK-07): client chưa có chức năng in.
 
 ## Tổng kết
 
@@ -313,4 +314,5 @@ Các phần dưới đây **không** nằm trong luồng nghiệm thu M1–M5 (h
 | X | 3 | 3 | 0 | Đã chạy tay: tất cả đạt |
 | Cộng 75 ca gốc | 75 | 75 | 0 | |
 | X bổ sung (X-04…X-07) | 4 | 4 | 0 | Thêm và chạy tay ngày 21/12/2026: tất cả đạt |
-| **Tổng** | **79** | **79** | **0** | **Đạt** |
+| **Tổng (79 ca đã chạy)** | **79** | **79** | **0** | **Đạt** |
+| X-08 (thêm sau khi sửa DEF-02) | 1 | | | Chưa chạy |

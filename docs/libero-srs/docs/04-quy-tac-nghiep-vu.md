@@ -40,7 +40,7 @@ Chương này định nghĩa 45 luật nghiệp vụ cốt lõi của LIBERO. C�
 | --- | --- | --- | --- |
 | BR-04 | Quy định đặt giữ sách | Độc giả đặt giữ sách online; sách được giữ tối đa 72 giờ tại quầy (tham số ReserveHours). Sau 72 giờ nếu chưa đến lấy, đơn tự động hủy (Expired) và bản sao được trả về kho cho người tiếp theo. Độc giả có quyền chủ động hủy bất cứ lúc nào trước khi hết hạn. | Cao |
 | BR-14 | Xác nhận đơn đặt giữ | Đơn đặt giữ mới ở trạng thái Pending (chờ xác nhận). Thủ thư xác nhận (Confirmed) hoặc từ chối (Rejected). Khi từ chối, bản sao được trả về kho, tồn khả dụng tăng 1 và độc giả nhận thông báo. Thời hạn 72 giờ tính từ lúc đặt. | Cao |
-| BR-15 | Điều kiện đặt giữ | Chỉ đặt giữ được khi: tài khoản Active; độc giả không nợ phạt (BR-05); đầu sách còn ít nhất 1 bản khả dụng (N ≥ 1); độc giả chưa có đơn ở trạng thái Pending hoặc Confirmed cho chính đầu sách đó (nếu vi phạm: 409 ERR_DUP_RESERVATION). [HIỆU CHỈNH D-06] Độc giả có quyền chủ động hủy đơn đặt giữ ở trạng thái được phép hủy trước thời điểm hết hạn. Khi hủy thành công, đơn chuyển sang Cancelled và bản sao đã được giữ (nếu có) được giải phóng về trạng thái phù hợp. | Cao |
+| BR-15 | Điều kiện đặt giữ | Chỉ đặt giữ được khi: tài khoản Active; độc giả không nợ phạt (BR-05); đầu sách còn ít nhất 1 bản khả dụng (N ≥ 1); độc giả chưa có đơn ở trạng thái Pending hoặc Confirmed cho chính đầu sách đó (nếu vi phạm: 409 DUPLICATE_RESERVATION). [HIỆU CHỈNH D-06] Độc giả có quyền chủ động hủy đơn đặt giữ ở trạng thái được phép hủy trước thời điểm hết hạn. Khi hủy thành công, đơn chuyển sang Cancelled và bản sao đã được giữ (nếu có) được giải phóng về trạng thái phù hợp. | Cao |
 
 ### 4.3.3 Nhóm luật Tiền phạt
 

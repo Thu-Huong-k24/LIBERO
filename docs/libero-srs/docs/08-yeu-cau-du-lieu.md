@@ -4,7 +4,7 @@
 
 ## 8.1 Tổng quan mô hình dữ liệu
 
-LIBERO dùng PostgreSQL 16, truy cập từ tầng dịch vụ qua EF Core 8 (kiến trúc mục tiêu) và hiện được tạo bằng script migration `0001_InitSchema.sql` chạy qua DbUp khi khởi động ứng dụng. Mô hình gồm 15 bảng (14 bảng của thiết kế gốc và bảng refresh_tokens bổ sung theo D-12): Users, Categories, Authors, Books, BookCopies, Reservations, Loans, Fines, Reviews, Wishlists, Notifications, SystemConfigs, AuditLogs, PasswordResetOtps, RefreshTokens.
+LIBERO dùng PostgreSQL 16, truy cập từ tầng dịch vụ qua EF Core 10 + Npgsql. Schema chuẩn là `database/scripts/0001_init_schema.sql` (tạo khi khởi tạo container PostgreSQL), gồm 16 bảng: users, categories, authors, books, book_authors, book_copies, reservations, loans, fines, reviews, wishlists, notifications, email_outbox, system_configs, password_reset_otps, audit_logs. Không có bảng refresh_tokens. **[HIỆU CHỈNH D-21]** Từ điển dữ liệu mục 8.3 mô tả thiết kế; khi khác chi tiết (kiểu khóa `BIGINT GENERATED … AS IDENTITY` thay cho SERIAL, tên cột như `publication_year`, tác giả qua bảng book_authors) thì script schema là nguồn đúng.
 
 Nguyên tắc thiết kế:
 
@@ -29,7 +29,8 @@ erDiagram
   USERS ||--o{ NOTIFICATIONS : "nhận"
   USERS ||--o{ AUDIT_LOGS : "thực hiện"
   USERS ||--o{ SYSTEM_CONFIGS : "cập nhật"
-  AUTHORS ||--o{ BOOKS : "viết"
+  AUTHORS ||--o{ BOOK_AUTHORS : "viết"
+  BOOKS ||--o{ BOOK_AUTHORS : "có tác giả"
   CATEGORIES ||--o{ BOOKS : "phân loại"
   BOOKS ||--o{ BOOK_COPIES : "có bản sao"
   BOOKS ||--o{ RESERVATIONS : "được giữ"
@@ -120,17 +121,22 @@ erDiagram
     int user_id FK
     string action
   }
-  REFRESH_TOKENS {
-    int token_id PK
-    int user_id FK
-    string token_hash
-    datetime expires_at
-    bool is_revoked
+  BOOK_AUTHORS {
+    int book_id PK, FK
+    int author_id PK, FK
+    int author_order
   }
-  USERS ||--o{ REFRESH_TOKENS : "giữ phiên"
+  EMAIL_OUTBOX {
+    int email_id PK
+    int user_id FK
+    string to_address
+    string status
+    datetime next_attempt_at
+  }
+  USERS ||--o{ EMAIL_OUTBOX : "nhận email"
 ```
 
-*Hình 19: ERD của LIBERO (15 bảng)*
+*Hình 19: ERD của LIBERO (16 bảng, theo `0001_init_schema.sql`) [HIỆU CHỈNH D-21]*
 
 ## 8.3 Từ điển dữ liệu
 
@@ -342,7 +348,9 @@ Nhật ký thao tác nhạy cảm, chỉ Admin xem, không sửa/xóa (FR-CFG-03
 | details | TEXT |  | Giá trị trước/sau dạng JSON. |
 | created_at | TIMESTAMPTZ | DEFAULT now() |  |
 
-### 8.3.15 Bảng REFRESH_TOKENS [BỔ SUNG D-12]
+### 8.3.15 Bảng REFRESH_TOKENS [BỔ SUNG D-12; không hiện thực theo D-20]
+
+**[HIỆU CHỈNH D-20]** Bảng này không có trong schema vì hệ thống không dùng refresh token. Giữ mô tả dưới đây để lưu vết.
 
 Lưu refresh token đã cấp cho client WPF để thu hồi khi đăng xuất, đổi mật khẩu hoặc khóa tài khoản (FR-AUTH-09). Chỉ lưu giá trị băm của token.
 
@@ -354,6 +362,34 @@ Lưu refresh token đã cấp cho client WPF để thu hồi khi đăng xuất, 
 | expires_at | TIMESTAMPTZ | NOT NULL | Hết hạn sau 7 ngày kể từ lúc cấp. |
 | is_revoked | BOOLEAN | NOT NULL DEFAULT FALSE | Đặt TRUE khi đăng xuất, đổi mật khẩu hoặc khóa tài khoản. |
 | created_at | TIMESTAMPTZ | NOT NULL DEFAULT now() | Thời điểm cấp. |
+
+### 8.3.16 Bảng BOOK_AUTHORS [BỔ SUNG D-21]
+
+Liên kết nhiều–nhiều giữa sách và tác giả.
+
+| Cột | Kiểu dữ liệu | Ràng buộc | Ý nghĩa / Luật |
+| :-: | :-: | :-: | :-: |
+| book_id | BIGINT | PK, FK → books ON DELETE CASCADE |  |
+| author_id | BIGINT | PK, FK → authors ON DELETE RESTRICT |  |
+| author_order | SMALLINT | NOT NULL DEFAULT 1, CHECK (> 0); UNIQUE (book_id, author_order) | Thứ tự tác giả hiển thị. |
+
+### 8.3.17 Bảng EMAIL_OUTBOX [BỔ SUNG D-21]
+
+Hàng đợi email: nghiệp vụ ghi email vào bảng trong cùng transaction, tác vụ nền gửi qua SMTP và thử lại khi lỗi (BR-11, FR-NTF-03).
+
+| Cột | Kiểu dữ liệu | Ràng buộc | Ý nghĩa / Luật |
+| :-: | :-: | :-: | :-: |
+| email_id | BIGINT | PK, IDENTITY |  |
+| user_id | BIGINT | FK → users ON DELETE SET NULL |  |
+| to_address | VARCHAR(255) | NOT NULL |  |
+| subject | VARCHAR(200) | NOT NULL |  |
+| body | TEXT | NOT NULL khi status = Pending | Xóa sau khi gửi xong. |
+| dedupe_key | VARCHAR(100) |  | Chống gửi trùng cho job nhắc. |
+| status | VARCHAR(10) | CHECK IN ('Pending','Sent','Failed') |  |
+| attempts | INT | NOT NULL DEFAULT 0, CHECK (>= 0) | Số lần đã thử gửi. |
+| next_attempt_at | TIMESTAMPTZ | NOT NULL | Thời điểm thử lại kế tiếp (lùi dần 1, 5, 15, 60 phút). |
+| last_error | VARCHAR(500) |  | Lỗi SMTP gần nhất. |
+| created_at, sent_at | TIMESTAMPTZ | sent_at có giá trị khi và chỉ khi status = Sent |  |
 
 ## 8.4 Quan hệ giữa các bảng
 
@@ -392,7 +428,7 @@ Lưu refresh token đã cấp cho client WPF để thu hồi khi đăng xuất, 
 | DR-09 | Notifications.Level ∈ {Info, Success, Warning, Error}; SystemConfigs.config_value đúng kiểu theo từng khóa (số, boolean, chuỗi), kiểm bằng CHECK `jsonb_typeof`. [BỔ SUNG, nguồn SDD 6.3; HIỆU CHỈNH D-19] | Medium | BR-25, BR-35 |
 | DR-10 | Tham số cấu hình nằm trong khoảng hợp lệ: MaxBooks 1–50, LoanDays 1–90, FineRate > 0, ReserveHours 1–168. [BỔ SUNG, nguồn SDD 6.6; HIỆU CHỈNH D-19] | Medium | BR-35 |
 | DR-11 | Reviews duy nhất theo (UserId, BookId); comment không rỗng và ≤ 1.000 ký tự. [BỔ SUNG, nguồn SDD 6.3.9] | Medium | BR-10, BR-24 |
-| DR-12 | refresh_tokens.token_hash duy nhất; chỉ lưu băm; token bị thu hồi hoặc quá hạn không được chấp nhận. [BỔ SUNG D-12] | High | BR-27, BR-41 |
+| DR-12 | ~~refresh_tokens.token_hash duy nhất; chỉ lưu băm; token bị thu hồi hoặc quá hạn không được chấp nhận.~~ Không áp dụng (không có refresh token). [BỔ SUNG D-12; HIỆU CHỈNH D-20] | High | BR-27, BR-41 |
 
 ### 8.5.1 Hiện thực ràng buộc trong CSDL
 
@@ -466,7 +502,7 @@ Mô hình phân quyền là RBAC (Role-Based Access Control) — ba vai trò lư
 
 | Lớp | Thiết kế | Yêu cầu |
 | :-: | :-: | :-: |
-| Xác thực | JWT Bearer, access 15 phút, refresh 7 ngày giữ trong bộ nhớ phiên của client; không có token → 401 (BR-41). | NFR-06, NFR-07 |
+| Xác thực | JWT Bearer 480 phút, không có refresh token, giữ trong bộ nhớ phiên của client; không có token → 401 (BR-41). [HIỆU CHỈNH D-20] | NFR-06, NFR-07 |
 | Phân quyền | Policy theo role trên từng endpoint; ma trận [BR] mục 5 là nguồn chân lý. | BR-32, BR-42 |
 | Mật khẩu | BCrypt work factor 12; không log, không trả về DTO. | BR-27, NFR-05 |
 | Khóa tài khoản | failed_login_count ≥ 5 → status Locked; chỉ Admin mở khóa. | BR-28, BR-29 |
@@ -478,21 +514,22 @@ Mô hình phân quyền là RBAC (Role-Based Access Control) — ba vai trò lư
 
 ## 8.9 Đối chiếu thiết kế với schema hiện hành
 
-Bảng dưới là danh sách việc còn lại để schema hiện có (`0001_InitSchema.sql`) khớp thiết kế; dùng để theo dõi triển khai, không phải yêu cầu mới.
+**[HIỆU CHỈNH D-21]** Bảng việc G-01…G-11 của bản trước được lập theo schema cũ 11 bảng. Đối chiếu với `database/scripts/0001_init_schema.sql` hiện hành (21/12/2026):
 
-| Mã | Hạng mục | Schema hiện hành (0001_InitSchema.sql) | Thiết kế SDD | Việc cần làm |
-| :-: | :-: | :-: | :-: | :-: |
-| G-01 | Số bảng | 11 bảng | 14 bảng theo [SRS] mục 5 | Thêm notifications, system_configs, password_reset_otps. |
-| G-02 | reservations.status | CHECK ('Pending','Completed','Cancelled') | 6 giá trị theo DR-08 | ALTER + migration dữ liệu. |
-| G-03 | book_copies.status | CHECK ('Available','Reserved','Borrowed') | Thêm Withdrawn | Cần cho BR-18. |
-| G-04 | users.status | CHECK ('Active','Banned') | ('Active','Locked') | Đổi tên giá trị cho khớp BR-29 và test case. |
-| G-05 | users.user_code | Không có | UNIQUE NOT NULL, tiền tố 22/NV/AD | Thêm cột + backfill (BR-33). |
-| G-06 | users.failed_login_count | Không có | Bộ đếm khóa 5 lần | Cần cho FR-AUTH-03. |
-| G-07 | books: publisher, publish_year, price, call_number, shelf_location, summary, is_active | Không có | Có | Model UI `Book(...Publisher,Year,Shelf,CallNo)` đã dùng nhưng không lưu được. |
-| G-08 | reservations.book_copy_id | Không có | FK → book_copies | Cần để mượn đúng bản đã giữ (BR-13) và khóa đúng dòng (BR-39). |
-| G-09 | loans.code, fines.collected_by, reviews UNIQUE(user,book) | Không có | Có | Bổ sung. |
-| G-10 | books 1 tác giả | author_id đơn | Thiết kế giữ 1–1 cho bản 1.0 | Nếu cần đa tác giả: thêm bảng book_authors (n-n) — ngoài phạm vi 1.0. |
-| G-11 | Comment đầu file SQL | Ghi "theo đúng 100% SRS mục 4.3" | SRS không có mục 4.3; Data Requirements là mục 5 | Sửa comment. |
+| Mã | Hạng mục | Trạng thái |
+| :-: | :-: | :-: |
+| G-01 | Bảng notifications, system_configs, password_reset_otps | Đã có; thêm email_outbox và book_authors (16 bảng). |
+| G-02 | reservations.status 6 giá trị (DR-08) | Đã có (Pending, Confirmed, Completed, Cancelled, Expired, Rejected). |
+| G-03 | book_copies.status có Withdrawn (BR-18) | Đã có. |
+| G-04 | users.status ('Active','Locked') | Đã có. |
+| G-05 | users.user_code UNIQUE | Đã có (BR-33). |
+| G-06 | users.failed_login_count | Đã có (FR-AUTH-03). |
+| G-07 | Cột thư mục của books | Đã có (tên cột năm xuất bản là `publication_year`). |
+| G-08 | reservations.book_copy_id | Đã có (BR-13, BR-39). |
+| G-09 | Mã phiếu mượn, fines.collected_by, reviews UNIQUE(user, book) | Đã có. |
+| G-10 | Nhiều tác giả cho một sách | Đã có bảng book_authors (n-n); books không còn cột author_id. |
+| G-11 | Comment đầu file SQL | Không còn áp dụng cho script hiện hành. |
+| – | refresh_tokens (DR-12) | Không có, theo D-20. |
 
 ---
 <sub>[← 7. Yêu cầu giao diện bên ngoài](07-yeu-cau-giao-dien-ben-ngoai.md) | [9. Thiết kế quy trình xử lý →](09-thiet-ke-quy-trinh-xu-ly.md)</sub>

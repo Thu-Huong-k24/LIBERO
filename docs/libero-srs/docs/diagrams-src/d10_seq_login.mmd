@@ -8,15 +8,15 @@ sequenceDiagram
   C->>A: POST /auth/login
   A->>D: Tìm user theo email hoặc user_code
   alt Tài khoản Locked
-    A-->>C: 403 ERR_ACCOUNT_LOCKED
+    A-->>C: 403 ACCOUNT_LOCKED
   else Không tồn tại hoặc sai mật khẩu
     A->>D: failed_login_count + 1 nếu user tồn tại
     opt failed_login_count = 5
       A->>D: status = Locked, tạo Notification cho Admin (BR-28)
     end
-    A-->>C: 401 ERR_BAD_CREDENTIALS
+    A-->>C: 401 INVALID_CREDENTIALS
   else Hợp lệ
     A->>D: failed_login_count = 0
-    A-->>C: 200 accessToken 15 phút, refreshToken 7 ngày, role
+    A-->>C: 200 accessToken (JWT 480 phút), role
     C->>C: Dựng Sidebar theo vai trò, mở Dashboard
   end

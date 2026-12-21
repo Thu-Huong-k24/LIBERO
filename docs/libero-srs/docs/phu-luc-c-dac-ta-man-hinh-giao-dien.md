@@ -347,7 +347,7 @@
 
 #### Alternative / Exception Flow
 
-- Không đủ điều kiện: 409 ERR_RENEW_BLOCKED, nút bị vô hiệu hóa kèm lý do (BR-03).
+- Không đủ điều kiện: 409 RENEWAL_LIMIT_REACHED / LOAN_OVERDUE / BOOK_RESERVED_BY_OTHERS / READER_HAS_UNPAID_FINES, nút bị vô hiệu hóa kèm lý do (BR-03).
 
 - Độc giả bấm link đánh giá từ lịch sử → SCR-06 với form review mở sẵn (FR-LOAN-02).
 
@@ -799,7 +799,7 @@
 
 - Admin cố tự khóa: 409 "Không thể tự khóa tài khoản Admin đang đăng nhập" (BR-30).
 
-- Người dùng bị khóa đang có phiên: server từ chối request kế tiếp với 403 ERR_ACCOUNT_LOCKED.
+- Người dùng bị khóa đang có phiên: server từ chối request kế tiếp với 403 ACCOUNT_LOCKED.
 
 #### Validation & Messages
 

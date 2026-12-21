@@ -6,7 +6,8 @@ erDiagram
   USERS ||--o{ NOTIFICATIONS : "nhận"
   USERS ||--o{ AUDIT_LOGS : "thực hiện"
   USERS ||--o{ SYSTEM_CONFIGS : "cập nhật"
-  AUTHORS ||--o{ BOOKS : "viết"
+  AUTHORS ||--o{ BOOK_AUTHORS : "viết"
+  BOOKS ||--o{ BOOK_AUTHORS : "có tác giả"
   CATEGORIES ||--o{ BOOKS : "phân loại"
   BOOKS ||--o{ BOOK_COPIES : "có bản sao"
   BOOKS ||--o{ RESERVATIONS : "được giữ"
@@ -97,11 +98,16 @@ erDiagram
     int user_id FK
     string action
   }
-  REFRESH_TOKENS {
-    int token_id PK
-    int user_id FK
-    string token_hash
-    datetime expires_at
-    bool is_revoked
+  BOOK_AUTHORS {
+    int book_id PK, FK
+    int author_id PK, FK
+    int author_order
   }
-  USERS ||--o{ REFRESH_TOKENS : "giữ phiên"
+  EMAIL_OUTBOX {
+    int email_id PK
+    int user_id FK
+    string to_address
+    string status
+    datetime next_attempt_at
+  }
+  USERS ||--o{ EMAIL_OUTBOX : "nhận email"
