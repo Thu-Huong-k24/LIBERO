@@ -20,4 +20,5 @@ ApiAuditLogServiceTests.RunAll();
 ApiReportServiceTests.RunAll();
 ApiNotificationServiceTests.RunAll();
 ReadFailureTests.RunAll();
+RememberLoginTests.RunAll();
 return T.Finish();

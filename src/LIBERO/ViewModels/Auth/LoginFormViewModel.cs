@@ -10,15 +10,25 @@ namespace LIBERO.ViewModels.Auth;
 public sealed class LoginFormViewModel : AuthFormViewModelBase
 {
     private readonly IAuthService _authService;
+    private readonly IRememberedLoginStore? _rememberedLogin;
     private string _userName = string.Empty;
     private string _password = string.Empty;
-    private bool _rememberMe = true;
+    private bool _rememberMe;
     private string _userNameError = string.Empty;
     private string _passwordError = string.Empty;
 
-    public LoginFormViewModel(IAuthService authService)
+    /// <param name="rememberedLogin">Nơi lưu tên đăng nhập cho "Ghi nhớ đăng nhập" (FR-AUTH-04); null = không ghi nhớ.</param>
+    public LoginFormViewModel(IAuthService authService, IRememberedLoginStore? rememberedLogin = null)
     {
         _authService = authService;
+        _rememberedLogin = rememberedLogin;
+        var remembered = rememberedLogin?.Load();
+        if (remembered != null)
+        {
+            _userName = remembered;
+            _rememberMe = true;
+        }
+
         SignInCommand = new AsyncRelayCommand(SignInAsync);
         ForgotPasswordCommand = new RelayCommand(_ => ForgotRequested?.Invoke(), _ => !IsBusy);
     }
@@ -79,13 +89,17 @@ public sealed class LoginFormViewModel : AuthFormViewModelBase
     /// <summary>Người dùng bấm "Quên mật khẩu?".</summary>
     public event Action? ForgotRequested;
 
-    /// <summary>Đặt lại biểu mẫu (khi đăng xuất): xóa lỗi và cả tên đăng nhập/mật khẩu để không giữ lại thông tin phiên cũ.</summary>
+    /// <summary>
+    /// Đặt lại biểu mẫu (khi đăng xuất): xóa lỗi và mật khẩu. Tên đăng nhập chỉ giữ lại nếu đã được ghi nhớ (FR-AUTH-04),
+    /// nếu không thì xóa để không giữ lại thông tin phiên cũ.
+    /// </summary>
     public void Reset()
     {
         UserNameError = string.Empty;
         PasswordError = string.Empty;
         GeneralError = string.Empty;
-        UserName = string.Empty;
+        UserName = _rememberedLogin?.Load() ?? string.Empty;
+        RememberMe = UserName.Length > 0;
         Password = string.Empty;
     }
 
@@ -108,6 +122,16 @@ public sealed class LoginFormViewModel : AuthFormViewModelBase
             if (result.Success && result.User != null)
             {
                 Password = string.Empty;
+                // FR-AUTH-04: chỉ ghi nhớ tên đăng nhập, không bao giờ ghi nhớ mật khẩu.
+                if (RememberMe)
+                {
+                    _rememberedLogin?.Save(UserName.Trim());
+                }
+                else
+                {
+                    _rememberedLogin?.Clear();
+                }
+
                 SignedIn?.Invoke(result.User);
             }
             else if (result.Success)
