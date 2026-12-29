@@ -12,6 +12,8 @@ Cập nhật 29/12/2026. Khi hai tài liệu nói khác nhau, theo thứ tự ng
 | Hợp đồng FE–BE, quyết định kiến trúc | [api-contracts/](api-contracts/CONTRACT_MAPPING.md) |
 | Quyết định nghiệp vụ | [BUSINESS_DECISIONS](BUSINESS_DECISIONS.md) |
 | Kế hoạch kiểm thử | [LIBERO_Test_Plan](LIBERO_Test_Plan.md) |
+| Đặc tả kiểm thử | [TEST_SPECIFICATION](TEST_SPECIFICATION.md) |
+| Danh sách lỗi | [DEFECT_LIST](DEFECT_LIST.md), bản Excel `DEFECT_LIST.xlsx` |
 | Test case và truy vết | [TEST_CASE_WORKBOOK](TEST_CASE_WORKBOOK.md), [REQUIREMENTS_TEST_RTM](REQUIREMENTS_TEST_RTM.md) |
 | Kết quả kiểm thử | [TEST_REPORT](TEST_REPORT.md) (đợt mới nhất ở đầu) |
 | Hiệu năng | [PERFORMANCE_REPORT](PERFORMANCE_REPORT.md) |

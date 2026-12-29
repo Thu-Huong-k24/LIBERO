@@ -38,6 +38,25 @@ Con số client **không** gồm XAML, View và các phần WPF mà LogicHarness
 
 **Lệch phát hiện thêm, chưa xử lý:** màn cấu hình ghi MaxBooks 1–20, LoanDays 1–60, còn SRS mục 4 ghi 1–50 và 1–90.
 
+### Defect tại thời điểm kết thúc đợt
+
+| ID | Severity | Mô tả | Trạng thái |
+| --- | --- | --- | --- |
+| SYS-DF02 | Medium | Kiểm tra CCCD/thẻ SV, email, số điện thoại | Closed |
+| SYS-DF05 | High | Kiểm tra ISBN, giá, năm xuất bản khi thêm/sửa sách | Closed |
+| SYS-DF06 | High | Chế độ API chưa hỗ trợ sửa bản sao lẻ (Module4 -4) | **Open** |
+| SYS-DF07 | Medium | Import/Export Excel chưa nối API (Module4 -5), ngoài phạm vi | Open |
+| DFID001–004 | Medium | `FormValidation` kiểm tra email, số điện thoại | Closed (NUnit 72/72) |
+| SYS-DF01, 03, 04, 08, 09 | – | Đã nối WPF | Closed |
+
+Danh sách đầy đủ (gồm cả lỗi từ code review, static testing và rà tài liệu): [DEFECT_LIST](DEFECT_LIST.md), 83 mục, 10 còn mở, trong đó một mục High (SYS-DF06).
+
+Kết quả theo bộ Lab 4: System Test 43 Pass / 2 Fail trên 45 ca; Unit Test 72/72 Pass.
+
+### Kết luận đợt chạy (đối chiếu Test Plan §11)
+
+**Chưa đạt tiêu chí kết thúc:** còn SYS-DF06 (High) mở và chưa có ngoại lệ được duyệt bằng văn bản. Đợt này không chạy lại toàn bộ 80 ca thủ công; kết quả thủ công vẫn là của đợt TR-20261221-04.
+
 ## Đợt TR-20261221-06: chạy lại toàn bộ và đối chiếu defect log Lab 4
 
 Chạy lại toàn bộ test tự động trên `master` để chuẩn bị vấn đáp, và đưa các defect trong `labs/Lab3_Lab4/Lab4_PerformTest_And_Report/*Defect Log.xls` vào báo cáo. Các đợt trước (TR-04, TR-05) ghi "không có defect mở" chỉ tính defect của API xUnit, LogicHarness và manual; không tính defect của bộ NUnit Lab 3 và System Test Lab 4. Mục này thay cho câu đó.

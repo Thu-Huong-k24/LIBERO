@@ -28,6 +28,7 @@ Ghi chú: hình ảnh nhúng trong workbook không được đưa vào file này
 |  | Effective Date | Version | Change Item | *A,D,M | Change description | Reference |
 |  | 16/12/2026 | 1.0 | All | A | Xây dựng và thực thi 40 System Test Case (Black-box) cho 4 module của hệ thống LIBERO (WPF + ASP.NET Core Web API + PostgreSQL) | SRS LIBERO, MANUAL_TEST_M1_M5.md, FINAL_FRONTEND_QA_REPORT.md |
 | 21/12/2026 | 1.1 | Module1-4, Test Report | M | Cập nhật kết quả & thêm 5 test case mới theo origin/master 8b196d0 (PR #45–#57): SYS-DF01, DF03, DF04, DF08, DF09 Closed | MANUAL_TEST_M1_M5.md, TEST_REPORT.md |  |
+| 29/12/2026 | 1.2 | Module1, Module4, Test Report | M | Chạy lại Module1 -6 và Module4 -3 trên WPF (UI Automation) và API: đạt; đóng SYS-DF02, SYS-DF05 | TEST_REPORT.md (TR-20261229-07) |  |
 
 **Ghi chú trên ô:**
 - `E11`: ====== ID#doco.BcDeWBoph9CJz6oulZ0QrA None    (2026-12-21 05:02:33) *A: Add   M: Modify   D: Delete
