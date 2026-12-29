@@ -62,5 +62,35 @@ public class ReportPeriodRulesTests
         Assert.Equal(TimeSpan.Zero, slots[0].StartUtc.Offset);
         Assert.Equal(TimeSpan.Zero, slots[0].EndUtc.Offset);
     }
-}
 
+    // ---- Lab 2: ReportPeriod ----
+
+    [Theory]
+    [InlineData(6)]
+    [InlineData(12)]
+    public void D_14_Resolve_ThisYear_CoversJanuaryToCurrentMonth_AndPreviousWindowOfSameLength(int month)
+    {
+        var window = ReportPeriodRules.Resolve(ReportRange.ThisYear, VnTime.At(2026, month, 18, 9, 0));
+
+        Assert.Equal(month, window.Months.Count);
+        Assert.Equal(VnTime.At(2026, 1, 1, 0, 0), window.CurrentStartUtc);
+        Assert.Equal(VnTime.At(2026, 1, 1, 0, 0).ToOffset(TimeSpan.FromHours(7)).AddMonths(-month), window.PreviousStartUtc);
+        Assert.Equal(window.CurrentStartUtc, window.PreviousEndUtc);
+    }
+
+    [Fact]
+    public void D_14_Resolve_Last3Months_InFebruary_CrossesYearBoundary()
+    {
+        var window = ReportPeriodRules.Resolve(ReportRange.Last3Months, VnTime.At(2026, 2, 10, 9, 0));
+
+        Assert.Equal([(2025, 12), (2026, 1), (2026, 2)], window.Months.Select(m => (m.Year, m.Month)).ToArray());
+        Assert.Equal(VnTime.At(2025, 9, 1, 0, 0), window.PreviousStartUtc);
+    }
+
+    [Fact]
+    public void D_14_Resolve_UnknownRange_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => ReportPeriodRules.Resolve((ReportRange)99, VnTime.At(2026, 12, 18)));
+    }
+}

@@ -282,6 +282,7 @@ public sealed class MockBookService : IBookService
         if (string.IsNullOrWhiteSpace(draft.Title)) return "Nhập tên sách.";
         if (string.IsNullOrWhiteSpace(draft.Author)) return "Nhập tác giả.";
         if (string.IsNullOrWhiteSpace(draft.Isbn)) return "Nhập ISBN.";
+        if (!FormValidation.IsValidIsbn(draft.Isbn)) return "ISBN phải gồm 10 hoặc 13 chữ số.";
         if (string.IsNullOrWhiteSpace(draft.Category)) return "Chọn hoặc nhập thể loại.";
         if (draft.Price < 0) return "Giá sách không được âm.";
 

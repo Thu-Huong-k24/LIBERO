@@ -152,4 +152,30 @@ public class BorrowEligibilityTests
         Assert.Equal(1, BusinessParameters.MaxRenewals);
         Assert.Equal(20000m, BusinessParameters.ProcessingFee);
     }
+
+    // ---- Lab 2: BorrowCheck ----
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void BR_01_Check_NonPositiveRequestedCount_Throws(int requested)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => BorrowEligibility.Check(Reader(), P, requested));
+    }
+
+    [Fact]
+    public void BR_07_SmallestPositiveFine_BlocksBorrowing()
+    {
+        var v = BorrowEligibility.Check(Reader(fines: 0.01m), P)!;
+
+        Assert.Equal(ApiErrorCodes.ReaderHasUnpaidFines, v.Code);
+    }
+
+    [Fact]
+    public void BR_01_ThreeActivePlusThreeRequested_ExceedsLimit()
+    {
+        var v = BorrowEligibility.Check(Reader(active: 3), P, 3)!;
+
+        Assert.Equal(ApiErrorCodes.LoanLimitExceeded, v.Code);
+    }
 }

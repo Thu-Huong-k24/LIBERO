@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Windows.Input;
 using LIBERO.Contracts.Common;
 using LIBERO.Controls;
+using LIBERO.Helpers;
 using LIBERO.Models;
 using LIBERO.Services.Data;
 using LIBERO.Services.Dialogs;
@@ -431,7 +432,10 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
     {
         TitleError = string.IsNullOrWhiteSpace(_bookTitle) ? "Nhập tên sách." : string.Empty;
         AuthorError = string.IsNullOrWhiteSpace(_author) ? "Nhập tác giả." : string.Empty;
-        IsbnError = string.IsNullOrWhiteSpace(_isbn) ? "Nhập ISBN." : string.Empty;
+        // Định dạng chỉ kiểm tra cho sách mới: sách đã có trong hệ thống không gửi lại ISBN để tạo.
+        IsbnError = string.IsNullOrWhiteSpace(_isbn)
+            ? "Nhập ISBN."
+            : IsEditMode || _foundBookId != null || FormValidation.IsValidIsbn(_isbn) ? string.Empty : "ISBN phải gồm 10 hoặc 13 chữ số.";
 
         var category = IsNewCategory ? _newCategoryName.Trim() : _selectedCategory?.Trim() ?? string.Empty;
         CategoryError = category.Length == 0 ? (IsNewCategory ? "Nhập tên thể loại mới." : "Chọn thể loại.") : string.Empty;
@@ -446,7 +450,8 @@ public sealed class AddEditBookViewModel : AsyncPageViewModelBase
         var price = 0m;
         PriceError = string.Empty;
         var priceDigits = _priceText.Replace(".", string.Empty).Replace(",", string.Empty).Replace(" ", string.Empty);
-        if (priceDigits.Length > 0 && (!decimal.TryParse(priceDigits, NumberStyles.None, CultureInfo.InvariantCulture, out price)))
+        if (priceDigits.Length > 0 && (!FormValidation.IsValidPrice(_priceText)
+                                       || !decimal.TryParse(priceDigits, NumberStyles.None, CultureInfo.InvariantCulture, out price)))
         {
             PriceError = "Giá sách không hợp lệ.";
         }

@@ -140,4 +140,44 @@ public class FineRulesTests
 
         Assert.Equal(new CopyTransition(status, delta), s.Copy);
     }
+
+    // ---- Lab 2: SettleReturn ----
+
+    [Fact]
+    public void BR_05_BR_09_SettleReturn_GoodThreeDaysLate_OverdueFineOnly_CopyBackToStock()
+    {
+        var s = Settle(ReturnCondition.Good, Due.AddDays(3), price: 380000m);
+
+        Assert.Equal([new FineLine(FineType.Overdue, 15000m)], s.Fines);
+        Assert.Equal(new CopyTransition(CopyStatus.Available, +1), s.Copy);
+    }
+
+    [Fact]
+    public void AC_06_BR_05_BR_06_SettleReturn_DamagedThreeDaysLate_TwoFines_Total415000()
+    {
+        var s = Settle(ReturnCondition.Damaged, Due.AddDays(3), price: 380000m);
+
+        Assert.Equal([new FineLine(FineType.Overdue, 15000m), new FineLine(FineType.Damaged, 400000m)], s.Fines);
+        Assert.Equal(415000m, s.Total);
+        Assert.Equal(new CopyTransition(CopyStatus.Withdrawn, 0), s.Copy);
+    }
+
+    [Fact]
+    public void BR_06_SettleReturn_NegativePrice_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Settle(ReturnCondition.Damaged, Due, price: -1m));
+    }
+
+    [Fact]
+    public void BR_05_SettleReturn_NegativeFineRate_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => FineRules.SettleReturn(Due, Due, ReturnCondition.Damaged, 380000m, fineRate: -1m));
+    }
+
+    [Fact]
+    public void BR_18_SettleReturn_UnknownCondition_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Settle((ReturnCondition)99, Due));
+    }
 }

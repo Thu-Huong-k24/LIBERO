@@ -110,8 +110,10 @@ public sealed class RegisterFormViewModel : AuthFormViewModelBase
             : FormValidation.IsValidEmail(Email) ? string.Empty : "Email không hợp lệ.";
         PhoneError = string.IsNullOrWhiteSpace(Phone) || FormValidation.IsValidPhone(Phone)
             ? string.Empty
-            : "Số điện thoại gồm 9 đến 12 chữ số.";
-        IdNumberError = string.IsNullOrWhiteSpace(IdNumber) ? "Nhập số CCCD hoặc mã thẻ sinh viên." : string.Empty;
+            : "Số điện thoại gồm 9 đến 15 chữ số.";
+        IdNumberError = string.IsNullOrWhiteSpace(IdNumber)
+            ? "Nhập số CCCD hoặc mã thẻ sinh viên."
+            : FormValidation.IsValidIdentityNumber(IdNumber) ? string.Empty : "Số CCCD/thẻ sinh viên chỉ gồm chữ và số.";
         PasswordError = string.IsNullOrEmpty(Password)
             ? "Nhập mật khẩu."
             : Password.Length < FormValidation.MinPasswordLength

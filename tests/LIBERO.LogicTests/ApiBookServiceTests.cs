@@ -65,6 +65,7 @@ public static class ApiBookServiceTests
         CatalogFlagSelection();
         ViewModelsWithApiBookService();
         AddEditBookViewModelWithApiBookService();
+        AddEditBookViewModelRejectsBadIsbnAndPrice();
         UploadCoverMappingAndErrors();
         AddEditBookCoverFlowWithApiBookService();
         CopyDialogReadOnlyWhenApiEnabled();
@@ -1327,6 +1328,39 @@ public static class ApiBookServiceTests
             && addCopiesPayload.AdditionalCopies == 2
             && addCopiesPayload.StartBarcode == "LB-000701",
             "AddCopiesAsync giữ nguyên metadata + IsActive từ GET rồi gửi AdditionalCopies và StartBarcode");
+    }
+
+    private static void AddEditBookViewModelRejectsBadIsbnAndPrice()
+    {
+        Group("SYS-DF05 · AddEditBookViewModel kiểm tra ISBN và giá trước khi gửi");
+        MockDataSeed.Reset();
+
+        var (svc, _, _, toasts, stub) = NewService(req => Task.FromResult(
+            req.RequestUri!.AbsolutePath == "/api/categories"
+                ? JsonResponse(HttpStatusCode.OK, SampleCategories())
+                : JsonResponse(HttpStatusCode.NotFound, new ApiError { Status = 404, Message = "Not found" })));
+
+        var vm = new AddEditBookViewModel(svc, new V.FakeFiles(), toasts, new V.FakeNav(), editingBookId: null);
+        V.WaitFor(() => !vm.IsLoading);
+        vm.BookTitle = "Sách";
+        vm.Author = "Tác giả";
+        vm.SelectedCategory = "Công nghệ thông tin";
+        vm.StartBarcode = "LB-009001";
+
+        vm.Isbn = "ABC-123";
+        vm.PriceText = "12.50";
+        vm.SaveCommand.Execute(null);
+        Check(vm.IsbnError.Length > 0, "ISBN sai định dạng bị chặn tại client");
+        Check(vm.PriceError.Length > 0, "Giá '12.50' bị báo lỗi, không bị hiểu thành 1250");
+        Check(!stub.Requests.Any(r => r.Method == HttpMethod.Post), "Không gọi POST khi dữ liệu sai");
+
+        foreach (var price in new[] { "120000", "120.000", "1,200,000", "120 000" })
+        {
+            vm.Isbn = "ABC-123"; // giữ một lỗi để không gửi đi
+            vm.PriceText = price;
+            vm.SaveCommand.Execute(null);
+            Check(vm.PriceError.Length == 0, $"Giá '{price}' hợp lệ");
+        }
     }
 
     private static void AddEditBookViewModelWithApiBookService()

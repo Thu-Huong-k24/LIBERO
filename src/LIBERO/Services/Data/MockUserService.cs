@@ -219,7 +219,7 @@ public sealed class MockUserService : IUserService
 
         if (!string.IsNullOrWhiteSpace(phone) && !FormValidation.IsValidPhone(phone))
         {
-            return ServiceResult<LibraryUser>.Fail("Số điện thoại gồm 9 đến 12 chữ số.");
+            return ServiceResult<LibraryUser>.Fail("Số điện thoại gồm 9 đến 15 chữ số.");
         }
 
         user.FullName = fullName.Trim();

@@ -155,6 +155,9 @@ public class CatalogEndpointsTests(PostgresFixture postgres) : IAsyncLifetime
 
     [Theory]
     [InlineData("?page=0", "Page")]
+    [InlineData("?page=-1", "Page")]
+    [InlineData("?page=abc", "Page")]
+    [InlineData("?pageSize=abc", "PageSize")]
     [InlineData("?pageSize=0", "PageSize")]
     [InlineData("?pageSize=101", "PageSize")]
     [InlineData("?categoryId=0", "CategoryId")]
@@ -702,6 +705,51 @@ public class CatalogEndpointsTests(PostgresFixture postgres) : IAsyncLifetime
         await using var db = PostgresFixture.NewContext(_connectionString);
         Assert.False(await db.Books.AnyAsync(b => b.Isbn == "978-604-9-44444-2"));
         Assert.False(await db.BookCopies.AnyAsync(c => c.Barcode == "LB-000601"));
+    }
+
+    // ---------- SYS-DF05: định dạng ISBN và năm xuất bản ----------
+
+    [Theory]
+    [InlineData("ABC-123")]
+    [InlineData("12345")]
+    [InlineData("978-604-9-4444")]
+    [InlineData("97860494444X3")]
+    public async Task BE_203_BR_20_BR_45_CreateBook_MalformedIsbn_Returns400(string isbn)
+    {
+        var response = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PostAsJsonAsync("/api/books", NewCreateRequest(isbn, "LB-700100"), Web);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<ApiError>(Web);
+        Assert.Contains("Isbn", error!.FieldErrors!.Keys);
+    }
+
+    [Theory]
+    [InlineData("0-306-40615-2", "LB-700200")] // ISBN-10
+    [InlineData("080442957X", "LB-700300")]    // ISBN-10 kết thúc bằng X
+    public async Task BE_203_BR_20_CreateBook_Isbn10_IsAccepted(string isbn, string barcode)
+    {
+        var response = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PostAsJsonAsync("/api/books", NewCreateRequest(isbn, barcode), Web);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(1, HttpStatusCode.Created, "978-604-9-70001-1", "LB-700400")]
+    [InlineData(2, HttpStatusCode.BadRequest, "978-604-9-70002-8", "LB-700500")]
+    public async Task BE_203_BR_45_CreateBook_PublishYear_UpToNextYearOnly(
+        int yearsAhead, HttpStatusCode expected, string isbn, string barcode)
+    {
+        var request = NewCreateRequest(isbn, barcode, publishYear: DateTime.UtcNow.AddHours(7).Year + yearsAhead);
+
+        var response = await _factory.CreateClient()
+            .AsRole(UserRole.Librarian, _librarianId)
+            .PostAsJsonAsync("/api/books", request, Web);
+
+        Assert.Equal(expected, response.StatusCode);
     }
 
     [Fact]
@@ -1622,8 +1670,10 @@ public class CatalogEndpointsTests(PostgresFixture postgres) : IAsyncLifetime
         string startBarcode,
         int copyCount = 2,
         string authorName = "Tác giả Mới",
-        string categoryName = "Công nghệ thông tin") => new()
+        string categoryName = "Công nghệ thông tin",
+        int? publishYear = null) => new()
     {
+        PublishYear = publishYear,
         Title = "Sách kiểm thử " + isbn,
         Isbn = isbn,
         AuthorName = authorName,

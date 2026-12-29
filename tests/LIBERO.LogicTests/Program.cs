@@ -22,4 +22,5 @@ ApiNotificationServiceTests.RunAll();
 ReadFailureTests.RunAll();
 RememberLoginTests.RunAll();
 BookExportTests.RunAll();
+ValidationTests.RunAll();
 return T.Finish();
