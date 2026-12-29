@@ -28,7 +28,20 @@ jobs:
             10.0.x
       - run: dotnet build src/LIBERO.Contracts -c Release -warnaserror
       - run: dotnet build src/LIBERO.Api -c Release -warnaserror
-      - run: dotnet test tests/LIBERO.Api.Tests -c Release -warnaserror --logger "trx;LogFileName=api-tests.trx" --results-directory TestResults
+      - run: dotnet test tests/LIBERO.Api.Tests -c Release -warnaserror --logger "trx;LogFileName=api-tests.trx" --results-directory TestResults --settings tools/coverage/coverage.runsettings --collect:"XPlat Code Coverage"
+      # Báo cáo độ phủ Api + Contracts: tóm tắt hiện ở trang lượt chạy, bản HTML tải từ artifact. Chưa đặt ngưỡng chặn merge.
+      - name: Coverage report
+        if: always()
+        run: |
+          dotnet tool restore
+          dotnet reportgenerator "-reports:TestResults/**/coverage.cobertura.xml" "-targetdir:TestResults/coverage-report" "-reporttypes:Html;MarkdownSummaryGithub"
+          head -n 40 TestResults/coverage-report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: api-coverage
+          path: TestResults/coverage-report
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always()
         with:

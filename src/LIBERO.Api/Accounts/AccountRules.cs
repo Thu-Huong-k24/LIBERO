@@ -34,7 +34,7 @@ public static class AccountRules
             return null;
         }
 
-        if (!new EmailAddressAttribute().IsValid(email))
+        if (email.Contains("..", StringComparison.Ordinal) || !new EmailAddressAttribute().IsValid(email))
         {
             errors[field] = ["Email không đúng định dạng."];
             return null;

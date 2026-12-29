@@ -55,7 +55,7 @@ Ghi chú: hình ảnh nhúng trong workbook không được đưa vào file này
 | Test requirement | Kiểm thử luồng Đăng nhập, Đăng ký, Quên mật khẩu/OTP, Hồ sơ cá nhân và Tra cứu/Lọc danh mục sách (UC-01..UC-06, BR-26..BR-32). |  |  |  |  |  |  |  | Fail |
 | Tester | Group 17 |  |  |  |  |  |  |  |  |
 | Pass | Fail | Untested | N/A | Number of Test cases |  |  |  |  | Untesed |
-| 13 | 0 | 1 | 0 | 14 |  |  |  |  | N/A |
+| 14 | 0 | 0 | 0 | 14 |  |  |  |  | N/A |
 | | | | | | | | | | |
 | ID | Test Case Description | Test Case Procedure | Expected Output | Inter-test case Dependence | Result | Test date | Note |  |  |
 |  | F1: Đăng nhập & Phân quyền (UC-01) |  |  |  |  |  |  |  |  |
@@ -65,7 +65,7 @@ Ghi chú: hình ảnh nhúng trong workbook không được đưa vào file này
 | [Module1 -4] | Khôi phục mật khẩu bằng OTP qua giao diện WPF (UC-03 / BR-31) | 1. Tại màn hình Đăng nhập, tìm và thực hiện luồng 'Quên mật khẩu' -> nhập email -> nhập OTP -> đặt mật khẩu mới. | WPF cho phép gửi OTP 6 số (hiệu lực 5 phút, tối đa 4 lần sai) và đặt lại mật khẩu mới qua API BE-104. | None | Pass | 21/12/2026 | Đã sửa ở PR #49 (BE-104 / ForgotPasswordView); E104-01..03 đạt trong MANUAL_TEST_M1_M5.md (SYS-DF01 Closed). |  |  |
 |  | F2: Đăng ký & Hồ sơ cá nhân (UC-02, UC-18) |  |  |  |  |  |  |  |  |
 | [Module1 -5] | Đăng ký tài khoản Độc giả mới hợp lệ và kiểm tra trùng Email/CCCD | 1. Mở tab Đăng ký, nhập email mới, CCCD mới '079299990001', mật khẩu >= 8 ký tự -> Tạo tài khoản.<br>2. Thử đăng ký lại email 'user@gmail.com' hoặc CCCD vừa tạo. | Tạo thành công mã thẻ 22xxxxxx; đăng ký trùng email/CCCD bị từ chối với thông báo 409 tương ứng. | None | Pass | 16/12/2026 | Khớp M1-05, M1-06, M1-07 |  |  |
-| [Module1 -6] | Kiểm tra định dạng CCCD/Thẻ SV & Email/SĐT khi đăng ký / cập nhật hồ sơ | 1. Ở form Đăng ký, nhập CCCD='@@##!!', Email='reader@lib..vn' (hoặc >100 ký tự).<br>2. Ở Hồ sơ cá nhân, thử SĐT 13 chữ số '0912345678901' hoặc '+84912345678'. | Hệ thống từ chối CCCD chứa ký tự đặc biệt và Email sai định dạng RFC/quá 100 ký tự ở cả client & server; SĐT client/server thống nhất 9..15 chữ số. | None | Untested | 16/12/2026 | Đã sửa 29/12/2026, test tự động đạt, chờ chạy lại tay. Lỗi cũ SYS-DF02: RegisterService chấp nhận CCCD '@@##!!'; FormValidation lệch quy tắc Email/SĐT với backend. |  |  |
+| [Module1 -6] | Kiểm tra định dạng CCCD/Thẻ SV & Email/SĐT khi đăng ký / cập nhật hồ sơ | 1. Ở form Đăng ký, nhập CCCD='@@##!!', Email='reader@lib..vn' (hoặc >100 ký tự).<br>2. Ở Hồ sơ cá nhân, thử SĐT 13 chữ số '0912345678901' hoặc '+84912345678'. | Hệ thống từ chối CCCD chứa ký tự đặc biệt và Email sai định dạng RFC/quá 100 ký tự ở cả client & server; SĐT client/server thống nhất 9..15 chữ số. | None | Pass | 29/12/2026 | Chạy 29/12/2026 trên WPF + API thật, điều khiển bằng UI Automation: CCCD đặc biệt, email lib..vn/>100 ký tự, SĐT +84 bị từ chối; SĐT 13 số được lưu. Phát hiện server còn nhận email lib..vn, đã sửa và kiểm lại (SYS-DF02 Closed). |  |  |
 | [Module1 -7] | Cập nhật số điện thoại hợp lệ (10 số) và đổi mật khẩu tài khoản | 1. Đăng nhập 'user@gmail.com' -> mở Tài khoản.<br>2. Đổi SĐT hợp lệ -> Lưu -> Đăng xuất/đăng nhập lại.<br>3. Đổi mật khẩu sai cũ (bị chặn), sau đó đổi hợp lệ. | SĐT mới được lưu bền vững; đổi mật khẩu kiểm tra đúng mật khẩu hiện tại. | [Module1 -1] | Pass | 16/12/2026 | Khớp M1-08..M1-11 |  |  |
 |  | F3: Tra cứu & Lọc danh mục sách (UC-04, UC-05, UC-06) |  |  |  |  |  |  |  |  |
 | [Module1 -8] | Tìm kiếm sách tiếng Việt không dấu ('nha gia kim') | 1. Mở màn Tra cứu sách.<br>2. Nhập từ khóa 'nha gia kim' -> Tìm kiếm. | Hiển thị kết quả chứa sách 'Nhà giả kim' nhờ TextNormalizer. | [Module1 -1] | Pass | 16/12/2026 | Khớp M1-12 |  |  |
@@ -139,13 +139,13 @@ Ghi chú: hình ảnh nhúng trong workbook không được đưa vào file này
 | Test requirement | Kiểm thử quản lý đầu sách/bản sao, quản trị người dùng/RBAC, cấu hình tham số nghiệp vụ động, Audit Log, Báo cáo Dashboard và xử lý mất kết nối (UC-13, UC-14, UC-19..UC-21). |  |  |  |  |  |  |  | Fail |
 | Tester | Group 17 |  |  |  |  |  |  |  |  |
 | Pass | Fail | Untested | N/A | Number of Test cases |  |  |  |  | Untesed |
-| 9 | 2 | 1 | 0 | 12 |  |  |  |  | N/A |
+| 10 | 2 | 0 | 0 | 12 |  |  |  |  | N/A |
 | | | | | | | | | | |
 | ID | Test Case Description | Test Case Procedure | Expected Output | Inter-test case Dependence | Result | Test date | Note |  |  |
 |  | F10: Quản lý kho sách & Bản sao (UC-13, BR-19..BR-23) |  |  |  |  |  |  |  |  |
 | [Module4 -1] | Thống kê kho sách và tra cứu/chặn trùng ISBN & Barcode | 1. Mở Kho sách kiểm tra thống kê.<br>2. Thêm sách mới ISBN '978-6-049-99999-1', 2 bản 'LB-T001-1'.<br>3. Thử trùng ISBN '978-0-134-49416-6' và trùng barcode 'LB-B002-2'. | Thống kê khớp tồn kho; thêm sách mới thành công; từ chối trùng ISBN và trùng barcode. | [Module1 -2] | Pass | 16/12/2026 | Khớp M4-01..M4-06 |  |  |
 | [Module4 -2] | Sửa thông tin sách và nhập thêm bản sao nối tiếp | 1. Mở sửa sách vừa tạo -> nhập thêm 1 bản bắt đầu 'LB-T001-3' -> Lưu. | Tổng số bản của sách tăng lên 3 bản. | [Module4 -1] | Pass | 16/12/2026 | Khớp M4-04 |  |  |
-| [Module4 -3] | Kiểm tra ràng buộc định dạng ISBN, giá sách có dấu chấm và năm xuất bản khi Thêm/Sửa sách | 1. Nhập ISBN không hợp lệ 'ABC-123', Price='12.50', Year='2050'.<br>2. Bấm Lưu sách. | Hệ thống báo lỗi định dạng ISBN-10/ISBN-13 (BR-20), xử lý đúng giá thập phân và đồng bộ giới hạn năm giữa WPF và API. | [Module1 -2] | Untested | 16/12/2026 | Đã sửa 29/12/2026, test tự động đạt, chờ chạy lại tay. Lỗi cũ SYS-DF05: AddEditBookViewModel & BookAdminService không kiểm tra cấu trúc ISBN-10/13; AddEditBookViewModel xóa dấu '.' trong PriceText. |  |  |
+| [Module4 -3] | Kiểm tra ràng buộc định dạng ISBN, giá sách có dấu chấm và năm xuất bản khi Thêm/Sửa sách | 1. Nhập ISBN không hợp lệ 'ABC-123', Price='12.50', Year='2050'.<br>2. Bấm Lưu sách. | Hệ thống báo lỗi định dạng ISBN-10/ISBN-13 (BR-20), xử lý đúng giá thập phân và đồng bộ giới hạn năm giữa WPF và API. | [Module1 -2] | Pass | 29/12/2026 | Chạy 29/12/2026 trên WPF + API thật, điều khiển bằng UI Automation: ISBN ABC-123, giá 12.50, năm 2050 đều báo lỗi, không tạo sách; gọi API trực tiếp cũng trả 400 (SYS-DF05 Closed). |  |  |
 | [Module4 -4] | Sửa tình trạng / vị trí bản sao lẻ qua hộp thoại Quản lý bản sao ở chế độ API | 1. Mở Quản lý bản sao của một đầu sách.<br>2. Đổi tình trạng hoặc vị trí một bản sao lẻ -> Lưu. | Cập nhật tình trạng/vị trí bản sao lẻ được lưu xuống DB qua API. | [Module4 -1] | Fail | 16/12/2026 | SYS-DF06: ApiBookService.SetCopyConditionAsync/UpdateCopyAsync trả Fail cố định chưa hỗ trợ chế độ API. |  |  |
 | [Module4 -5] | Import / Export danh mục sách bằng Excel (.xlsx/.csv) trên WPF (BR-23) | 1. Ở màn Kho sách, thực hiện Import file Excel danh mục sách và Export danh sách sách ra Excel. | WPF hỗ trợ xem trước/import và xuất file Excel danh mục sách kết nối API. | [Module4 -1] | Fail | 21/12/2026 | SYS-DF07 (Open một phần): Export CSV kho sách & báo cáo đã có (FR-BOOK-07, FR-RPT-05, BookExportTests 10/10 pass ở PR #57); vẫn chưa có Import/Export Excel (.xlsx/.xls) qua API. |  |  |
 |  | F11: Quản trị người dùng, Cấu hình, Audit & Báo cáo (UC-14, UC-19..UC-21) |  |  |  |  |  |  |  |  |
@@ -173,12 +173,12 @@ Ghi chú: hình ảnh nhúng trong workbook không được đưa vào file này
 | | | | | | | | |
 | | | | | | | | |
 |  | No | Module code | Pass | Fail | Untested | N/A | Number of  test cases |
-|  | 1 | Module1 | 13 | 0 | 1 | 0 | 14 |
+|  | 1 | Module1 | 14 | 0 | 0 | 0 | 14 |
 |  | 2 | Module2 | 9 | 0 | 0 | 0 | 9 |
 |  | 3 | Module3 | 10 | 0 | 0 | 0 | 10 |
-|  | 4 | Module4 | 9 | 2 | 1 | 0 | 12 |
+|  | 4 | Module4 | 10 | 2 | 0 | 0 | 12 |
 | | | | | | | | |
-|  |  | Sub total | 41 | 2 | 2 | 0 | 45 |
+|  |  | Sub total | 43 | 2 | 0 | 0 | 45 |
 | | | | | | | | |
-|  |  | Test coverage |  | 95.55555556 | % |  |  |
-|  |  | Test successful coverage |  | 91.11111111 | % |  |  |
+|  |  | Test coverage |  | 100 | % |  |  |
+|  |  | Test successful coverage |  | 95.55555556 | % |  |  |

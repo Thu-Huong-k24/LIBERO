@@ -3,7 +3,42 @@
 > Mẫu báo cáo. Không điền `Passed` nếu không có bằng chứng chạy. Mỗi đợt chạy
 > tạo một mục mới, không ghi đè kết quả cũ.
 
-## Đợt TR-20261221-06 (hiện hành): chạy lại toàn bộ và đối chiếu defect log Lab 4
+## Đợt TR-20261229-07 (hiện hành): coverage, đo tải, chạy lại ca WPF còn treo
+
+Chạy trên `master` sau PR #59, kèm thay đổi của đợt này (cùng commit với mục này). Người chạy: Claude Code (agent), theo yêu cầu của nhóm. Ngày 29/12/2026.
+
+| Nhóm | Passed | Failed | Ghi chú |
+| --- | ---: | ---: | --- |
+| API xUnit (Testcontainers PostgreSQL) | 1.776 | 0 | Gồm ca mới `reader@lib..vn` |
+| LogicHarness | 1.831 | 0 | |
+| NUnit Lab 3 | 72 | 0 | Bốn test fail của TR-06 đã hết sau PR #59 |
+| Ca WPF Module1 -6, Module4 -3 | 2 | 0 | Xem dưới |
+
+Build `-warnaserror` cho Contracts, Api, Api.Tests và build WPF: không lỗi.
+
+**Cách chạy ca WPF:** app WPF và API thật trên PostgreSQL tạm (chỉ `0001_dev_seed.sql`), điều khiển bằng Windows UI Automation và đối chiếu ảnh chụp cửa sổ cùng dữ liệu trong DB. **Đây không phải test tay của thành viên nhóm**, và không chạy lại toàn bộ bộ ca thủ công.
+
+- Module1 -6 đạt. Trong lúc chạy phát hiện server vẫn nhận email `reader@lib..vn` (HTTP 201); đã viết test tái hiện, sửa `AccountRules.ValidateEmail`, kiểm lại.
+- Module4 -3 đạt cả trên giao diện lẫn khi gọi API trực tiếp.
+- Luồng đặt giữ, xác nhận, cho mượn từ đơn giữ, trả sách: chạy trọn, trạng thái cuối `Completed` / `Returned`.
+- SYS-DF02, SYS-DF05 chuyển **Closed**. SYS-DF06, SYS-DF07 vẫn mở.
+
+**Độ phủ mã** (`bash tools/coverage/run-coverage.sh`, gộp test API và LogicHarness, bỏ migration):
+
+| Phần | Dòng |
+| --- | ---: |
+| `LIBERO.Api` | 95,5% |
+| `LIBERO.Contracts` | 81,6% |
+| Mã client được LogicHarness biên dịch | 80,8% |
+| Chung | 87,4% (nhánh 73,2%) |
+
+Con số client **không** gồm XAML, View và các phần WPF mà LogicHarness không biên dịch.
+
+**Hiệu năng:** xem [PERFORMANCE_REPORT](PERFORMANCE_REPORT.md).
+
+**Lệch phát hiện thêm, chưa xử lý:** màn cấu hình ghi MaxBooks 1–20, LoanDays 1–60, còn SRS mục 4 ghi 1–50 và 1–90.
+
+## Đợt TR-20261221-06: chạy lại toàn bộ và đối chiếu defect log Lab 4
 
 Chạy lại toàn bộ test tự động trên `master` để chuẩn bị vấn đáp, và đưa các defect trong `labs/Lab3_Lab4/Lab4_PerformTest_And_Report/*Defect Log.xls` vào báo cáo. Các đợt trước (TR-04, TR-05) ghi "không có defect mở" chỉ tính defect của API xUnit, LogicHarness và manual; không tính defect của bộ NUnit Lab 3 và System Test Lab 4. Mục này thay cho câu đó.
 

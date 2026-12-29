@@ -271,6 +271,7 @@ public class RegisterEndpointTests(PostgresFixture postgres) : IAsyncLifetime
     [InlineData("khong-phai-email")]
     [InlineData("thieu@")]
     [InlineData("@thieu.local")]
+    [InlineData("reader@lib..vn")] // hai dấu chấm liền (SYS-DF02)
     public async Task BR_45_Register_InvalidEmail_Returns400(string email)
     {
         var response = await RegisterAsync(NewRequest(email: email));

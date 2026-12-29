@@ -77,3 +77,10 @@ Tài khoản demo: `admin@gmail.com`, `libarian@gmail.com`, `user@gmail.com`, `r
 | API không khởi động | Thiếu `Jwt:Key` | Xem `docs/RUN_GUIDE.md` §2.3 |
 | WPF hiện dữ liệu mock | Thiếu `src/LIBERO/libero.settings.json` | Xem `docs/RUN_GUIDE.md` §2.4 |
 | Trùng cổng 1025/8025 khi bật Mailpit | Đã có Mailpit của project khác | Bỏ qua, dùng cái đang chạy |
+
+## Đo độ phủ mã và đo tải
+
+```bash
+bash tools/coverage/run-coverage.sh    # cần Docker; báo cáo HTML ở TestResults/coverage/report
+bash tools/loadtest/run-loadtest.sh   # cần Docker và k6; xem docs/PERFORMANCE_REPORT.md
+```
