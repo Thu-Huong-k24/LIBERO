@@ -3,7 +3,53 @@
 > Mẫu báo cáo. Không điền `Passed` nếu không có bằng chứng chạy. Mỗi đợt chạy
 > tạo một mục mới, không ghi đè kết quả cũ.
 
-## Đợt TR-20261221-05 (hiện hành, bổ sung cho TR-20261221-03)
+## Đợt TR-20261221-06 (hiện hành): chạy lại toàn bộ và đối chiếu defect log Lab 4
+
+Chạy lại toàn bộ test tự động trên `master` để chuẩn bị vấn đáp, và đưa các defect trong `labs/Lab3_Lab4/Lab4_PerformTest_And_Report/*Defect Log.xls` vào báo cáo. Các đợt trước (TR-04, TR-05) ghi "không có defect mở" chỉ tính defect của API xUnit, LogicHarness và manual; không tính defect của bộ NUnit Lab 3 và System Test Lab 4. Mục này thay cho câu đó.
+
+| Trường | Giá trị |
+| --- | --- |
+| SHA / branch | `2354eec` / `master` (cây làm việc có thêm tài liệu chưa commit: `docs/KICH_BAN_DEMO.md`, `docs/HUONG_DAN_CHAY_TEST.md`; mã sản phẩm không đổi) |
+| Người chạy | Claude Code (agent), theo yêu cầu của nhóm |
+| Ngày (Asia/Ho_Chi_Minh) | 21/12/2026 |
+| Máy | `DESKTOP-93BBH64` / Windows 11 Home 10.0.26200 / .NET SDK 10.0.405 |
+
+| Nhóm | Passed | Failed | Blocked | Not Executed | Bằng chứng |
+| --- | ---: | ---: | ---: | ---: | --- |
+| API xUnit (Testcontainers PostgreSQL) | 1.734 | 0 | 0 | 0 | `TestResults/TR-06/api-tests.log`, `api-tests.trx`: `Passed: 1734, Total: 1734, Duration: 10 m 39 s` |
+| LogicHarness | 1.815 | 0 | 0 | 0 | `TestResults/TR-06/logic-harness.log`: `TỔNG: 1815 đạt, 0 lỗi` |
+| NUnit Lab 3 (`LIBERO.NUnitTests`) | 68 | **4** | 0 | 0 | `TestResults/TR-06/nunit.trx`: `Failed: 4, Passed: 68, Total: 72` |
+| Manual | – | – | – | – | Không chạy lại đợt này; giữ kết quả 80/80 của TR-04 |
+
+Lệnh đã chạy:
+- `dotnet build src/LIBERO -c Release` (0 warning, 0 error)
+- `dotnet run --project tests/LogicHarness -c Release` (mã thoát 0)
+- `dotnet test tests/LIBERO.Api.Tests -c Debug --logger "trx;LogFileName=api-tests.trx" --results-directory TestResults/TR-06 --blame-hang --blame-hang-timeout 5m`
+- `dotnet test labs/Lab3_Lab4/Lab3_Automation_Test/LIBERO.NUnitTests/LIBERO.NUnitTests.csproj --logger "trx;LogFileName=nunit.trx" --results-directory TestResults/TR-06`
+
+Bốn test NUnit fail là lỗi thật của `src/LIBERO/Helpers/FormValidation.cs` (regex ở dòng 8 và 9), không phải lỗi môi trường. Test được giữ nguyên, không sửa cho qua.
+
+### Defect
+
+| ID (log Lab) | Mức độ | Test / vị trí | Mô tả | Trạng thái |
+| --- | --- | --- | --- | --- |
+| DFID001 | Medium | `FormValidationEmailTests.UTCID05_ConsecutiveDotsDomain_ShouldReturnFalse` | `IsValidEmail("reader@lib..vn")` trả `true`: `EmailPattern` không chặn hai dấu chấm liên tiếp | Open (xác nhận fail ở đợt này) |
+| DFID002 | Medium | `FormValidationEmailTests.UTCID06_EmailExceeding100Chars_ShouldReturnFalse` | `IsValidEmail` chấp nhận email 101 ký tự, vượt `ValidationLimits.Email` | Open (xác nhận fail ở đợt này) |
+| DFID003 | Medium | `FormValidationPhoneTests.UTCID05_ThirteenDigitPhone_ShouldReturnTrue` | `IsValidPhone("0912345678901")` (13 chữ số) trả `false` vì `PhonePattern` là `^\+?\d{9,12}$`; test kỳ vọng `true` | Open (xác nhận fail ở đợt này) |
+| DFID004 | Medium (Priority Low) | `FormValidationPhoneTests.UTCID06_PlusPrefixedPhone_ShouldReturnFalseToMatchBackend` | `IsValidPhone("+84912345678")` trả `true` do `\+?` tùy chọn; backend `RegisterService` chỉ nhận chữ số | Open (xác nhận fail ở đợt này) |
+| SYS-DF02 | Medium | System Test, Module1 (UC-02, UC-18) | `RegisterService` chấp nhận chuỗi không hợp lệ | Open theo log Lab 4 (16/12); **chưa kiểm lại trong mã ở đợt này** |
+| SYS-DF05 | High | System Test, Module4 (UC-13, BR-20) | Validate thêm/sửa sách ở `AddEditBookViewModel` và `BookAdminService` | Open theo log Lab 4 (16/12); **chưa kiểm lại trong mã ở đợt này** |
+| SYS-DF06 | High | System Test, Module4 (UC-13) | Chế độ API chưa hỗ trợ sửa bản sao lẻ (`SetCopyConditionAsync`, `UpdateCopyAsync`) | Open theo log Lab 4 (16/12); **chưa kiểm lại trong mã ở đợt này** |
+| SYS-DF07 | Medium (Priority Low) | System Test, Module4 (BR-23) | Import/Export danh mục chưa nối API | Open theo log Lab 4; ngoài phạm vi (Test Plan 2.3 §4.2) |
+| SYS-DF01, 03, 04, 08, 09 | – | Quên mật khẩu/OTP, đánh giá, chuông thông báo, báo cáo, ghi nhớ đăng nhập | Đã nối WPF | Closed theo log Lab 4 |
+
+Ô ngày của SYS-DF09 trong `System Test Defect Log.xls` đang lưu dạng số `46377.0`, cần sửa định dạng thành ngày.
+
+Chưa kiểm chứng: manual WPF không chạy lại; bốn lỗi System (SYS-DF02, 05, 06, 07) chưa được đối chiếu lại với mã hiện tại; chưa sửa `FormValidation.cs`. Bao phủ theo Test Plan 2.3 không đổi (66/66 FR, 44/44 BR có test case), nhưng **có 4 defect Medium mở ở NUnit Lab 3** và các defect System nêu trên.
+
+---
+
+## Đợt TR-20261221-05 (bổ sung cho TR-20261221-03)
 
 Đợt nhỏ sau khi rà Phụ lục C với giao diện WPF: phát hiện client đã có xuất CSV cho kho sách và báo cáo, nên FR-BOOK-07 và FR-RPT-05 được đưa lại vào phạm vi ở phần xuất CSV (Test Plan 2.3). Chỉ thêm test LogicHarness, mã sản phẩm không đổi.
 

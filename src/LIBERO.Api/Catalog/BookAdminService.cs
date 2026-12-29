@@ -34,7 +34,7 @@ public sealed class BookAdminService(
 {
     public async Task<BookDetailDto> CreateBookAsync(CreateBookRequest request, CancellationToken ct = default)
     {
-        var input = ValidateCreateRequest(request);
+        var input = ValidateCreateRequest(request, MaxPublishYear);
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
@@ -125,7 +125,7 @@ public sealed class BookAdminService(
     }
     public async Task<BookDetailDto> UpdateBookAsync(int bookId, UpdateBookRequest request, CancellationToken ct = default)
     {
-        var input = ValidateUpdateRequest(request);
+        var input = ValidateUpdateRequest(request, MaxPublishYear);
         if (bookId <= 0)
             throw ApiException.NotFound("Không tìm thấy đầu sách.");
 
@@ -374,18 +374,33 @@ public sealed class BookAdminService(
         int AdditionalCopies,
         IReadOnlyList<string> Barcodes,
         CopyCondition InitialCondition);
-    private static ValidatedCreateBook ValidateCreateRequest(CreateBookRequest request)
+    /// <summary>Năm xuất bản tối đa: năm sau, tính theo lịch Việt Nam (khớp form WPF).</summary>
+    private int MaxPublishYear => VietnamCalendar.ToLocalDate(time.GetUtcNow()).Year + 1;
+
+    /// <summary>BR-20, DR-03: ISBN-10 (ký tự cuối có thể là X) hoặc ISBN-13, bỏ qua gạch nối và khoảng trắng.</summary>
+    private static bool IsIsbnFormat(string isbn)
+    {
+        var compact = isbn.Replace("-", string.Empty).Replace(" ", string.Empty);
+        return compact.Length switch
+        {
+            13 => compact.All(char.IsAsciiDigit),
+            10 => compact[..9].All(char.IsAsciiDigit) && (char.IsAsciiDigit(compact[9]) || compact[9] is 'X' or 'x'),
+            _ => false
+        };
+    }
+
+    private static ValidatedCreateBook ValidateCreateRequest(CreateBookRequest request, int maxPublishYear)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        var baseFields = ValidateWriteBase(request, errors);
+        var baseFields = ValidateWriteBase(request, errors, maxPublishYear);
 
         var isbn = request.Isbn?.Trim() ?? string.Empty;
         if (isbn.Length == 0)
             errors[nameof(CreateBookRequest.Isbn)] = ["Nhập ISBN."];
         else if (isbn.Length > ValidationLimits.IsbnMaxLength)
             errors[nameof(CreateBookRequest.Isbn)] = [$"Tối đa {ValidationLimits.IsbnMaxLength} ký tự."];
-        else if (TextNormalizer.NormalizeIsbn(isbn).Length == 0)
-            errors[nameof(CreateBookRequest.Isbn)] = ["ISBN không hợp lệ."];
+        else if (!IsIsbnFormat(isbn))
+            errors[nameof(CreateBookRequest.Isbn)] = ["ISBN phải gồm 10 hoặc 13 chữ số."];
 
         var copyCountValid = request.CopyCount is >= 1 and <= BarcodeSequence.MaxCount;
         if (!copyCountValid)
@@ -409,10 +424,10 @@ public sealed class BookAdminService(
 
         return new ValidatedCreateBook(baseFields, isbn, request.CopyCount, barcodes, request.InitialCondition);
     }
-    private static ValidatedUpdateBook ValidateUpdateRequest(UpdateBookRequest request)
+    private static ValidatedUpdateBook ValidateUpdateRequest(UpdateBookRequest request, int maxPublishYear)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        var baseFields = ValidateWriteBase(request, errors);
+        var baseFields = ValidateWriteBase(request, errors, maxPublishYear);
 
         var additionalValid = request.AdditionalCopies is >= 0 and <= BarcodeSequence.MaxCount;
         if (!additionalValid)
@@ -433,7 +448,8 @@ public sealed class BookAdminService(
 
         return new ValidatedUpdateBook(baseFields, request.IsActive, request.AdditionalCopies, barcodes, request.InitialCondition);
     }
-    private static ValidatedBookWriteBase ValidateWriteBase(BookWriteRequestBase request, Dictionary<string, string[]> errors)
+    private static ValidatedBookWriteBase ValidateWriteBase(
+        BookWriteRequestBase request, Dictionary<string, string[]> errors, int maxPublishYear)
     {
         var title = request.Title?.Trim() ?? string.Empty;
         if (title.Length == 0)
@@ -460,8 +476,8 @@ public sealed class BookAdminService(
         short? publishYear = null;
         if (request.PublishYear is { } rawYear)
         {
-            if (rawYear is < 1000 or > 2200)
-                errors[nameof(BookWriteRequestBase.PublishYear)] = ["Năm xuất bản phải từ 1000 đến 2200."];
+            if (rawYear < 1000 || rawYear > maxPublishYear)
+                errors[nameof(BookWriteRequestBase.PublishYear)] = [$"Năm xuất bản phải từ 1000 đến {maxPublishYear}."];
             else
                 publishYear = (short)rawYear;
         }

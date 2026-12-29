@@ -141,4 +141,31 @@ public class LoanRulesTests
     {
         Assert.Equal(expected, LoanRules.StatusAt(current, Due, VnTime.At(2026, 12, day, hour, 0)));
     }
+
+    // ---- Lab 2: OverdueDays / LateFine ----
+
+    [Fact]
+    public void BR_05_D_05_OverdueDays_ThirtyCalendarDaysLate()
+    {
+        Assert.Equal(30, LoanRules.OverdueDays(Due, Due.AddDays(30)));
+    }
+
+    [Fact]
+    public void BR_05_D_05_OverdueDays_SameInstantWithDifferentOffsets_GivesSameResult()
+    {
+        var utc = new DateTimeOffset(2026, 12, 21, 17, 30, 0, TimeSpan.Zero); // 22/12 00:30 giờ VN
+        var vietnam = utc.ToOffset(TimeSpan.FromHours(7));
+
+        Assert.Equal(1, LoanRules.OverdueDays(Due, utc));
+        Assert.Equal(1, LoanRules.OverdueDays(Due.ToOffset(TimeSpan.FromHours(7)), vietnam));
+    }
+
+    [Theory]
+    [InlineData(14, 5000, 70000)]
+    [InlineData(14, 10000, 140000)]
+    [InlineData(3, 0, 0)]
+    public void BR_05_LateFine_BoundaryAndConfiguredRates(int days, int rate, int expected)
+    {
+        Assert.Equal((decimal)expected, LoanRules.LateFine(days, rate));
+    }
 }

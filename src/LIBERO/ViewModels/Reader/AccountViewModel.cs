@@ -109,7 +109,7 @@ public sealed class AccountViewModel : AsyncPageViewModelBase
     private async Task SaveProfileAsync(object? parameter)
     {
         NameError = string.IsNullOrWhiteSpace(_fullName) ? "Nhập họ tên." : string.Empty;
-        PhoneError = string.IsNullOrWhiteSpace(_phone) || FormValidation.IsValidPhone(_phone) ? string.Empty : "Số điện thoại gồm 9 đến 12 chữ số.";
+        PhoneError = string.IsNullOrWhiteSpace(_phone) || FormValidation.IsValidPhone(_phone) ? string.Empty : "Số điện thoại gồm 9 đến 15 chữ số.";
         if (NameError.Length > 0 || PhoneError.Length > 0)
         {
             return;

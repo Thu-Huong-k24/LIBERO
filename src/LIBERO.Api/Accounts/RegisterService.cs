@@ -85,6 +85,8 @@ public sealed class RegisterService(
             errors[nameof(RegisterRequest.IdentityNumber)] = ["Nhập số CCCD/thẻ sinh viên."];
         else if (identityNumber.Length > ValidationLimits.IdentityNumberMaxLength)
             errors[nameof(RegisterRequest.IdentityNumber)] = [$"Tối đa {ValidationLimits.IdentityNumberMaxLength} ký tự."];
+        else if (!identityNumber.All(char.IsAsciiLetterOrDigit))
+            errors[nameof(RegisterRequest.IdentityNumber)] = ["Số CCCD/thẻ sinh viên chỉ gồm chữ và số."];
 
         if (errors.Count > 0)
             throw ApiException.Validation(errors);

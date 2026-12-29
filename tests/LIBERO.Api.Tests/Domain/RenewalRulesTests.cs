@@ -127,4 +127,12 @@ public class RenewalRulesTests
         Assert.Equal(1, first.NewRenewCount);
         Assert.False(second.IsSuccess);
     }
+
+    [Fact]
+    public void BR_03_RenewCountAboveLimit_RenewalLimitReached()
+    {
+        var v = RenewalRules.Evaluate(Ctx(renewCount: 2)).Violation!;
+
+        Assert.Equal(ApiErrorCodes.RenewalLimitReached, v.Code);
+    }
 }

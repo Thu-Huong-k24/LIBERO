@@ -68,4 +68,43 @@ public class BarcodeSequenceTests
         Assert.False(ok);
         Assert.False(string.IsNullOrWhiteSpace(error));
     }
+
+    // ---- Lab 2: BarcodeGen ----
+
+    [Fact]
+    public void BR_19_TryGenerate_CountZero_ReturnsError()
+    {
+        Assert.False(BarcodeSequence.TryGenerate("LB-001", 0, 50, out var barcodes, out var error));
+        Assert.Empty(barcodes);
+        Assert.False(string.IsNullOrWhiteSpace(error));
+    }
+
+    [Fact]
+    public void BR_19_TryGenerate_CountOne_ReturnsStartBarcodeOnly()
+    {
+        Assert.True(BarcodeSequence.TryGenerate("LB-001", 1, 50, out var barcodes, out _));
+        Assert.Equal(["LB-001"], barcodes);
+    }
+
+    [Fact]
+    public void BR_19_TryGenerate_NumberLargerThan64Bits_Increments()
+    {
+        Assert.True(BarcodeSequence.TryGenerate("99999999999999999999", 2, 50, out var barcodes, out _));
+        Assert.Equal(["99999999999999999999", "100000000000000000000"], barcodes);
+    }
+
+    [Fact]
+    public void BR_19_TryGenerate_NullStart_ReturnsError()
+    {
+        Assert.False(BarcodeSequence.TryGenerate(null, 1, 50, out var barcodes, out var error));
+        Assert.Empty(barcodes);
+        Assert.False(string.IsNullOrWhiteSpace(error));
+    }
+
+    [Fact]
+    public void BR_19_TryGenerate_LastCodeExactlyAtMaxLength_Succeeds()
+    {
+        Assert.True(BarcodeSequence.TryGenerate("A9", 2, 3, out var barcodes, out _));
+        Assert.Equal(["A9", "A10"], barcodes);
+    }
 }

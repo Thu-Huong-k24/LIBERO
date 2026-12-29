@@ -18,4 +18,10 @@ public class BookAvailabilityRulesTests
     {
         Assert.Equal(expected, BookAvailabilityRules.GetStatus(availableCopies));
     }
+
+    [Fact]
+    public void BR_08_GetStatus_MaxValue_IsAvailable()
+    {
+        Assert.Equal(BookAvailabilityStatus.Available, BookAvailabilityRules.GetStatus(int.MaxValue));
+    }
 }

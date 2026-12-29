@@ -320,6 +320,30 @@ public class RegisterEndpointTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    // ---------- SYS-DF02: định dạng CCCD/thẻ sinh viên ----------
+
+    [Theory]
+    [InlineData("@@##!!")]
+    [InlineData("0792 9999")]
+    [InlineData("079-299-990")]
+    public async Task BR_26_BR_45_Register_IdentityNumberWithSpecialCharacters_Returns400(string identity)
+    {
+        var response = await RegisterAsync(NewRequest(identity: identity));
+
+        var error = await AssertErrorAsync(response, HttpStatusCode.BadRequest);
+        Assert.Contains(nameof(RegisterRequest.IdentityNumber), error.FieldErrors!.Keys);
+    }
+
+    [Theory]
+    [InlineData("079299990001")] // CCCD 12 số
+    [InlineData("SV24520085")]   // mã sinh viên có chữ
+    public async Task BR_26_Register_AlphanumericIdentityNumber_IsAccepted(string identity)
+    {
+        var response = await RegisterAsync(NewRequest(identity: identity));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
     // ---------- Audit (BR-36) ----------
 
     [Fact]

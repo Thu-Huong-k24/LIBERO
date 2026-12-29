@@ -114,7 +114,7 @@ public sealed class UserEditorDialogViewModel : DialogViewModelBase
     {
         NameError = string.IsNullOrWhiteSpace(_fullName) ? "Nhập họ tên." : string.Empty;
         EmailError = FormValidation.IsValidEmail(_email) ? string.Empty : "Email không hợp lệ.";
-        PhoneError = string.IsNullOrWhiteSpace(_phone) || FormValidation.IsValidPhone(_phone) ? string.Empty : "Số điện thoại gồm 9 đến 12 chữ số.";
+        PhoneError = string.IsNullOrWhiteSpace(_phone) || FormValidation.IsValidPhone(_phone) ? string.Empty : "Số điện thoại gồm 9 đến 15 chữ số.";
         PasswordError = !IsCreate || _tempPassword.Length >= FormValidation.MinPasswordLength ? string.Empty : "Mật khẩu tạm thời tối thiểu 8 ký tự.";
         return NameError.Length == 0 && EmailError.Length == 0 && PhoneError.Length == 0 && PasswordError.Length == 0;
     }
