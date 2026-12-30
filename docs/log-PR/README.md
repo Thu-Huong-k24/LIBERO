@@ -96,8 +96,8 @@ Dùng mã D-xx tiếp theo trong `docs/phu-luc-b-*.md`; thêm cả dòng vào Ph
 
 | PR | Loại | Tiêu đề | Ngày | Trạng thái | Log |
 | --- | --- | --- | --- | --- | --- |
+| #60 | fix | Xử lý toàn bộ lỗi High (SYS-DF06) và Low còn mở (CR-36/39/40, ST-06/08, DOC-04/05) | 30/12/2026 | Merged | [PR-60.md](PR-60.md) |
 | #59 | fix | Kiểm tra đầu vào theo BR-20, BR-26, BR-45 (DFID001–004, SYS-DF02, SYS-DF05) và bổ sung test theo Lab 1/Lab 2 | 29/12/2026 | Merged | [PR-59.md](PR-59.md) |
-| #60 | fix | Xử lý toàn bộ lỗi High (SYS-DF06) và Low còn mở (CR-36/39/40, ST-06/08, DOC-04/05) | 30/12/2026 | Review | [PR-60.md](PR-60.md) |
 | #58 | chore | Thêm bộ Lab 3/Lab 4 LIBERO (72 NUnit, 45 System TC) và đồng bộ tài liệu v2.2.0 / DEF-02 | 21/12/2026 | Review | [PR-58.md](PR-58.md) |
 | #57 | fix | Nối "Ghi nhớ đăng nhập" (FR-AUTH-04, DEF-02), đồng bộ SRS với repo (D-20, D-21) và Test Plan 2.3 | 21/12/2026 | Draft | [PR-57.md](PR-57.md) |
 | #56 | test | Bằng chứng kiểm thử theo Test Plan 2.2 (đợt TR-20261221-03), sửa race `template1` (DEF-01), cập nhật SRS DR-09/DR-10 (D-19) | 21/12/2026 | Review | [PR-56.md](PR-56.md) |

@@ -5,14 +5,16 @@
 
 ## Đợt TR-20261230-08 (hiện hành): xử lý toàn bộ lỗi High và Low còn mở (`SYS-DF06`, `CR-36/39/40`, `ST-06/08`, `DOC-04/05`)
 
-Chạy trên PR #60 (nhánh `fix/high-low-open-defects`, tách từ `master` sau `cdd138c`). Người chạy: Antigravity agent & test tay WPF của nhóm. Ngày 30/12/2026.
+Chạy trên **PR #60** (đã pass CI run [`52757799562`](https://github.com/Thu-Huong-k24/LIBERO/actions/runs/52757799562) và merge vào `master` ở `7022979`, tách từ `cdd138c`). Người chạy: Antigravity agent, GitHub Actions CI & test tay WPF của nhóm. Ngày 30/12/2026.
 
 | Nhóm | Passed | Failed | Skipped | Bằng chứng / Ghi chú |
 | --- | ---: | ---: | ---: | --- |
-| API xUnit (Testcontainers PostgreSQL + Mailpit) | 1.795 | 0 | 0 | `TestResults/TR-08/api-tests.trx` (`5m 33s`); gồm test mới cho `#56`, `#57` (`SYS-DF06`), `CR-36`, `CR-39`, `CR-40`, `LIBERO.Contracts v2.3.0` |
-| LogicHarness | 1.855 | 0 | 0 | `dotnet run --project tests/LogicHarness -c Release`: `TỔNG: 1855 đạt, 0 lỗi` (gồm `ApiBookServiceTests` bản sao lẻ, `ST-08`, `ST-06`) |
-| NUnit Lab 3 (`LIBERO.NUnitTests`) | 72 | 0 | 0 | `dotnet test labs/Lab3_Lab4/Lab3_Automation_Test/LIBERO.NUnitTests/LIBERO.NUnitTests.csproj -c Release` (`2s`) |
-| Build `-warnaserror` (Contracts, Api, Api.Tests) & build WPF (`Release`) | – | – | – | 0 warning, 0 error |
+| API xUnit (Testcontainers PostgreSQL + Mailpit — local & CI `backend`) | 1.795 | 0 | 0 | Local `TestResults/TR-08/api-tests.trx` (`5m 33s`) & CI `backend` job `163290790035` (`5m 31s`): **1.795/1.795 Pass**, coverage **95,5% line** (`6.305/6.599`), **84,6% branch** (`1.745/2.062`) cho `LIBERO.Api` (`95,8%`) + `LIBERO.Contracts` (`90,4%`) |
+| LogicHarness (local & CI `client`) | 1.855 | 0 | 0 | Local `dotnet run --project tests/LogicHarness -c Release` & CI `client` job `163290789723` (`logic-harness.log`): `TỔNG: 1855 đạt, 0 lỗi (1855 kiểm tra)` |
+| NUnit Lab 3 (`LIBERO.NUnitTests`) | 72 | 0 | 0 | `dotnet test labs/Lab3_Lab4/Lab3_Automation_Test/LIBERO.NUnitTests/LIBERO.NUnitTests.csproj -c Release`: **72/72 Pass** |
+| Build `-warnaserror` (Contracts, Api, Api.Tests) & build WPF (`Release`) | – | – | – | 0 warning, 0 error (local & CI) |
+| XAML check (`python tools/xaml_check.py src/LIBERO`) | – | – | – | 0 lỗi (9 chú ý) |
+| CI PR Log (`pr-log`) | – | – | – | CI job `163290789452` (`PR-60.md`): pass |
 | Manual WPF (`[Module4 -4]` / `SYS-DF06`, kiểm tra tay `ST-06`, `ST-08`) | Đạt | 0 | 0 | Nhóm chạy tay trực tiếp `LIBERO.exe` kết nối `LIBERO.Api` + PostgreSQL dev-seed ngày 30/12/2026: sửa bản sao lẻ lưu DB (`[Module4 -4]`), tìm kiếm nhanh trên các màn bổ sung (`ST-06`) và cấu hình tham số (`ST-08`) đều đạt |
 
 ### Thay đổi chính và trạng thái defect
@@ -31,8 +33,8 @@ Danh sách đầy đủ: [DEFECT_LIST](DEFECT_LIST.md), 83 mục (**81 Closed**,
 
 ### Kết luận đợt chạy (đối chiếu Test Plan §11)
 
-- **Đạt tiêu chí kết thúc §11:** Không còn lỗi Critical, High hoặc Low mở (chỉ còn 2 mục Medium ngoài phạm vi/tài liệu bổ sung là `SYS-DF07` theo §4.2 và `DOC-06`).
-- Toàn bộ suite tự động đạt 100% (**1.795/1.795 API xUnit**, **1.855/1.855 LogicHarness**, **72/72 NUnit Lab 3**).
+- **Đạt đầy đủ tiêu chí kết thúc §11 và đã merge vào `master` (`7022979` via PR #60):** Không còn lỗi Critical, High hoặc Low mở (0 lỗi High/Low mở; chỉ giữ nguyên 2 mục Medium ngoài phạm vi/tài liệu bổ sung là `SYS-DF07` theo §4.2 và `DOC-06`).
+- Toàn bộ suite tự động và CI đều đạt **100% (0 Failed, 0 Skipped)**: **1.795/1.795 API xUnit**, **1.855/1.855 LogicHarness**, **72/72 NUnit Lab 3**, CI run [`52757799562`](https://github.com/Thu-Huong-k24/LIBERO/actions/runs/52757799562) (`backend`, `client`, `pr-log` xanh).
 - Bộ System Test Lab 4 (`System Test Case.xlsx`): **44 Pass / 1 Fail (`[Module4 -5]` / `SYS-DF07` ngoài phạm vi §4.2) / 0 Untested** trên 45 ca (**100%** Test coverage, **97,78%** Pass coverage); `SYS-DF06` chuyển **Closed**.
 
 ---
