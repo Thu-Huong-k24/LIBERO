@@ -5,7 +5,7 @@
 
 ## Đợt TR-20261230-08 (hiện hành): xử lý toàn bộ lỗi High và Low còn mở (`SYS-DF06`, `CR-36/39/40`, `ST-06/08`, `DOC-04/05`)
 
-Chạy trên nhánh `fix/high-low-open-defects` (tách từ `master` sau `cdd138c`). Người chạy: Antigravity agent, theo yêu cầu của nhóm. Ngày 30/12/2026.
+Chạy trên PR #60 (nhánh `fix/high-low-open-defects`, tách từ `master` sau `cdd138c`). Người chạy: Antigravity agent & test tay WPF của nhóm. Ngày 30/12/2026.
 
 | Nhóm | Passed | Failed | Skipped | Bằng chứng / Ghi chú |
 | --- | ---: | ---: | ---: | --- |
