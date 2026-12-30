@@ -146,7 +146,7 @@ Bản sao ghi nhận hỏng hoặc mất sẽ ngừng lưu hành.
 
 - Lọc theo tên, ISBN, tác giả, thể loại, tình trạng tồn kho.
 - **Xuất CSV** để lấy danh sách sách.
-- Hai nút ở cột *Thao tác*: xem bản sao và sửa sách.
+- Hai nút ở cột *Thao tác*: xem/sửa bản sao lẻ (đổi tình trạng, vị trí kệ, ghi chú) và sửa sách.
 
 **Thêm sách mới:**
 
@@ -196,7 +196,6 @@ Tab **Audit log** ghi các thao tác nhạy cảm (tạo, khóa tài khoản, đ
 
 ## 5. Chức năng chưa hỗ trợ
 
-- Sửa tình trạng hoặc vị trí của **từng bản sao lẻ** khi phần mềm chạy với máy chủ thật.
 - **Nhập/xuất danh mục sách bằng Excel** (`.xlsx`, `.xls`). Hiện chỉ xuất được CSV.
 
 ## 6. Sự cố thường gặp

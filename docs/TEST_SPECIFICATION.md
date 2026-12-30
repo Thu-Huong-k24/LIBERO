@@ -603,13 +603,13 @@ Tại thời điểm lập tài liệu, trong tổng số 112 test case trong TE
 
 - 0 test case Blocked và 0 Failed; module NFR không có test case trong workbook.
 
-Lỗi còn mở (System-DefectLog.md):
+Lỗi còn mở (System-DefectLog.md) tại thời điểm 29/12/2026:
 
-- SYS-DF06 (High): chưa sửa được tình trạng/vị trí bản sao lẻ khi chạy với API thật.
+- SYS-DF06 (High): chưa sửa được tình trạng/vị trí bản sao lẻ khi chạy với API thật. *(Cập nhật 30/12/2026: Đã sửa `#56/#57`, test tự động + test tay WPF đạt, `SYS-DF06` đã chuyển `Closed` — tiêu chí kết thúc §11 đã đạt, xem `TEST_REPORT.md` đợt `TR-20261230-08`.)*
 
 - SYS-DF07 (Medium): chưa có import/export Excel (ngoài phạm vi theo Test Plan mục 4.2).
 
-Test Plan mục 11 yêu cầu không còn lỗi High mở hoặc có chấp thuận ngoại lệ bằng văn bản. Do còn SYS-DF06, tiêu chí kết thúc này **chưa đạt**.
+Test Plan mục 11 yêu cầu không còn lỗi High mở hoặc có chấp thuận ngoại lệ bằng văn bản. (Ở mốc 29/12 do còn `SYS-DF06` nên chưa đạt; từ 30/12 sau khi đóng `SYS-DF06`, tiêu chí kết thúc này đã **đạt**.)
 
 Kết quả thực thi đã có:
 
