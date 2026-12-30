@@ -78,6 +78,8 @@ public static class EndpointAuthorizationMatrix
         new(15, "GET", "api/books/lookup", "/api/books/lookup?isbn=9780000000002", Librarian),
         new(16, "POST", "api/books", "/api/books", Librarian),
         new(17, "PUT", "api/books/{id:int}", $"/api/books/{Missing}", Librarian),
+        new(56, "GET", "api/books/{id:int}/copies", $"/api/books/{Missing}/copies", Librarian),
+        new(57, "PUT", "api/books/copies/{barcode}", "/api/books/copies/KHONGTONTAI", Librarian),
         new(20, "GET", "api/categories", "/api/categories", ReaderOrLibrarian),
         new(50, "GET", "api/books/inventory/stats", "/api/books/inventory/stats", Librarian),
         new(52, "POST", "api/books/{id:int}/cover", $"/api/books/{Missing}/cover", Librarian),

@@ -34,7 +34,7 @@ public sealed class ReservationReminderService(
                 && r.ExpirationDate > now
                 && r.ExpirationDate <= cutoff)
             .OrderBy(r => r.ReservationId)
-            .Select(r => new { r.UserId, r.ReservationCode, r.ExpirationDate, r.User!.FullName, r.User.Email, BookTitle = r.Book!.Title })
+            .Select(r => new { r.UserId, r.ReservationCode, r.Status, r.ExpirationDate, r.User!.FullName, r.User.Email, BookTitle = r.Book!.Title })
             .ToListAsync(ct);
         if (candidates.Count == 0)
             return 0;
@@ -47,7 +47,7 @@ public sealed class ReservationReminderService(
                 .ToListAsync(ct))
             .ToHashSet(StringComparer.Ordinal);
 
-        var added = new List<(int UserId, string Email, string FullName, string ReservationCode, string BookTitle, DateTimeOffset ExpiresAt)>();
+        var added = new List<(int UserId, string Email, string FullName, string ReservationCode, ReservationStatus Status, string BookTitle, DateTimeOffset ExpiresAt)>();
         foreach (var item in candidates)
         {
             if (alreadyNotified.Contains(item.ReservationCode))
@@ -55,17 +55,20 @@ public sealed class ReservationReminderService(
 
             var expiresLocal = item.ExpirationDate.ToOffset(VietnamCalendar.Offset);
             var userId = checked((int)item.UserId);
+            // BR-13: chỉ đơn Confirmed mới nhắc đến quầy nhận sách; đơn Pending còn đang chờ thủ thư xác nhận.
+            var notificationMessage = item.Status == ReservationStatus.Confirmed
+                ? $"Đơn đặt giữ {item.ReservationCode} (\"{item.BookTitle}\") sắp hết hạn lúc {expiresLocal:HH:mm dd/MM/yyyy}. Vui lòng đến quầy nhận sách."
+                : $"Đơn đặt giữ {item.ReservationCode} (\"{item.BookTitle}\") đang chờ xác nhận và sẽ hết hạn lúc {expiresLocal:HH:mm dd/MM/yyyy}.";
             notifications.Add(
                 userId,
                 new NotificationContent(
                     NotificationType.Warning,
                     ReservationExpiringTitle,
-                    NotificationContent.FitMessage(
-                        $"Đơn đặt giữ {item.ReservationCode} (\"{item.BookTitle}\") sắp hết hạn lúc {expiresLocal:HH:mm dd/MM/yyyy}. Vui lòng đến quầy nhận sách."),
+                    NotificationContent.FitMessage(notificationMessage),
                     NotificationTargets.Reservations,
                     TargetRefId: item.ReservationCode));
 
-            added.Add((userId, item.Email, item.FullName, item.ReservationCode, item.BookTitle, item.ExpirationDate));
+            added.Add((userId, item.Email, item.FullName, item.ReservationCode, item.Status, item.BookTitle, item.ExpirationDate));
         }
 
         if (added.Count == 0)
@@ -76,12 +79,17 @@ public sealed class ReservationReminderService(
         foreach (var item in added)
         {
             var expiresLocal = item.ExpiresAt.ToOffset(VietnamCalendar.Offset);
+            var emailBody = item.Status == ReservationStatus.Confirmed
+                ? $"Xin chào {item.FullName},\n\n" +
+                  $"Đơn đặt giữ {item.ReservationCode} cho sách \"{item.BookTitle}\" sẽ hết hạn lúc {expiresLocal:HH:mm dd/MM/yyyy} (giờ Việt Nam).\n" +
+                  "Vui lòng đến quầy thư viện nhận sách trước thời hạn trên."
+                : $"Xin chào {item.FullName},\n\n" +
+                  $"Đơn đặt giữ {item.ReservationCode} cho sách \"{item.BookTitle}\" đang chờ thủ thư xác nhận và sẽ hết hạn lúc {expiresLocal:HH:mm dd/MM/yyyy} (giờ Việt Nam).\n" +
+                  "Vui lòng chờ xác nhận trước khi đến quầy nhận sách hoặc liên hệ thủ thư nếu cần hỗ trợ.";
             await emailSender.TryQueueAsync(item.Email, to => new EmailMessage(
                 to,
                 $"Đơn đặt giữ {item.ReservationCode} sắp hết hạn",
-                $"Xin chào {item.FullName},\n\n" +
-                $"Đơn đặt giữ {item.ReservationCode} cho sách \"{item.BookTitle}\" sẽ hết hạn lúc {expiresLocal:HH:mm dd/MM/yyyy} (giờ Việt Nam).\n" +
-                "Vui lòng đến quầy thư viện nhận sách trước thời hạn trên.",
+                emailBody,
                 item.UserId,
                 $"reservation-expiring:{item.ReservationCode}"), logger, ct);
         }

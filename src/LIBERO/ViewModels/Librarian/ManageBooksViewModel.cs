@@ -44,7 +44,7 @@ public sealed class ManageBooksViewModel : BookFilterPageViewModelBase
         _files = files;
         _toasts = toasts;
         _navigation = navigation;
-        _canEditCopies = canEditCopies ?? books is not ApiBookService;
+        _canEditCopies = canEditCopies ?? true;
 
         AddBookCommand = new RelayCommand(_ => _navigation.Navigate(AppRoute.AddEditBook));
         EditBookCommand = new RelayCommand(parameter =>

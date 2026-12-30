@@ -8,6 +8,7 @@ using LIBERO.Services.Toasts;
 using LIBERO.ViewModels.Admin;
 using LIBERO.ViewModels.Base;
 using LIBERO.ViewModels.Dialogs;
+using LIBERO.ViewModels.Librarian;
 using LIBERO.ViewModels.Reader;
 using LIBERO.ViewModels.Reports;
 using LIBERO.ViewModels.Shell;
@@ -95,6 +96,7 @@ public static class Phase7VmTests
         UserManagement();
         SystemConfig();
         ReportsAndDashboard();
+        TopBarSearchFilters_ST06();
     }
 
     private static void Routes()
@@ -206,8 +208,8 @@ public static class Phase7VmTests
         Check(vm.IsBusinessTab && !vm.CanSearch, "mở ở tab Tham số, ô tìm kiếm chung bị tắt");
         vm.MaxLoansText = "abc"; vm.SaveBusinessCommand.Execute(null); WaitFor(() => vm.HasBusinessError);
         Check(vm.HasBusinessError, "nhập chữ vào số: báo lỗi định dạng");
-        vm.MaxLoansText = "0"; vm.SaveBusinessCommand.Execute(null); WaitFor(() => vm.HasBusinessError && vm.BusinessError.Contains("MaxBooks"));
-        Check(vm.HasBusinessError && MockDataSeed.Settings.MaxActiveLoans == 5, "MaxBooks = 0: báo lỗi và không đổi hệ thống");
+        vm.MaxLoansText = "0"; vm.SaveBusinessCommand.Execute(null); WaitFor(() => vm.HasBusinessError && vm.BusinessError.Contains("1 đến 50"));
+        Check(vm.HasBusinessError && MockDataSeed.Settings.MaxActiveLoans == 5, "MaxBooks = 0: báo lỗi 1 đến 50 và không đổi hệ thống");
         vm.MaxLoansText = "4"; vm.FineRateText = "6.000"; vm.SaveBusinessCommand.Execute(null); WaitFor(() => MockDataSeed.Settings.MaxActiveLoans == 4); WaitIdle(() => vm.IsLoading);
         Check(!vm.HasBusinessError && MockDataSeed.Settings.MaxActiveLoans == 4 && MockDataSeed.Settings.FinePerDay == 6000m, "lưu hợp lệ (chấp nhận dấu chấm ngăn cách nghìn)");
         Check(toasts.Shown.Any(t => t.Kind == ToastKind.Success), "có toast lưu thành công");
@@ -277,6 +279,131 @@ public static class Phase7VmTests
         var d2 = new AdminDashboardViewModel(svc, new FakeSession(), nav);
         d2.GoUsersCommand.Execute(null); d2.GoReportsCommand.Execute(null); d2.GoConfigCommand.Execute(null); d2.GoAuditCommand.Execute(null);
         Check(routes.Select(r => r.Item1).SequenceEqual(new[] { AppRoute.Users, AppRoute.Reports, AppRoute.SystemConfig, AppRoute.SystemConfig }) && (int?)routes[3].Item2 == 2, "thao tác nhanh điều hướng đúng (Audit mở tab 3)");
+    }
+
+    private static void TopBarSearchFilters_ST06()
+    {
+        Group("ST-06 · Ô lọc trên thanh trên cùng cho Dashboard, Báo cáo và Quầy");
+        MockDataSeed.Reset();
+        var toasts = new FakeToasts();
+        var dialogs = new FakeDialogs();
+        var books = new MockBookService();
+        var loans = new MockLoanService();
+        var reservations = new MockReservationService();
+        var reports = new MockReportService();
+
+        // 1. ReaderDashboardViewModel
+        var readerDash = new ReaderDashboardViewModel(books, loans, reservations, new FakeReaderSession(), new FakeNav());
+        WaitIdle(() => readerDash.IsLoading);
+        Check(readerDash.CanSearch, "ReaderDashboard bật ô lọc");
+        var totalDue = readerDash.DueLoans.Count;
+        var totalFeatured = readerDash.FeaturedBooks.Count;
+        Check(totalDue > 0 && totalFeatured > 0, "ReaderDashboard có dữ liệu mẫu trước khi lọc");
+        var dueTitle = readerDash.DueLoans[0].Title;
+        readerDash.ApplySearch(dueTitle[..Math.Min(5, dueTitle.Length)]);
+        Check(readerDash.DueLoans.Count >= 1 && readerDash.DueLoans.All(d => LIBERO.Helpers.TextSearch.MatchesAny(dueTitle[..Math.Min(5, dueTitle.Length)], d.Id, d.Title, d.Author, d.CopyBarcode, d.Loan.Book?.Isbn)),
+            "ReaderDashboard lọc sách cần trả theo từ khóa");
+        readerDash.ApplySearch("zzzz-khong-ton-tai");
+        Check(readerDash.DueLoans.Count == 0 && readerDash.FeaturedBooks.Count == 0 && !readerDash.HasDueLoans && !readerDash.HasFeaturedBooks,
+            "ReaderDashboard không khớp từ khóa → rỗng");
+        readerDash.ApplySearch(string.Empty);
+        Eq(totalDue, readerDash.DueLoans.Count, "ReaderDashboard xóa lọc → khôi phục danh sách");
+        Eq(totalFeatured, readerDash.FeaturedBooks.Count, "ReaderDashboard xóa lọc → khôi phục sách nổi bật");
+
+        // 2. LibrarianDashboardViewModel
+        var libDash = new LibrarianDashboardViewModel(books, loans, reservations, new FakeSession(), new FakeNav());
+        WaitIdle(() => libDash.IsLoading);
+        Check(libDash.CanSearch, "LibrarianDashboard bật ô lọc");
+        var totalLow = libDash.LowStockBooks.Count;
+        Check(totalLow > 0, "LibrarianDashboard có sách sắp hết trước khi lọc");
+        var lowTitle = libDash.LowStockBooks[0].Title;
+        libDash.ApplySearch(lowTitle[..Math.Min(5, lowTitle.Length)]);
+        Check(libDash.LowStockBooks.Count >= 1 && libDash.LowStockBooks.Count <= totalLow, "LibrarianDashboard lọc sách sắp hết");
+        libDash.ApplySearch(string.Empty);
+        Eq(totalLow, libDash.LowStockBooks.Count, "LibrarianDashboard xóa lọc → khôi phục");
+
+        // 3. AdminDashboardViewModel
+        var adminDash = new AdminDashboardViewModel(reports, new FakeSession(), new FakeNav());
+        WaitIdle(() => adminDash.IsLoading);
+        Check(adminDash.CanSearch, "AdminDashboard bật ô lọc");
+        var totalRecent = adminDash.Recent.Count;
+        Check(totalRecent > 0, "AdminDashboard có hoạt động gần đây");
+        var actionKeyword = adminDash.Recent[0].Action;
+        adminDash.ApplySearch(actionKeyword);
+        Check(adminDash.Recent.Count >= 1 && adminDash.Recent.All(r => LIBERO.Helpers.TextSearch.MatchesAny(actionKeyword, r.ShortTimeText, r.Action, r.Target, r.Actor, r.Detail)),
+            "AdminDashboard lọc hoạt động gần đây");
+        adminDash.ApplySearch("zzzz-khong-co");
+        Check(adminDash.Recent.Count == 0 && !adminDash.HasRecent, "AdminDashboard không khớp → HasRecent=false");
+        adminDash.ApplySearch(string.Empty);
+        Eq(totalRecent, adminDash.Recent.Count, "AdminDashboard xóa lọc → khôi phục");
+
+        // 4. ReportsViewModel
+        var rptVm = new ReportsViewModel(reports, new CsvReportExportService(), new FakeFiles(), toasts);
+        WaitIdle(() => rptVm.IsLoading);
+        Check(rptVm.CanSearch, "ReportsViewModel bật ô lọc");
+        var totalTop = rptVm.TopBooks.Count;
+        var topTitle = rptVm.TopBooks[0].Title;
+        rptVm.ApplySearch(topTitle[..Math.Min(5, topTitle.Length)]);
+        Check(rptVm.TopBooks.Count >= 1 && rptVm.TopBooks.All(b => LIBERO.Helpers.TextSearch.MatchesAny(topTitle[..Math.Min(5, topTitle.Length)], b.Title, b.BookId)),
+            "ReportsViewModel lọc bảng Top sách");
+        rptVm.ApplySearch(string.Empty);
+        Eq(totalTop, rptVm.TopBooks.Count, "ReportsViewModel xóa lọc → khôi phục TopBooks");
+
+        // 5. DeskViewModel (3 tab: Mượn, Trả, Đặt giữ)
+        var desk = new DeskViewModel(loans, books, reservations, dialogs, toasts, 0);
+        Check(desk.CanSearch, "DeskViewModel bật ô lọc");
+        desk.Borrow.MemberCode = "22520212";
+        desk.Borrow.VerifyMemberCommand.Execute(null);
+        WaitFor(() => desk.Borrow.IsEligible);
+        var b1Copy = MockDataSeed.Books.First(b => b.Id == "B001").Copies.First(c => c.Status == CopyStatus.Available);
+        var b2Copy = MockDataSeed.Books.First(b => b.Id == "B002").Copies.First(c => c.Status == CopyStatus.Available);
+        desk.Borrow.BookCode = b1Copy.Barcode;
+        desk.Borrow.AddBookCommand.Execute(null);
+        WaitFor(() => desk.Borrow.Cart.Count == 1);
+        desk.Borrow.BookCode = b2Copy.Barcode;
+        desk.Borrow.AddBookCommand.Execute(null);
+        WaitFor(() => desk.Borrow.Cart.Count == 2);
+        desk.ApplySearch(b1Copy.Barcode);
+        Eq(1, desk.Borrow.VisibleCart.Count, "Tab Mượn: lọc VisibleCart theo mã vạch mà giữ nguyên Cart");
+        Eq(2, desk.Borrow.Cart.Count, "Tab Mượn: Cart gốc vẫn đủ 2 cuốn để lập phiếu");
+        desk.ApplySearch(string.Empty);
+        Eq(2, desk.Borrow.VisibleCart.Count, "Tab Mượn: xóa lọc hiện đủ 2 cuốn");
+
+        desk.SelectedTab = 1;
+        var borrowedLoan = MockDataSeed.Loans.First(l => l.Status != LoanStatus.Returned);
+        desk.Return.ScanCode = borrowedLoan.CopyBarcode;
+        desk.Return.ScanCommand.Execute(null);
+        WaitFor(() => desk.Return.Candidates.Count == 1);
+        desk.ApplySearch("zzzz-khong-khop");
+        Eq(0, desk.Return.VisibleCandidates.Count, "Tab Trả: lọc VisibleCandidates không khớp");
+        desk.ApplySearch(borrowedLoan.CopyBarcode);
+        Eq(1, desk.Return.VisibleCandidates.Count, "Tab Trả: lọc VisibleCandidates khớp mã vạch");
+
+        string? pushed = null;
+        desk.SearchTextPushed += t => pushed = t;
+        desk.SelectedTab = 2;
+        WaitIdle(() => desk.Queue.IsLoading);
+        var queueCount = desk.Queue.Rows.Count;
+        Check(queueCount > 0, "Tab Đặt giữ có dữ liệu");
+        desk.Queue.Keyword = desk.Queue.Rows[0].Id;
+        WaitIdle(() => desk.Queue.IsLoading);
+        Eq(desk.Queue.Rows[0].Id, pushed, "Tab Đặt giữ: gõ ở ô nội dung đẩy lên thanh tìm kiếm trên cùng");
+        desk.ApplySearch(string.Empty);
+        WaitIdle(() => desk.Queue.IsLoading);
+        Eq(queueCount, desk.Queue.Rows.Count, "Tab Đặt giữ: xóa lọc từ thanh trên cùng khôi phục hàng đợi");
+    }
+
+    private sealed class FakeReaderSession : ISessionContext
+    {
+        public UserRole CurrentRole => UserRole.Reader;
+        public string UserId => "22520001";
+        public string DisplayName => "Lê Minh Anh";
+        public string Initials => "LA";
+        public string RoleDisplayName => "Độc giả";
+        public event EventHandler? SessionChanged { add { } remove { } }
+        public bool IsSignedIn => true;
+        public void SignIn(LIBERO.Services.Auth.AuthenticatedUser user) { }
+        public void SignOut() { }
     }
 
     internal sealed class FakeFiles : IFileDialogService

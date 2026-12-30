@@ -295,9 +295,8 @@ WHERE r.user_id = (SELECT user_id FROM users WHERE user_code = '22520001')
 
 Các phần dưới đây **không** nằm trong luồng nghiệm thu M1–M5 (hoặc chưa có endpoint):
 
-- **Đã triển khai sau M1–M5:** Quên mật khẩu / OTP (`BE-104`), Tải ảnh bìa sách (`BE-210`), Báo cáo & 3 Dashboard (`BE-307`), Chuông thông báo & Giờ mở cửa công khai (`BE-111`, `BE-110`), Đánh giá sách (`BE-208`) có kịch bản nghiệm thu ở mục **Mở rộng sau M1–M5** phía trên.
+- **Đã triển khai sau M1–M5:** Quên mật khẩu / OTP (`BE-104`), Tải ảnh bìa sách (`BE-210`), Báo cáo & 3 Dashboard (`BE-307`), Chuông thông báo & Giờ mở cửa công khai (`BE-111`, `BE-110`), Đánh giá sách (`BE-208`), Sửa bản sao lẻ trong hộp thoại Quản lý bản sao (`#56`/`#57`, `SYS-DF06` đã đóng ở `[Module4 -4]`) có kịch bản nghiệm thu ở mục **Mở rộng sau M1–M5** phía trên và `System Test Case.xlsx`.
 - **Chưa có endpoint / ngoài phạm vi hiện tại:**
-  - Sửa bản sao lẻ (đổi tình trạng, vị trí) trong hộp thoại Quản lý bản sao — đã khóa ở chế độ API (PR #48).
   - Import/export Excel qua API (FR-BOOK-06, FR-BOOK-07, BR-23), xuất báo cáo PDF/Excel (FR-RPT-05), chế độ Kiosk.
   - In phiếu mượn và biên nhận (FR-DESK-03, FR-DESK-07): client chưa có chức năng in.
 

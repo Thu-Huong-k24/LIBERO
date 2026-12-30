@@ -374,13 +374,19 @@ public class CirculationJobsTests(PostgresFixture postgres) : IAsyncLifetime
         {
             var notifs = await db.Notifications.ToListAsync();
             Assert.Equal(2, notifs.Count);
-            Assert.Contains(notifs, n => n.TargetRefId == pendingCode);
-            Assert.Contains(notifs, n => n.TargetRefId == confirmedCode);
+            var pendingNotif = Assert.Single(notifs, n => n.TargetRefId == pendingCode);
+            var confirmedNotif = Assert.Single(notifs, n => n.TargetRefId == confirmedCode);
+            Assert.Contains("chờ xác nhận", pendingNotif.Message);
+            Assert.DoesNotContain("đến quầy nhận sách", pendingNotif.Message);
+            Assert.Contains("đến quầy nhận sách", confirmedNotif.Message);
 
             var emails = await db.EmailOutbox.ToListAsync();
             Assert.Equal(2, emails.Count);
-            Assert.Contains(emails, e => e.DedupeKey == $"reservation-expiring:{pendingCode}");
-            Assert.Contains(emails, e => e.DedupeKey == $"reservation-expiring:{confirmedCode}");
+            var pendingEmail = Assert.Single(emails, e => e.DedupeKey == $"reservation-expiring:{pendingCode}");
+            var confirmedEmail = Assert.Single(emails, e => e.DedupeKey == $"reservation-expiring:{confirmedCode}");
+            Assert.Contains("chờ thủ thư xác nhận", pendingEmail.Body);
+            Assert.DoesNotContain("đến quầy thư viện nhận sách", pendingEmail.Body);
+            Assert.Contains("đến quầy thư viện nhận sách", confirmedEmail.Body);
         }
     }
 

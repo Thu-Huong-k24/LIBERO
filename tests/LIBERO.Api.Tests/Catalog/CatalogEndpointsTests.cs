@@ -1665,6 +1665,168 @@ public class CatalogEndpointsTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Equal(1, stats.LostCopies);
     }
 
+    // ================= GET /api/books/{id}/copies (#56) & PUT /api/books/copies/{barcode} (#57) — SYS-DF06 =================
+
+    [Fact]
+    public async Task SYS_DF06_GetBookCopies_Returns404ForMissingBook_AndReturnsOrderedCopiesWithShelfLocationFallback()
+    {
+        var librarian = _factory.CreateClient().AsRole(UserRole.Librarian, _librarianId);
+        Assert.Equal(HttpStatusCode.NotFound, (await librarian.GetAsync("/api/books/999999/copies")).StatusCode);
+
+        long bookId;
+        await using (var db = PostgresFixture.NewContext(_connectionString))
+        {
+            var author = new Author { AuthorName = "TG Bản sao" };
+            var book = new Book
+            {
+                Title = "Sách có nhiều bản sao",
+                Isbn = "978-604-9-55555-1",
+                CategoryId = _cnttCategory.CategoryId,
+                ShelfLocation = "Tầng 1 · A3",
+                Price = 100_000m,
+                TotalCopies = 2,
+                AvailableCopies = 2,
+                IsActive = true,
+                SearchText = TextNormalizer.BuildBookSearchText("Sách có nhiều bản sao", "978-604-9-55555-1", author.AuthorName, null)
+            };
+            book.BookAuthors.Add(new BookAuthor { Author = author, AuthorOrder = 1 });
+            book.Copies.AddRange(
+            [
+                new BookCopy { Barcode = "LB-COPY-01", ConditionStatus = CopyCondition.Good, Status = CopyStatus.Available },
+                new BookCopy { Barcode = "LB-COPY-02", ConditionStatus = CopyCondition.Damaged, Status = CopyStatus.Withdrawn, FloorLabel = "Kho", ShelfLabel = "K1", Notes = "Rách bìa" }
+            ]);
+            db.Books.Add(book);
+            await db.SaveChangesAsync();
+            bookId = book.BookId;
+        }
+
+        var response = await librarian.GetAsync($"/api/books/{bookId}/copies");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var copies = await response.Content.ReadFromJsonAsync<BookCopyDto[]>(Web);
+        Assert.NotNull(copies);
+        Assert.Equal(2, copies.Length);
+        Assert.Equal("LB-COPY-01", copies[0].Barcode);
+        Assert.Equal("Tầng 1 · A3", copies[0].ShelfLocation);
+        Assert.Null(copies[0].Notes);
+        Assert.Equal("LB-COPY-02", copies[1].Barcode);
+        Assert.Equal("Kho · K1", copies[1].ShelfLocation);
+        Assert.Equal("Rách bìa", copies[1].Notes);
+    }
+
+    [Fact]
+    public async Task SYS_DF06_BR_09_BR_18_BR_36_UpdateBookCopy_UpdatesLocationConditionStockAndAudits()
+    {
+        var librarian = _factory.CreateClient().AsRole(UserRole.Librarian, _librarianId);
+
+        long bookId;
+        await using (var db = PostgresFixture.NewContext(_connectionString))
+        {
+            var author = new Author { AuthorName = "TG Sửa bản sao" };
+            var book = new Book
+            {
+                Title = "Sách sửa bản sao",
+                Isbn = "978-604-9-55555-2",
+                CategoryId = _cnttCategory.CategoryId,
+                ShelfLocation = "Tầng 1 · A1",
+                Price = 150_000m,
+                TotalCopies = 3,
+                AvailableCopies = 1,
+                IsActive = true,
+                SearchText = TextNormalizer.BuildBookSearchText("Sách sửa bản sao", "978-604-9-55555-2", author.AuthorName, null)
+            };
+            book.BookAuthors.Add(new BookAuthor { Author = author, AuthorOrder = 1 });
+            book.Copies.AddRange(
+            [
+                new BookCopy { Barcode = "LB-EDIT-01", ConditionStatus = CopyCondition.Good, Status = CopyStatus.Available },
+                new BookCopy { Barcode = "LB-EDIT-02", ConditionStatus = CopyCondition.Good, Status = CopyStatus.Borrowed },
+                new BookCopy { Barcode = "LB-EDIT-03", ConditionStatus = CopyCondition.Good, Status = CopyStatus.Reserved }
+            ]);
+            db.Books.Add(book);
+            await db.SaveChangesAsync();
+            bookId = book.BookId;
+        }
+
+        // 1. Đổi vị trí + ghi chú
+        var locRes = await librarian.PutAsJsonAsync("/api/books/copies/lb-edit-01", new UpdateBookCopyRequest
+        {
+            ShelfLocation = "Tầng 2 · B4",
+            Notes = "Chuyển kệ mới"
+        }, Web);
+        Assert.Equal(HttpStatusCode.OK, locRes.StatusCode);
+        var locDto = await locRes.Content.ReadFromJsonAsync<BookCopyDto>(Web);
+        Assert.NotNull(locDto);
+        Assert.Equal("Tầng 2 · B4", locDto.ShelfLocation);
+        Assert.Equal("Chuyển kệ mới", locDto.Notes);
+
+        // 2. Báo hỏng thiếu ghi chú -> 400
+        var missingNote = await librarian.PutAsJsonAsync("/api/books/copies/LB-EDIT-01", new UpdateBookCopyRequest
+        {
+            ConditionStatus = CopyCondition.Damaged,
+            Notes = "  "
+        }, Web);
+        Assert.Equal(HttpStatusCode.BadRequest, missingNote.StatusCode);
+        var missingErr = await missingNote.Content.ReadFromJsonAsync<ApiError>(Web);
+        Assert.True(missingErr?.FieldErrors?.ContainsKey("Notes"));
+
+        // 3. Báo hỏng có lý do -> Withdrawn + giảm AvailableCopies từ 1 về 0
+        var dmgRes = await librarian.PutAsJsonAsync("/api/books/copies/LB-EDIT-01", new UpdateBookCopyRequest
+        {
+            ConditionStatus = CopyCondition.Damaged,
+            Notes = "Bung gáy sách"
+        }, Web);
+        Assert.Equal(HttpStatusCode.OK, dmgRes.StatusCode);
+        var dmgDto = await dmgRes.Content.ReadFromJsonAsync<BookCopyDto>(Web);
+        Assert.Equal(CopyStatus.Withdrawn, dmgDto!.Status);
+        Assert.Equal(CopyCondition.Damaged, dmgDto.ConditionStatus);
+        Assert.Equal("Bung gáy sách", dmgDto.Notes);
+
+        await using (var db = PostgresFixture.NewContext(_connectionString))
+        {
+            Assert.Equal(0, (await db.Books.SingleAsync(b => b.BookId == bookId)).AvailableCopies);
+        }
+
+        // 4. Khôi phục về Tốt -> Available + tăng AvailableCopies về 1 + xóa ghi chú
+        var restoreRes = await librarian.PutAsJsonAsync("/api/books/copies/LB-EDIT-01", new UpdateBookCopyRequest
+        {
+            ConditionStatus = CopyCondition.Good,
+            Notes = ""
+        }, Web);
+        Assert.Equal(HttpStatusCode.OK, restoreRes.StatusCode);
+        var restoredDto = await restoreRes.Content.ReadFromJsonAsync<BookCopyDto>(Web);
+        Assert.Equal(CopyStatus.Available, restoredDto!.Status);
+        Assert.Equal(CopyCondition.Good, restoredDto.ConditionStatus);
+        Assert.Null(restoredDto.Notes);
+
+        // 5. Không đổi tình trạng bản đang Borrowed hoặc Reserved -> 409 COPY_NOT_AVAILABLE
+        foreach (var blockedBarcode in new[] { "LB-EDIT-02", "LB-EDIT-03" })
+        {
+            var conflictRes = await librarian.PutAsJsonAsync($"/api/books/copies/{blockedBarcode}", new UpdateBookCopyRequest
+            {
+                ConditionStatus = CopyCondition.Lost,
+                Notes = "Mất"
+            }, Web);
+            Assert.Equal(HttpStatusCode.Conflict, conflictRes.StatusCode);
+            var conflictErr = await conflictRes.Content.ReadFromJsonAsync<ApiError>(Web);
+            Assert.Equal(ApiErrorCodes.CopyNotAvailable, conflictErr?.Code);
+        }
+
+        // 6. Barcode không tồn tại -> 404; request rỗng -> 400
+        Assert.Equal(HttpStatusCode.NotFound, (await librarian.PutAsJsonAsync("/api/books/copies/KHONG-TON-TAI", new UpdateBookCopyRequest
+        {
+            ShelfLocation = "K1"
+        }, Web)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await librarian.PutAsJsonAsync("/api/books/copies/LB-EDIT-01", new UpdateBookCopyRequest(), Web)).StatusCode);
+
+        await using (var db = PostgresFixture.NewContext(_connectionString))
+        {
+            Assert.Equal(1, (await db.Books.SingleAsync(b => b.BookId == bookId)).AvailableCopies);
+            var audits = await db.AuditLogs.AsNoTracking()
+                .Where(a => a.Action == AuditActions.CopyUpdated && a.EntityId == "LB-EDIT-01")
+                .ToListAsync();
+            Assert.Equal(3, audits.Count);
+        }
+    }
+
     private static CreateBookRequest NewCreateRequest(
         string isbn,
         string startBarcode,

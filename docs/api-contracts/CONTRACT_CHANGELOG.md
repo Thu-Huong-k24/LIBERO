@@ -1,5 +1,14 @@
 # LIBERO.Contracts — Changelog
 
+## v2.3.0 (30/12/2026) — sửa lỗi SYS-DF06 (quản lý bản sao lẻ qua API)
+
+- **Additive:**
+  - Thêm `UpdateBookCopyRequest` (`ConditionStatus?`, `ShelfLocation?`, `Notes?`) phục vụ endpoint `PUT /api/books/copies/{barcode}` (#57) và `GET /api/books/{id}/copies` (#56).
+  - Bổ sung `string? ShelfLocation` và `string? Notes` (không bắt buộc) vào `BookCopyDto`.
+  - Bổ sung hằng `ValidationLimits.CopyNotesMaxLength = 500`.
+  - Không phá caller cũ.
+- Cập nhật `<Version>` trong `LIBERO.Contracts.csproj` và `ContractVersion.Current` thành `2.3.0`.
+
 ## v2.2.0 (12/12/2026) — sửa lỗi M5-06 (xóa App Password SMTP)
 
 - **Additive:** Thêm `bool ClearAppPassword` (mặc định `false`) vào `UpdateSmtpSettingsRequest` để phân biệt giữ mật khẩu cũ (`AppPassword = null/""`, `ClearAppPassword = false`) với chủ động xóa mật khẩu đã lưu (`ClearAppPassword = true`). Không phá caller cũ.

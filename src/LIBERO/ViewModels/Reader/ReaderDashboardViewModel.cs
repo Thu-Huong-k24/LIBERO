@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows.Input;
 using LIBERO.Controls;
 using LIBERO.Data.Mock;
+using LIBERO.Helpers;
 using LIBERO.Models;
 using LIBERO.Services.Data;
 using LIBERO.Services.Navigation;
@@ -27,6 +28,9 @@ public sealed class ReaderDashboardViewModel : AsyncPageViewModelBase
     private readonly INavigationService _navigation;
 
     private string _heroKeyword = string.Empty;
+    private string _searchKeyword = string.Empty;
+    private List<LoanRowViewModel> _allDueLoans = new();
+    private List<Book> _allFeaturedBooks = new();
     private int _activeLoans;
     private int _maxLoans = LoanPolicy.MaxActiveLoans;
     private int _dueSoon;
@@ -77,6 +81,17 @@ public sealed class ReaderDashboardViewModel : AsyncPageViewModelBase
         });
 
         StartLoad();
+    }
+
+    public override string SearchPlaceholder => "Lọc sách cần trả hoặc sách nổi bật...";
+    public override bool CanSearch => true;
+    public override string InitialSearchText => _searchKeyword;
+    public override void ApplySearch(string text)
+    {
+        text ??= string.Empty;
+        if (_searchKeyword == text) return;
+        _searchKeyword = text;
+        ApplyFilter();
     }
 
     public IReadOnlyList<string> PopularKeywords { get; } = new[] { "Algorithms", "Machine learning", "Kinh tế vi mô" };
@@ -142,17 +157,9 @@ public sealed class ReaderDashboardViewModel : AsyncPageViewModelBase
         _overdue = rows.Count(r => r.IsOverdue);
         _activeReservations = reservationsTask.Result.ValueOrThrow().Count(r => r.IsActive);
 
-        DueLoans.Clear();
-        foreach (var row in rows.Take(5))
-        {
-            DueLoans.Add(row);
-        }
-
-        FeaturedBooks.Clear();
-        foreach (var book in featuredTask.Result.ValueOrThrow())
-        {
-            FeaturedBooks.Add(book);
-        }
+        _allDueLoans = rows;
+        _allFeaturedBooks = featuredTask.Result.ValueOrThrow().ToList();
+        ApplyFilter();
 
         OnPropertyChanged(nameof(ActiveLoansText));
         OnPropertyChanged(nameof(DueSoonText));
@@ -160,6 +167,25 @@ public sealed class ReaderDashboardViewModel : AsyncPageViewModelBase
         OnPropertyChanged(nameof(ActiveReservationsText));
         OnPropertyChanged(nameof(DueSoonTone));
         OnPropertyChanged(nameof(OverdueTone));
+    }
+
+    private void ApplyFilter()
+    {
+        var dueSource = string.IsNullOrWhiteSpace(_searchKeyword)
+            ? _allDueLoans.Take(5)
+            : _allDueLoans.Where(r => TextSearch.MatchesAny(_searchKeyword, r.Id, r.Title, r.Author, r.CopyBarcode, r.Loan.Book?.Isbn));
+        DueLoans.Clear();
+        foreach (var row in dueSource)
+        {
+            DueLoans.Add(row);
+        }
+
+        FeaturedBooks.Clear();
+        foreach (var book in _allFeaturedBooks.Where(b => TextSearch.MatchesAny(_searchKeyword, b.Title, b.Author, b.Isbn, b.CallNumber, b.Category)))
+        {
+            FeaturedBooks.Add(book);
+        }
+
         OnPropertyChanged(nameof(HasDueLoans));
         OnPropertyChanged(nameof(HasFeaturedBooks));
     }

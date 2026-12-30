@@ -34,6 +34,7 @@ using ContractRole = LIBERO.Contracts.Users.UserRole;
 using CreateBookRequest = LIBERO.Contracts.Books.CreateBookRequest;
 using InventoryStatsDto = LIBERO.Contracts.Books.InventoryStatsDto;
 using UiRole = LIBERO.Models.UserRole;
+using UpdateBookCopyRequest = LIBERO.Contracts.Books.UpdateBookCopyRequest;
 using UpdateBookRequest = LIBERO.Contracts.Books.UpdateBookRequest;
 using V = LIBERO.LogicTests.Phase7VmTests;
 
@@ -68,7 +69,7 @@ public static class ApiBookServiceTests
         AddEditBookViewModelRejectsBadIsbnAndPrice();
         UploadCoverMappingAndErrors();
         AddEditBookCoverFlowWithApiBookService();
-        CopyDialogReadOnlyWhenApiEnabled();
+        CopyEndpointsAndDialogWithApiBookService();
     }
 
     // ---------- Hỗ trợ ----------
@@ -752,12 +753,19 @@ public static class ApiBookServiceTests
             cancelledDetail = true;
         }
 
-        Check(cancelledSearch && cancelledDetail, "hủy chủ động GetBooksAsync và GetBookAsync đều ném OperationCanceledException");
-        Eq(0, toasts.Shown.Count, "hủy chủ động không bắn toast lỗi");
+        var cancelledCopies = false;
+        try
+        {
+            Await(svc.GetCopiesAsync("42", cts.Token));
+        }
+        catch (OperationCanceledException)
+        {
+            cancelledCopies = true;
+        }
 
-        stub.Requests.Clear();
-        Check(Await(svc.GetCopiesAsync("B001")).Success, "GetCopiesAsync vẫn ủy quyền fallback thành công");
-        Eq(0, stub.Requests.Count, "hàm fallback bản sao lẻ không gửi HTTP request sai");
+        Check(cancelledSearch && cancelledDetail && cancelledCopies,
+            "hủy chủ động GetBooksAsync, GetBookAsync và GetCopiesAsync đều ném OperationCanceledException");
+        Eq(0, toasts.Shown.Count, "hủy chủ động không bắn toast lỗi");
     }
 
     private static void DashboardBooksMappingErrorsAndViewModels()
@@ -1843,91 +1851,135 @@ public static class ApiBookServiceTests
         public void CancelActive() { }
     }
 
-    private static void CopyDialogReadOnlyWhenApiEnabled()
+    private static void CopyEndpointsAndDialogWithApiBookService()
     {
-        Group("Ngày 12 · Khóa/ẩn thao tác sửa bản sao lẻ khi bật Api:UseBooks / Api:UseCatalog");
+        Group("SYS-DF06 · ApiBookService & BookCopiesDialogViewModel quản lý bản sao lẻ qua API");
         MockDataSeed.Reset();
+
+        var copy1 = new BookCopyDto
+        {
+            BookCopyId = 101,
+            BookId = 42,
+            Barcode = "LB-API-01",
+            ConditionStatus = ContractCopyCondition.Good,
+            Status = ContractCopyStatus.Available,
+            ShelfLocation = "Tầng 1 · A1",
+            Notes = null
+        };
+        var copy2 = new BookCopyDto
+        {
+            BookCopyId = 102,
+            BookId = 42,
+            Barcode = "LB-API-02",
+            ConditionStatus = ContractCopyCondition.Good,
+            Status = ContractCopyStatus.Borrowed,
+            ShelfLocation = "Tầng 1 · A1",
+            Notes = null
+        };
+        var copies = new List<BookCopyDto> { copy1, copy2 };
 
         var (apiBooks, _, _, toasts, stub) = NewService(req =>
         {
-            if (req.RequestUri!.AbsolutePath == "/api/categories")
+            if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/api/categories")
                 return Task.FromResult(JsonResponse(HttpStatusCode.OK, SampleCategories()));
-            if (req.RequestUri.AbsolutePath == "/api/books/inventory/stats")
+            if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/api/books/inventory/stats")
                 return Task.FromResult(JsonResponse(HttpStatusCode.OK, new InventoryStatsDto
                 {
-                    TotalCopies = 4,
-                    AvailableCopies = 2,
-                    BorrowedOrReservedCopies = 2,
+                    TotalCopies = 2,
+                    AvailableCopies = 1,
+                    BorrowedOrReservedCopies = 1,
                     DamagedCopies = 0,
                     LostCopies = 0
                 }));
+            if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/api/books/42/copies")
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, copies));
+            if (req.Method == HttpMethod.Put && req.RequestUri!.AbsolutePath == "/api/books/copies/LB-API-01")
+            {
+                var body = JsonSerializer.Deserialize<UpdateBookCopyRequest>(stubLastBody(req), Web)!;
+                var current = copies[0];
+                var nextCond = body.ConditionStatus ?? current.ConditionStatus;
+                var nextStatus = nextCond is ContractCopyCondition.Damaged or ContractCopyCondition.Lost
+                    ? ContractCopyStatus.Withdrawn
+                    : ContractCopyStatus.Available;
+                copies[0] = new BookCopyDto
+                {
+                    BookCopyId = current.BookCopyId,
+                    BookId = current.BookId,
+                    Barcode = current.Barcode,
+                    ConditionStatus = nextCond,
+                    Status = nextStatus,
+                    ShelfLocation = body.ShelfLocation ?? current.ShelfLocation,
+                    Notes = body.Notes is null ? current.Notes : (string.IsNullOrWhiteSpace(body.Notes) ? null : body.Notes.Trim())
+                };
+                return Task.FromResult(JsonResponse(HttpStatusCode.OK, copies[0]));
+            }
+            if (req.Method == HttpMethod.Put && req.RequestUri!.AbsolutePath == "/api/books/copies/LB-API-02")
+            {
+                return Task.FromResult(JsonResponse(HttpStatusCode.Conflict, new ApiError
+                {
+                    Status = 409,
+                    Code = ApiErrorCodes.CopyNotAvailable,
+                    Message = "Bản sao đang được mượn. Hãy xử lý khi độc giả trả sách."
+                }));
+            }
             return Task.FromResult(JsonResponse(HttpStatusCode.OK, new ContractPagedBooks
             {
-                Items = [SampleBookDto(id: 42, title: "Sách API", totalCopies: 4, availableCopies: 2)],
+                Items = [SampleBookDto(id: 42, title: "Sách API", totalCopies: 2, availableCopies: 1)],
                 Page = 1, PageSize = 8, TotalCount = 1
             }));
         });
 
-        // 1. ApiBookService chặn SetCopyConditionAsync / UpdateCopyAsync không gọi mock làm lệch dữ liệu mẫu.
-        var mockAvailableCopy = MockDataSeed.Books.SelectMany(b => b.Copies).First(c => c.Status == CopyStatus.Available);
-        var oldLoc = mockAvailableCopy.Location;
-        var oldStatus = mockAvailableCopy.Status;
-        var updRes = Await(apiBooks.UpdateCopyAsync(mockAvailableCopy.Barcode, "Kệ Giả", "ghi chú"));
-        var condRes = Await(apiBooks.SetCopyConditionAsync(mockAvailableCopy.Barcode, CopyCondition.Lost, "mất giả"));
-        Check(!updRes.Success && !condRes.Success, "ApiBookService từ chối UpdateCopyAsync và SetCopyConditionAsync");
-        Eq(oldLoc, mockAvailableCopy.Location, "vị trí bản sao mock không bị sửa");
-        Eq(oldStatus, mockAvailableCopy.Status, "trạng thái bản sao mock không bị sửa");
-        Eq(0, stub.Requests.Count, "không gửi HTTP request sai");
+        static string stubLastBody(HttpRequestMessage req) => req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
 
-        // 2. BookCopiesDialogViewModel với ApiBookService: khóa chỉnh sửa, hiện thông báo, không gọi mock.
-        var apiBook = new Book { Id = "42", Title = "Sách API", Author = "TG", Isbn = "978-1", Category = "CNTT", TotalCopies = 4, AvailableCopies = 2 };
-        var apiDlg = new BookCopiesDialogViewModel(apiBooks, toasts, apiBook);
-        V.WaitFor(() => apiDlg.Summary.Length > 0);
-        Check(!apiDlg.CanEditCopies && apiDlg.IsReadOnly && !string.IsNullOrWhiteSpace(apiDlg.ReadOnlyNotice),
-            "hộp thoại dùng ApiBookService ở chế độ chỉ đọc kèm thông báo rõ ràng");
-        Check(!apiDlg.HasRows && apiDlg.Summary.Contains("4 bản") && apiDlg.Summary.Contains("2 sẵn sàng"),
-            "Summary giữ đúng số liệu đầu sách từ API thay vì 0 bản của mock");
-        var dummyRow = new CopyRowViewModel(new BookCopy { Barcode = mockAvailableCopy.Barcode, BookId = "B001" }, canEdit: false);
-        Check(!apiDlg.SaveLocationCommand.CanExecute(dummyRow)
-            && !apiDlg.MarkDamagedCommand.CanExecute(dummyRow)
-            && !apiDlg.MarkLostCommand.CanExecute(dummyRow)
-            && !apiDlg.RestoreCommand.CanExecute(dummyRow),
-            "tất cả lệnh sửa bản sao đều CanExecute=false");
+        // 1. GetCopiesAsync gọi GET /api/books/42/copies và ánh xạ đủ ShelfLocation, Notes.
+        var listRes = Await(apiBooks.GetCopiesAsync("42"));
+        Check(listRes.Success && listRes.Value!.Count == 2, "GetCopiesAsync tải đủ 2 bản sao từ API");
+        Eq("Tầng 1 · A1", listRes.Value![0].Location, "ánh xạ ShelfLocation → Location");
+        Check(!Await(apiBooks.GetCopiesAsync("khong-phai-so")).Success, "mã sách không hợp lệ bị chặn ở adapter");
 
-        // 3. Khi có dòng bản sao nhưng cờ Api:UseBooks / Api:UseCatalog bật (canEditCopies: false):
-        //    từng dòng đều khóa chỉnh sửa (IsReadOnly=true, CanMarkProblem=false, CanRestore=false) và lệnh không chạy.
-        var mockBook = MockDataSeed.Books.First(b => b.Id == "B001");
-        var mockBooks = new MockBookService();
-        var flagOff = ApiOptions.Load(null);
-        var flagUseBooks = ApiOptions.Load(null, n => n == "Api__UseBooks" ? "true" : null);
-        var flagUseCatalog = ApiOptions.Load(null, n => n == "Api__UseCatalog" ? "true" : null);
+        // 2. Client chặn thiếu lý do khi báo hỏng/mất và thiếu vị trí khi sửa vị trí.
+        var emptyReason = Await(apiBooks.SetCopyConditionAsync("LB-API-01", CopyCondition.Damaged, "  "));
+        var emptyLoc = Await(apiBooks.UpdateCopyAsync("LB-API-01", " ", ""));
+        Check(!emptyReason.Success && !emptyLoc.Success, "adapter chặn thiếu lý do và thiếu vị trí trước khi gửi HTTP");
 
-        Check(!(flagOff.UseCatalog || flagOff.UseBooks), "tắt cả hai cờ → cho phép sửa bản sao trên mock");
-        Check(flagUseBooks.UseCatalog || flagUseBooks.UseBooks, "bật Api:UseBooks → khóa sửa bản sao");
-        Check(flagUseCatalog.UseCatalog || flagUseCatalog.UseBooks, "bật Api:UseCatalog → khóa sửa bản sao");
-
-        var lockedDlg = new BookCopiesDialogViewModel(mockBooks, toasts, mockBook, canEditCopies: !(flagUseBooks.UseCatalog || flagUseBooks.UseBooks));
-        V.WaitFor(() => lockedDlg.Rows.Count > 0);
-        Check(!lockedDlg.CanEditCopies && lockedDlg.IsReadOnly, "hộp thoại khóa chỉnh sửa khi bật cờ API");
-        Check(lockedDlg.Rows.All(r => !r.CanEdit && r.IsReadOnly && !r.CanChangeCondition && !r.CanMarkProblem && !r.CanRestore),
-            "mọi dòng bản sao đều ẩn nút sửa/hỏng/mất/khôi phục và khóa ô nhập");
-        var rowToTry = lockedDlg.Rows.First(r => r.Status == CopyStatus.Available);
-        var beforeLoc = rowToTry.Location;
-        rowToTry.Location = "Sửa Thử";
-        lockedDlg.SaveLocationCommand.Execute(rowToTry);
-        lockedDlg.MarkDamagedCommand.Execute(rowToTry);
-        Thread.Sleep(200);
-        Eq(beforeLoc, MockDataSeed.FindCopy(rowToTry.Barcode)!.Copy.Location, "SaveLocationCommand không gọi dịch vụ khi bị khóa");
-        Eq(CopyStatus.Available, MockDataSeed.FindCopy(rowToTry.Barcode)!.Copy.Status, "MarkDamagedCommand không gọi dịch vụ khi bị khóa");
-
-        // 4. ManageBooksViewModel truyền đúng quyền chỉnh sửa từ dịch vụ/cờ vào BookCopiesDialogViewModel.
+        // 3. BookCopiesDialogViewModel + ManageBooksViewModel bật chỉnh sửa qua API thật.
+        var apiBook = new Book { Id = "42", Title = "Sách API", Author = "TG", Isbn = "978-1", Category = "CNTT", TotalCopies = 2, AvailableCopies = 1 };
         var dialogs = new RecordingDialogs();
         var manageApi = new ManageBooksViewModel(apiBooks, new CsvBookExportService(), new V.FakeFiles(), toasts, new V.FakeNav(), dialogs);
         V.WaitFor(() => !manageApi.IsLoading);
         manageApi.ManageCopiesCommand.Execute(apiBook);
-        V.WaitFor(() => dialogs.LastShown is not null);
-        Check(dialogs.LastShown is BookCopiesDialogViewModel { CanEditCopies: false, IsReadOnly: true },
-            "ManageBooksViewModel với ApiBookService mở hộp thoại ở chế độ chỉ đọc");
+        V.WaitFor(() => dialogs.LastShown is BookCopiesDialogViewModel);
+        var dlg = (BookCopiesDialogViewModel)dialogs.LastShown!;
+        V.WaitFor(() => dlg.Rows.Count == 2);
+        Check(dlg.CanEditCopies && !dlg.IsReadOnly && dlg.HasRows, "ManageBooksViewModel mở hộp thoại chỉnh sửa bản sao với ApiBookService");
+
+        var row1 = dlg.Rows[0];
+        row1.Location = "Tầng 3 · Z9";
+        row1.Note = "Kệ mới";
+        dlg.SaveLocationCommand.Execute(row1);
+        V.WaitFor(() => copies[0].ShelfLocation == "Tầng 3 · Z9");
+        Eq("Tầng 3 · Z9", row1.Location, "UpdateCopyAsync lưu vị trí qua PUT /api/books/copies/{barcode}");
+
+        row1.Note = "Rách gáy";
+        dlg.MarkDamagedCommand.Execute(row1);
+        V.WaitFor(() => row1.Status == CopyStatus.Unavailable);
+        Check(row1.Condition == CopyCondition.Damaged && row1.CanRestore && !row1.CanMarkProblem,
+            "SetCopyConditionAsync báo hỏng chuyển sang Unavailable và bật nút Đưa lại kho");
+
+        dlg.RestoreCommand.Execute(row1);
+        V.WaitFor(() => row1.Status == CopyStatus.Available);
+        Check(row1.Condition == CopyCondition.Good && row1.Note == string.Empty,
+            "khôi phục về Tốt qua API đưa lại Available và xóa ghi chú hỏng");
+
+        // 4. Bản đang mượn nhận 409 từ API (nếu ép gọi thẳng).
+        var conflict = Await(apiBooks.SetCopyConditionAsync("LB-API-02", CopyCondition.Lost, "mất"));
+        Check(!conflict.Success && conflict.ErrorCode == ApiErrorCodes.CopyNotAvailable,
+            "409 COPY_NOT_AVAILABLE từ API được truyền đúng cho UI");
+
+        // 5. Ghi đè canEditCopies: false vẫn khóa chỉnh sửa nếu caller yêu cầu rõ.
+        var forcedReadOnly = new BookCopiesDialogViewModel(new MockBookService(), toasts, MockDataSeed.Books.First(b => b.Id == "B001"), canEditCopies: false);
+        V.WaitFor(() => forcedReadOnly.Rows.Count > 0);
+        Check(!forcedReadOnly.CanEditCopies && forcedReadOnly.IsReadOnly, "tham số canEditCopies: false vẫn hoạt động khi truyền tường minh");
     }
 
     private sealed class TrackingNav : INavigationService

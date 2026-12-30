@@ -212,10 +212,12 @@ public sealed class ShellViewModel : ViewModelBase
         if (_searchSource != null)
         {
             _searchSource.SearchTextPushed -= OnPageSearchTextPushed;
+            _searchSource.PropertyChanged -= OnSearchSourcePropertyChanged;
         }
 
         _searchSource = e.Page;
         _searchSource.SearchTextPushed += OnPageSearchTextPushed;
+        _searchSource.PropertyChanged += OnSearchSourcePropertyChanged;
 
         CurrentPage = e.Page;
         OnPropertyChanged(nameof(CanGoBack));
@@ -231,6 +233,17 @@ public sealed class ShellViewModel : ViewModelBase
         UpdateNavSelection(e.Route);
         ScrollRequested?.Invoke(e.ScrollOffset);
         CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void OnSearchSourcePropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (_searchSource is null)
+            return;
+
+        if (e.PropertyName == nameof(PageViewModelBase.CanSearch))
+            CanSearch = _searchSource.CanSearch;
+        else if (e.PropertyName == nameof(PageViewModelBase.SearchPlaceholder))
+            SearchPlaceholder = _searchSource.SearchPlaceholder;
     }
 
     /// <summary>Trang có ô lọc riêng: hiển thị cùng nội dung ở ô trên cùng, không lọc lại.</summary>

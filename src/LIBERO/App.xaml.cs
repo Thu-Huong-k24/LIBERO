@@ -71,7 +71,6 @@ public partial class App : Application
             reports, new CsvReportExportService(), auditLogs, settings, () => navigation!,
             // Có nhóm nào nối API thật thì dùng giờ máy; toàn mock thì dùng đồng hồ của dữ liệu mẫu để số liệu mock nhất quán.
             clock,
-            canEditBookCopies: !useBooksApi,
             reviews: reviews);
         navigation = new NavigationService(pageFactory);
 

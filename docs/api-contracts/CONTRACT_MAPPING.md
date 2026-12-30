@@ -2,12 +2,12 @@
 
 ## Phiên bản có hiệu lực
 
-**`LIBERO.Contracts` v2.2.0** (12/12/2026) là hợp đồng duy nhất mà FE agent và BE agent phải tuân theo. Số phiên bản có ở `LIBERO.Contracts.csproj` (`<Version>`) và `ContractVersion.Current`. Mọi thay đổi sau này phải ghi vào `CONTRACT_CHANGELOG.md` và tăng phiên bản; agent không tự đổi DTO, route, mã lỗi hay quy tắc nghiệp vụ.
+**`LIBERO.Contracts` v2.3.0** (30/12/2026) là hợp đồng duy nhất mà FE agent và BE agent phải tuân theo. Số phiên bản có ở `LIBERO.Contracts.csproj` (`<Version>`) và `ContractVersion.Current`. Mọi thay đổi sau này phải ghi vào `CONTRACT_CHANGELOG.md` và tăng phiên bản; agent không tự đổi DTO, route, mã lỗi hay quy tắc nghiệp vụ.
 
 > **Hoàn thành hợp đồng ≠ đã triển khai/kiểm thử.** Tất cả endpoint dưới đây ở trạng thái *chưa triển khai*; chưa có test nào được chạy. Trạng thái triển khai chỉ được đổi sang *đã triển khai* khi có code BE và test đạt (xem `PARALLEL_WORK_HANDOFF.md` §Tiêu chí).
 > Route/quyền lấy từ SDD §4 (cột **Nguồn** = SDD); **ĐỀ XUẤT** = do contract thêm (Provisional). Mã `D-xx` xem `ARCHITECTURE_DECISIONS.md`. Chi tiết yêu cầu ↔ contract: `CONTRACT_TRACEABILITY_MATRIX.md`.
 
-## 1. Danh mục endpoint (55 endpoint: 48 theo SDD §4, 7 đề xuất)
+## 1. Danh mục endpoint (57 endpoint: 48 theo SDD §4, 9 đề xuất)
 
 | # | Method | Route | Quyền | Nguồn | Request | Response | Lỗi (HTTP + `Code`) | Phase BE | Trạng thái BE | Quyết định |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -66,6 +66,8 @@
 | 53 | GET | `/api/books/import/template` | Librarian | ĐỀ XUẤT | — | File tải xuống (.xlsx) | 401; 403 | 3 | Chưa triển khai | D-08 |
 | 54 | GET | `/api/fines` | Librarian | ĐỀ XUẤT | FineSearchQuery | PagedResult<FineDto> | 401; 403 | 1 | Đã triển khai | D-01 |
 | 55 | PUT | `/api/fines/{id}/collect` | Librarian | ĐỀ XUẤT | — | FineDto | 401; 403; 404; 409 FINE_ALREADY_PAID | 1 | Đã triển khai | D-01 |
+| 56 | GET | `/api/books/{id}/copies` | Librarian | ĐỀ XUẤT | — | BookCopyDto[] | 401; 403; 404 | 3 | Đã triển khai | SYS-DF06 |
+| 57 | PUT | `/api/books/copies/{barcode}` | Librarian | ĐỀ XUẤT | UpdateBookCopyRequest | BookCopyDto | 400; 401; 403; 404; 409 COPY_NOT_AVAILABLE | 3 | Đã triển khai | SYS-DF06 |
 
 ## 2. Validation và quy tắc nghiệp vụ chính theo endpoint
 
@@ -126,6 +128,8 @@
 | 53 | GET `/api/books/import/template` | Mẫu 5 cột bắt buộc (+ cột tùy chọn Mã vạch bắt đầu). |
 | 54 | GET `/api/fines` | Lọc UserCode, Status; mới nhất trước. |
 | 55 | PUT `/api/fines/{id}/collect` | Unpaid → Paid; ghi PaidAt/CollectedBy; Audit 'Thu phạt'; transaction (BR-16, 36, 38). |
+| 56 | GET `/api/books/{id}/copies` | Danh sách bản sao vật lý của đầu sách (kèm vị trí, ghi chú), sắp theo `BookCopyId`. |
+| 57 | PUT `/api/books/copies/{barcode}` | Cập nhật tình trạng (`Good`/`MinorDamage`/`Damaged`/`Lost`) và/hoặc vị trí kệ, ghi chú bản sao lẻ; không sửa tình trạng bản đang `Borrowed`/`Reserved` (`409 COPY_NOT_AVAILABLE`); hỏng/mất bắt buộc có `Notes` và cập nhật `AvailableCopies` (BR-09, BR-18, BR-36, BR-38). |
 
 Ngoài bảng: **mọi** endpoint (trừ login, register, quên mật khẩu và giờ mở cửa) cần JWT hợp lệ → thiếu/sai/hết hạn = 401; sai vai trò = 403 (BR-32, BR-41, BR-42); tài khoản `Locked` = 403 `ACCOUNT_LOCKED` (D-27); không có bản ghi = 404 (BR-43).
 
@@ -167,6 +171,8 @@ Ngoài bảng: **mọi** endpoint (trừ login, register, quên mật khẩu và
 | Available | Borrowed | Mượn tại quầy | Available −1 | BR-09 |
 | Borrowed | Available | Trả, tình trạng Good | Available +1 | BR-09 |
 | Borrowed | Withdrawn | Trả với Damaged hoặc Lost | Không cộng lại | BR-18 |
+| Available | Withdrawn | Thủ thư ghi nhận bản sao hỏng hoặc mất (`PUT /api/books/copies/{barcode}`) | Available −1 | BR-09, 18 |
+| Withdrawn | Available | Thủ thư khôi phục bản sao về Tốt (`PUT /api/books/copies/{barcode}`) | Available +1 | BR-09, 18 |
 
 **Đơn đặt giữ (ReservationStatus):** Pending → Confirmed (thủ thư) · Pending → Rejected (thủ thư) · Pending/Confirmed → Cancelled (độc giả) · Pending/Confirmed → Expired (job, sau ReserveHours) · Confirmed → Completed (khi lập phiếu mượn). Trạng thái cuối không chuyển tiếp (409 `RESERVATION_NOT_ACTIONABLE`).
 
@@ -176,11 +182,11 @@ Ngoài bảng: **mọi** endpoint (trừ login, register, quên mật khẩu và
 
 **Giao dịch và khóa (BR-38, BR-39).** Các thao tác sau chạy trong **một transaction** và khóa hàng bản sao (`SELECT … FOR UPDATE`, PostgreSQL): đặt giữ, hủy/từ chối/hết hạn đơn, lập phiếu mượn (cả phiếu), trả sách, thu phạt, gia hạn. Khóa các bản sao theo thứ tự `BookCopyId` tăng dần để tránh deadlock. Request đến sau nhận 409 `CONCURRENCY_CONFLICT` (hoặc `COPY_NOT_AVAILABLE` khi bản sao đã `Borrowed`/`Reserved` cho người khác) với thông báo của BR-39. Không có bước giữ chỗ khi quét ISBN/barcode ở quầy; xung đột chỉ phát sinh lúc xác nhận.
 
-## 6. Danh sách kiểu (89 kiểu)
+## 6. Danh sách kiểu (90 kiểu)
 
 - **Admin** (7): `AuditLogDto`, `BusinessParametersDto`, `SmtpSettingsDto`, `SystemConfigDto`, `UpdateBusinessParametersRequest`, `UpdateSmtpSettingsRequest`, `UpdateSystemConfigRequest`
 - **Auth** (6): `ForgotPasswordRequest`, `LoginRequest`, `LoginResponse`, `RegisterRequest`, `ResetPasswordRequest`, `VerifyOtpRequest`
-- **Books** (21): `BookAvailabilityStatus` *(enum)*, `BookCopyDto`, `BookDetailDto`, `BookExportColumns`, `BookExportFormat` *(enum)*, `BookExportQuery`, `BookImportCommitRequest`, `BookImportPreviewDto`, `BookImportResultDto`, `BookImportRowDto`, `BookLookupQuery`, `BookLookupResultDto`, `BookSearchQuery`, `BookSummaryDto`, `BookWriteRequestBase`, `CategoryDto`, `CopyCondition` *(enum)*, `CopyStatus` *(enum)*, `CreateBookRequest`, `InventoryStatsDto`, `UpdateBookRequest`
+- **Books** (22): `BookAvailabilityStatus` *(enum)*, `BookCopyDto`, `BookDetailDto`, `BookExportColumns`, `BookExportFormat` *(enum)*, `BookExportQuery`, `BookImportCommitRequest`, `BookImportPreviewDto`, `BookImportResultDto`, `BookImportRowDto`, `BookLookupQuery`, `BookLookupResultDto`, `BookSearchQuery`, `BookSummaryDto`, `BookWriteRequestBase`, `CategoryDto`, `CopyCondition` *(enum)*, `CopyStatus` *(enum)*, `CreateBookRequest`, `InventoryStatsDto`, `UpdateBookCopyRequest`, `UpdateBookRequest`
 - **Common** (7): `ApiError`, `ApiErrorCodes`, `ContractVersion`, `LibraryHoursDto`, `PagedQuery`, `PagedResult`, `ValidationLimits`
 - **Dashboard** (4): `AdminDashboardDto`, `DashboardDto`, `LibrarianDashboardDto`, `ReaderDashboardDto`
 - **Loans** (14): `CreateLoansRequest`, `CreateLoansResponse`, `FineDto`, `FineSearchQuery`, `FineStatus` *(enum)*, `FineType` *(enum)*, `LoanDto`, `LoanReturnPreviewDto`, `LoanStatus` *(enum)*, `MyLoansQuery`, `ReaderEligibilityDto`, `ReturnCondition` *(enum)*, `ReturnLoanRequest`, `ReturnLoanResponse`
@@ -190,4 +196,4 @@ Ngoài bảng: **mọi** endpoint (trừ login, register, quên mật khẩu và
 - **Reviews** (2): `CreateReviewRequest`, `ReviewDto`
 - **Users** (10): `AdminUserDto`, `ChangePasswordRequest`, `CreateUserRequest`, `SetUserLockRequest`, `UpdateProfileRequest`, `UpdateUserRequest`, `UserDto`, `UserRole` *(enum)*, `UserSearchQuery`, `UserStatus` *(enum)*
 
-Tổng: 89 kiểu (14 enum).
+Tổng: 90 kiểu (14 enum).

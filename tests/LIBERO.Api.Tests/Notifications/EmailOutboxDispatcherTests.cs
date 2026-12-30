@@ -160,6 +160,46 @@ public class EmailOutboxDispatcherTests(PostgresFixture postgres, MailpitFixture
     }
 
     [Fact]
+    public async Task CR_36_Dispatch_MimeKitParseException_MarksFailed_AndContinuesBatch()
+    {
+        await ConfigureSmtpAsync(mailpit.Host, mailpit.Smtp);
+        var validTo = Recipient();
+        const string badTo = "\"hong@example.com";
+        var badId = await QueueAsync(badTo);
+        var goodId = await QueueAsync(validTo);
+
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var dispatcher = new EmailOutboxDispatcher(
+            sp.GetRequiredService<LIBERO.Api.Data.LiberoDbContext>(),
+            sp.GetRequiredService<ISmtpSettingsProvider>(),
+            new ThrowParseExceptionForRecipientMailer(badTo),
+            sp.GetRequiredService<INotificationService>(),
+            TimeProvider.System,
+            NullLogger<EmailOutboxDispatcher>.Instance);
+
+        var result = await dispatcher.DispatchDueAsync(10);
+
+        Assert.Equal(new OutboxDispatchResult(1, 0, 1, false), result);
+        var badRow = await RowAsync(badId);
+        Assert.Equal(EmailStatus.Failed, badRow.Status);
+        Assert.Equal(1, badRow.Attempts);
+        Assert.Null(badRow.Body);
+        var goodRow = await RowAsync(goodId);
+        Assert.Equal(EmailStatus.Sent, goodRow.Status);
+    }
+
+    private sealed class ThrowParseExceptionForRecipientMailer(string badRecipient) : ISmtpMailer
+    {
+        public Task SendAsync(SmtpSettings settings, EmailMessage message, CancellationToken ct = default)
+        {
+            if (message.To == badRecipient)
+                MimeKit.MailboxAddress.Parse(message.To); // ném MimeKit.ParseException (kế thừa FormatException)
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
     public async Task BR_11_D_29_BusinessTransaction_Succeeds_WhileSmtpDown_ThenEmailIsSentLater()
     {
         // Admin tạo tài khoản có gửi email kích hoạt khi SMTP hỏng: giao dịch vẫn thành công, email nằm chờ trong outbox.

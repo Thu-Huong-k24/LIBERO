@@ -41,7 +41,7 @@
                 <StackPanel>
                     <TextBlock Text="Phiếu đang mượn khớp mã" Style="{StaticResource SectionTitle}" Margin="24,18,24,8" />
                     <DataGrid Style="{StaticResource AppDataGrid}"
-                              ItemsSource="{Binding Candidates}"
+                              ItemsSource="{Binding VisibleCandidates}"
                               SelectedItem="{Binding SelectedLoan, Mode=TwoWay}"
                               SelectionMode="Single"
                               SelectionUnit="FullRow">

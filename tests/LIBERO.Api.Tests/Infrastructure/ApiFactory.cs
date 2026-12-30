@@ -30,8 +30,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             {
                 ["Jwt:Key"] = TestKey,
                 ["DataEncryption:Key"] = ApiFactory.TestEncryptionKey,
-                // Worker gửi email nền tắt trong test; test tự gọi EmailOutboxDispatcher khi cần.
+                // Worker gửi email nền và job nền tắt trong test host không có DB; test tự gọi khi cần.
                 ["EmailOutbox:Enabled"] = "false",
+                ["Jobs:Enabled"] = "false",
                 // Host này không có DB: biến bootstrap Admin trên máy dev không được làm khởi động chạm DB.
                 ["LIBERO_BOOTSTRAP_ADMIN_EMAIL"] = "",
                 ["LIBERO_BOOTSTRAP_ADMIN_PASSWORD"] = ""

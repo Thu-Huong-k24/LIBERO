@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using LIBERO.Controls;
+using LIBERO.Helpers;
 using LIBERO.Models;
 using LIBERO.Services.Data;
 using LIBERO.Services.Navigation;
@@ -20,6 +21,8 @@ public sealed class AdminDashboardViewModel : AsyncPageViewModelBase
     private readonly IReportService _reports;
     private readonly ISessionContext _session;
     private AdminOverview? _overview;
+    private string _searchKeyword = string.Empty;
+    private List<AuditRowViewModel> _allRecent = new();
 
     public AdminDashboardViewModel(IReportService reports, ISessionContext session, INavigationService navigation)
     {
@@ -30,6 +33,17 @@ public sealed class AdminDashboardViewModel : AsyncPageViewModelBase
         GoConfigCommand = new RelayCommand(_ => navigation.Navigate(AppRoute.SystemConfig, 0));
         GoAuditCommand = new RelayCommand(_ => navigation.Navigate(AppRoute.SystemConfig, 2));
         StartLoad();
+    }
+
+    public override string SearchPlaceholder => "Lọc hoạt động gần đây...";
+    public override bool CanSearch => true;
+    public override string InitialSearchText => _searchKeyword;
+    public override void ApplySearch(string text)
+    {
+        text ??= string.Empty;
+        if (_searchKeyword == text) return;
+        _searchKeyword = text;
+        ApplyFilter();
     }
 
     public ICommand GoUsersCommand { get; }
@@ -63,15 +77,26 @@ public sealed class AdminDashboardViewModel : AsyncPageViewModelBase
         _overview = data;
         Labels = data.Months.Select(m => m.Label).ToList();
         BorrowedValues = data.Months.Select(m => (double)m.Borrowed).ToList();
-        Recent.Clear();
-        foreach (var entry in data.Recent) Recent.Add(new AuditRowViewModel(entry));
+        _allRecent = data.Recent.Select(entry => new AuditRowViewModel(entry)).ToList();
+        ApplyFilter();
         foreach (var name in new[]
         {
             nameof(HeroText), nameof(UsersText), nameof(LockedText), nameof(FinesText), nameof(BorrowedText), nameof(UsersDetail),
-            nameof(LockedTone), nameof(HasRecent), nameof(Labels), nameof(BorrowedValues)
+            nameof(LockedTone), nameof(Labels), nameof(BorrowedValues)
         })
         {
             OnPropertyChanged(name);
         }
+    }
+
+    private void ApplyFilter()
+    {
+        Recent.Clear();
+        foreach (var row in _allRecent.Where(r => TextSearch.MatchesAny(_searchKeyword, r.ShortTimeText, r.Action, r.Target, r.Actor, r.Detail)))
+        {
+            Recent.Add(row);
+        }
+
+        OnPropertyChanged(nameof(HasRecent));
     }
 }

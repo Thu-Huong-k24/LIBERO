@@ -19,6 +19,7 @@ using CreateBookRequest = LIBERO.Contracts.Books.CreateBookRequest;
 using DashboardDto = LIBERO.Contracts.Dashboard.DashboardDto;
 using InventoryStatsDto = LIBERO.Contracts.Books.InventoryStatsDto;
 using UiPagedBooks = LIBERO.Models.PagedResult<LIBERO.Models.Book>;
+using UpdateBookCopyRequest = LIBERO.Contracts.Books.UpdateBookCopyRequest;
 using UpdateBookRequest = LIBERO.Contracts.Books.UpdateBookRequest;
 
 namespace LIBERO.Services.Api;
@@ -28,8 +29,8 @@ namespace LIBERO.Services.Api;
 /// FE-201/FE-203/BE-307: nối tìm kiếm/lọc phân trang (<c>GET /api/books/search</c>), thể loại (<c>GET /api/categories</c>),
 /// chi tiết (<c>GET /api/books/{id}</c>), tra cứu ISBN/Barcode (<c>GET /api/books/lookup</c>), thêm sách (<c>POST /api/books</c>),
 /// sửa sách / nhập thêm bản sao (<c>PUT /api/books/{id}</c>), thống kê tồn kho (<c>GET /api/books/inventory/stats</c>),
+/// danh sách và cập nhật bản sao lẻ (<c>GET /api/books/{id}/copies</c>, <c>PUT /api/books/copies/{barcode}</c>, SYS-DF06),
 /// sách sắp hết kho và sách mới nhập trên dashboard (<c>GET /api/dashboard</c>, BE-307).
-/// Các thao tác bản sao lẻ chưa có endpoint riêng tạm ủy quyền cho <paramref name="fallback"/> (<see cref="MockBookService"/>).
 /// </summary>
 public sealed class ApiBookService(
     ApiClient api,
@@ -41,7 +42,7 @@ public sealed class ApiBookService(
     private static readonly TimeSpan CategoryCacheTtl = TimeSpan.FromMinutes(5);
 
     private readonly ApiClient _api = api ?? throw new ArgumentNullException(nameof(api));
-    private readonly IBookService _fallback = fallback ?? new MockBookService();
+    private readonly IBookService? _unusedFallback = fallback;
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
     private volatile CategoryCache? _categoryCache;
 
@@ -380,8 +381,21 @@ public sealed class ApiBookService(
         return ServiceResult<Book>.Ok(book, $"Đã thêm {copies} bản sao cho “{book.Title}”.");
     }
 
-    public Task<ServiceResult<IReadOnlyList<BookCopy>>> GetCopiesAsync(string bookId, CancellationToken cancellationToken = default)
-        => _fallback.GetCopiesAsync(bookId, cancellationToken);
+    public async Task<ServiceResult<IReadOnlyList<BookCopy>>> GetCopiesAsync(string bookId, CancellationToken cancellationToken = default)
+    {
+        if (!ApiIds.TryToApi(bookId, out var apiBookId))
+            return ServiceResult<IReadOnlyList<BookCopy>>.Fail("Mã sách không hợp lệ.");
+
+        var result = await _api.GetAsync<BookCopyDto[]>(
+            $"api/books/{apiBookId.ToString(CultureInfo.InvariantCulture)}/copies", cancellationToken);
+        if (!result.IsSuccess)
+            return result.Failure!.ToServiceResult<IReadOnlyList<BookCopy>>();
+
+        var copies = (result.Value ?? Array.Empty<BookCopyDto>())
+            .Select(dto => MapCopy(dto))
+            .ToList();
+        return ServiceResult<IReadOnlyList<BookCopy>>.Ok(copies);
+    }
 
     public async Task<ServiceResult<ScannedCopy?>> FindCopyAsync(string barcode, CancellationToken cancellationToken = default)
     {
@@ -407,11 +421,58 @@ public sealed class ApiBookService(
         return result.Failure.ToServiceResult<ScannedCopy?>();
     }
 
-    public Task<ServiceResult<BookCopy>> SetCopyConditionAsync(string barcode, CopyCondition condition, string note, CancellationToken cancellationToken = default)
-        => Task.FromResult(ServiceResult<BookCopy>.Fail("Chức năng sửa bản sao lẻ chưa hỗ trợ khi bật chế độ API."));
+    public async Task<ServiceResult<BookCopy>> SetCopyConditionAsync(string barcode, CopyCondition condition, string note, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(barcode))
+            return ServiceResult<BookCopy>.Fail("Mã vạch bản sao không hợp lệ.");
 
-    public Task<ServiceResult<BookCopy>> UpdateCopyAsync(string barcode, string location, string note, CancellationToken cancellationToken = default)
-        => Task.FromResult(ServiceResult<BookCopy>.Fail("Chức năng sửa bản sao lẻ chưa hỗ trợ khi bật chế độ API."));
+        if (condition != CopyCondition.Good && string.IsNullOrWhiteSpace(note))
+            return ServiceResult<BookCopy>.Fail("Nhập lý do khi ghi nhận bản sao hỏng hoặc mất.");
+
+        var request = new UpdateBookCopyRequest
+        {
+            ConditionStatus = MapCopyCondition(condition),
+            Notes = (note ?? string.Empty).Trim()
+        };
+        var result = await _api.PutAsync<BookCopyDto>(
+            $"api/books/copies/{Uri.EscapeDataString(barcode.Trim())}", request, cancellationToken);
+        if (!result.IsSuccess)
+            return WithCopyFieldMessage(result.Failure!);
+
+        var message = condition == CopyCondition.Good
+            ? "Đã đưa bản sao trở lại kho."
+            : "Đã chuyển bản sao sang Không khả dụng.";
+        return ServiceResult<BookCopy>.Ok(MapCopy(result.Value!), message);
+    }
+
+    public async Task<ServiceResult<BookCopy>> UpdateCopyAsync(string barcode, string location, string note, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(barcode))
+            return ServiceResult<BookCopy>.Fail("Mã vạch bản sao không hợp lệ.");
+
+        if (string.IsNullOrWhiteSpace(location))
+            return ServiceResult<BookCopy>.Fail("Nhập vị trí lưu trữ.");
+
+        var request = new UpdateBookCopyRequest
+        {
+            ShelfLocation = location.Trim(),
+            Notes = (note ?? string.Empty).Trim()
+        };
+        var result = await _api.PutAsync<BookCopyDto>(
+            $"api/books/copies/{Uri.EscapeDataString(barcode.Trim())}", request, cancellationToken);
+        if (!result.IsSuccess)
+            return WithCopyFieldMessage(result.Failure!);
+
+        return ServiceResult<BookCopy>.Ok(MapCopy(result.Value!), "Đã cập nhật bản sao.");
+    }
+
+    private static ServiceResult<BookCopy> WithCopyFieldMessage(ApiFailure failure)
+    {
+        var first = failure.FieldErrors?.Values.SelectMany(v => v).FirstOrDefault(m => !string.IsNullOrWhiteSpace(m));
+        return first is null
+            ? failure.ToServiceResult<BookCopy>()
+            : (failure with { Message = first }).ToServiceResult<BookCopy>();
+    }
 
     public async Task<ServiceResult<IReadOnlyList<Book>>> GetFeaturedBooksAsync(int count, CancellationToken cancellationToken = default)
     {
@@ -589,13 +650,22 @@ public sealed class ApiBookService(
         return book;
     }
 
-    private static BookCopy MapCopy(BookCopyDto dto, string? shelfLocation) => new()
+    private static BookCopy MapCopy(BookCopyDto dto, string? shelfLocation = null) => new()
     {
         Barcode = dto.Barcode,
         BookId = ApiIds.ToUi(dto.BookId),
         Status = MapCopyStatus(dto.Status),
         Condition = MapCopyCondition(dto.ConditionStatus),
-        Location = shelfLocation ?? string.Empty
+        Location = !string.IsNullOrWhiteSpace(dto.ShelfLocation) ? dto.ShelfLocation : (shelfLocation ?? string.Empty),
+        Note = dto.Notes ?? string.Empty
+    };
+
+    private static ContractCopyCondition MapCopyCondition(CopyCondition condition) => condition switch
+    {
+        CopyCondition.Good => ContractCopyCondition.Good,
+        CopyCondition.Damaged => ContractCopyCondition.Damaged,
+        CopyCondition.Lost => ContractCopyCondition.Lost,
+        _ => throw new ArgumentOutOfRangeException(nameof(condition), condition, null)
     };
 
     private static CopyStatus MapCopyStatus(ContractCopyStatus status) => status switch
