@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using LIBERO.Data.Mock;
+using LIBERO.Helpers;
 using LIBERO.Models;
 using LIBERO.Services.Data;
 using LIBERO.Services.Dialogs;
@@ -27,6 +28,7 @@ public sealed class ReturnDeskViewModel : ViewModelBase
 
     private string _scanCode = string.Empty;
     private string _scanMessage = string.Empty;
+    private string _filterText = string.Empty;
     private LoanRowViewModel? _selectedLoan;
     private int _conditionIndex;
     private bool _feeCollected;
@@ -45,6 +47,18 @@ public sealed class ReturnDeskViewModel : ViewModelBase
     }
 
     public ObservableCollection<LoanRowViewModel> Candidates { get; } = new();
+
+    public ObservableCollection<LoanRowViewModel> VisibleCandidates { get; } = new();
+
+    public string FilterText => _filterText;
+
+    public void ApplyFilter(string? text)
+    {
+        text ??= string.Empty;
+        if (_filterText == text) return;
+        _filterText = text;
+        RefreshVisibleCandidates();
+    }
 
     public IReadOnlyList<string> Conditions => ConditionNames;
 
@@ -173,6 +187,7 @@ public sealed class ReturnDeskViewModel : ViewModelBase
                 SelectedLoan = Candidates[0];
             }
 
+            RefreshVisibleCandidates();
             OnPropertyChanged(nameof(HasCandidates));
             OnPropertyChanged(nameof(HasMultipleCandidates));
         }
@@ -230,10 +245,20 @@ public sealed class ReturnDeskViewModel : ViewModelBase
         OnPropertyChanged(nameof(ScanCode));
         ScanMessage = string.Empty;
         Candidates.Clear();
+        RefreshVisibleCandidates();
         SelectedLoan = null;
         ConditionIndex = 0;
         OnPropertyChanged(nameof(HasCandidates));
         OnPropertyChanged(nameof(HasMultipleCandidates));
+    }
+
+    private void RefreshVisibleCandidates()
+    {
+        VisibleCandidates.Clear();
+        foreach (var row in Candidates.Where(r => TextSearch.MatchesAny(_filterText, r.Id, r.Title, r.CopyBarcode, r.BorrowerName, r.Author)))
+        {
+            VisibleCandidates.Add(row);
+        }
     }
 
     private void SetBusy(bool value)

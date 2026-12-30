@@ -25,6 +25,7 @@ public interface ICatalogQueries
     Task<BookDetailDto> GetBookByIdAsync(int bookId, UserRole callerRole, int? callerUserId = null, CancellationToken ct = default);
     Task<BookLookupResultDto> LookupBookAsync(BookLookupQuery query, CancellationToken ct = default);
     Task<InventoryStatsDto> GetInventoryStatsAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<BookCopyDto>> GetBookCopiesAsync(int bookId, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -232,6 +233,26 @@ public sealed class CatalogQueries(LiberoDbContext db, TimeProvider time) : ICat
                 LostCopies = stats.LostCopies
             };
     }
+
+    public async Task<IReadOnlyList<BookCopyDto>> GetBookCopiesAsync(int bookId, CancellationToken ct = default)
+    {
+        if (bookId <= 0)
+            throw ApiException.NotFound("Không tìm thấy đầu sách.");
+
+        var dbBookId = IdConversion.ToDb(bookId);
+        var book = await db.Books.AsNoTracking()
+            .Where(b => b.BookId == dbBookId)
+            .Select(b => new { b.ShelfLocation })
+            .FirstOrDefaultAsync(ct)
+            ?? throw ApiException.NotFound("Không tìm thấy đầu sách.");
+
+        var copies = await db.BookCopies.AsNoTracking()
+            .Where(c => c.BookId == dbBookId)
+            .OrderBy(c => c.BookCopyId)
+            .ToListAsync(ct);
+
+        return copies.Select(c => ToBookCopyDto(c, book.ShelfLocation)).ToArray();
+    }
     private async Task<BookDetailDto> LoadBookDetailAsync(
         long dbBookId, bool includeInactive, long? readerDbId = null, CancellationToken ct = default)
     {
@@ -346,14 +367,30 @@ public sealed class CatalogQueries(LiberoDbContext db, TimeProvider time) : ICat
             .FirstOrDefaultAsync(ct)
             ?? throw ApiException.Conflict(ApiErrorCodes.BookUnavailable, "Sách đã hết bản khả dụng hoặc đang được người khác đặt giữ.");
     }
-    private static BookCopyDto ToBookCopyDto(BookCopy copy) => new()
+    internal static BookCopyDto ToBookCopyDto(BookCopy copy, string? fallbackShelfLocation = null) => new()
     {
         BookCopyId = IdConversion.ToContract(copy.BookCopyId),
         BookId = IdConversion.ToContract(copy.BookId),
         Barcode = copy.Barcode,
         ConditionStatus = copy.ConditionStatus,
-        Status = copy.Status
+        Status = copy.Status,
+        ShelfLocation = FormatCopyLocation(copy.FloorLabel, copy.ShelfLabel)
+            ?? (string.IsNullOrWhiteSpace(fallbackShelfLocation) ? null : fallbackShelfLocation.Trim()),
+        Notes = copy.Notes
     };
+
+    private static string? FormatCopyLocation(string? floorLabel, string? shelfLabel)
+    {
+        var floor = string.IsNullOrWhiteSpace(floorLabel) ? null : floorLabel.Trim();
+        var shelf = string.IsNullOrWhiteSpace(shelfLabel) ? null : shelfLabel.Trim();
+        return (floor, shelf) switch
+        {
+            (not null, not null) => $"{floor} · {shelf}",
+            (not null, null) => floor,
+            (null, not null) => shelf,
+            _ => null
+        };
+    }
     private static void ValidateLookupQuery(BookLookupQuery query)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);

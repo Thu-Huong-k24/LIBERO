@@ -45,16 +45,23 @@ public sealed class ReservationQueueViewModel : AsyncPageViewModelBase
 
     public ICommand RejectCommand { get; }
 
+    public event Action<string>? KeywordPushed;
+
     public string Keyword
     {
         get => _keyword;
-        set
-        {
-            if (SetProperty(ref _keyword, value ?? string.Empty))
-            {
-                StartLoad();
-            }
-        }
+        set => SetKeyword(value, push: true);
+    }
+
+    public void SetKeyword(string? value, bool push = true)
+    {
+        value ??= string.Empty;
+        if (!SetProperty(ref _keyword, value, nameof(Keyword)))
+            return;
+
+        if (push)
+            KeywordPushed?.Invoke(value);
+        StartLoad();
     }
 
     public int PendingCount

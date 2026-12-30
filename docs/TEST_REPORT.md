@@ -3,7 +3,40 @@
 > Mẫu báo cáo. Không điền `Passed` nếu không có bằng chứng chạy. Mỗi đợt chạy
 > tạo một mục mới, không ghi đè kết quả cũ.
 
-## Đợt TR-20261229-07 (hiện hành): coverage, đo tải, chạy lại ca WPF còn treo
+## Đợt TR-20261230-08 (hiện hành): xử lý toàn bộ lỗi High và Low còn mở (`SYS-DF06`, `CR-36/39/40`, `ST-06/08`, `DOC-04/05`)
+
+Chạy trên nhánh `fix/high-low-open-defects` (tách từ `master` sau `cdd138c`). Người chạy: Antigravity agent, theo yêu cầu của nhóm. Ngày 30/12/2026.
+
+| Nhóm | Passed | Failed | Skipped | Bằng chứng / Ghi chú |
+| --- | ---: | ---: | ---: | --- |
+| API xUnit (Testcontainers PostgreSQL + Mailpit) | 1.795 | 0 | 0 | `TestResults/TR-08/api-tests.trx` (`5m 33s`); gồm test mới cho `#56`, `#57` (`SYS-DF06`), `CR-36`, `CR-39`, `CR-40`, `LIBERO.Contracts v2.3.0` |
+| LogicHarness | 1.855 | 0 | 0 | `dotnet run --project tests/LogicHarness -c Release`: `TỔNG: 1855 đạt, 0 lỗi` (gồm `ApiBookServiceTests` bản sao lẻ, `ST-08`, `ST-06`) |
+| NUnit Lab 3 (`LIBERO.NUnitTests`) | 72 | 0 | 0 | `dotnet test labs/Lab3_Lab4/Lab3_Automation_Test/LIBERO.NUnitTests/LIBERO.NUnitTests.csproj -c Release` (`2s`) |
+| Build `-warnaserror` (Contracts, Api, Api.Tests) & build WPF (`Release`) | – | – | – | 0 warning, 0 error |
+| Manual WPF `[Module4 -4]` (`SYS-DF06`) | – | – | – | **Chưa chạy tay trên cửa sổ WPF** trong đợt này (chỉ kiểm tra ở API xUnit, LogicHarness và build `Release`) |
+
+### Thay đổi chính và trạng thái defect
+
+- **High — `SYS-DF06` (`Fixed`, chờ chạy tay WPF):** Nâng `LIBERO.Contracts` lên `v2.3.0` (`UpdateBookCopyRequest`, `BookCopyDto.ShelfLocation`/`Notes`), thêm `#56 GET /api/books/{id}/copies` và `#57 PUT /api/books/copies/{barcode}` (`CatalogQueries`, `BookAdminService`, `BooksController`), nối `ApiBookService` và mở lại chỉnh sửa trong `BookCopiesDialogViewModel`/`ManageBooksViewModel`.
+- **Low — `CR-36`, `CR-39`, `CR-40`, `ST-06`, `ST-08`, `DOC-04`, `DOC-05` (`Closed`):**
+  - `CR-36`: `MailKitSmtpMailer.BuildMessage` dùng `MailboxAddress.TryParse` (ném `ArgumentException` thay vì `ParseException`) và `EmailOutboxDispatcher` bắt thêm `FormatException` để đánh dấu `Failed` thay vì dừng lô.
+  - `CR-39`: `ApiFactory` bổ sung `Jobs:Enabled=false`.
+  - `CR-40`: `ReservationReminderService` phân biệt thông báo/email cho đơn `Pending` (đang chờ xác nhận) với `Confirmed` (đến quầy nhận sách) theo BR-13.
+  - `ST-08`: Đồng bộ `SystemSettingsRules` với `SystemConfigService` & SRS §4.6 (`MaxBooks 1–50`, `LoanDays 1–90`, `FineRate > 0`).
+  - `ST-06`: Bật `CanSearch` trên thanh tìm kiếm trên cùng cho `ReaderDashboardViewModel`, `LibrarianDashboardViewModel`, `AdminDashboardViewModel`, `ReportsViewModel`, `DeskViewModel` (cả 3 tab) và đồng bộ chuyển tab trong `ShellViewModel`.
+  - `DOC-04`, `DOC-05`: Cập nhật `LIBERO_Test_Plan.md` (v2.4), `TEST_CASE_WORKBOOK.md` (v1.2) và `REQUIREMENTS_TEST_RTM.md` (v1.3, bổ sung bảng UC-01…20 và NFR-01…14).
+- **Medium giữ nguyên theo phạm vi:** `SYS-DF07` (Import/Export Excel qua API, ngoài phạm vi Test Plan §4.2) và `DOC-06` (chưa bổ sung tài liệu thiết kế test hộp trắng).
+
+Danh sách đầy đủ: [DEFECT_LIST](DEFECT_LIST.md), 83 mục (**80 Closed**, **1 Fixed (`SYS-DF06`)**, **2 Open Medium** là `SYS-DF07` và `DOC-06` — **0 lỗi High/Low còn mở**).
+
+### Kết luận đợt chạy (đối chiếu Test Plan §11)
+
+- Toàn bộ suite tự động đạt 100% (**1.795/1.795 API xUnit**, **1.855/1.855 LogicHarness**, **72/72 NUnit Lab 3**).
+- `SYS-DF06` đã ở trạng thái `Fixed`; `[Module4 -4]` đặt `Untested` trong `System Test Case.xlsx` để chờ nhóm chạy kiểm tra trực tiếp trên giao diện WPF rồi chuyển `Closed`.
+
+---
+
+## Đợt TR-20261229-07 (bổ sung, đã có TR-20261230-08): coverage, đo tải, chạy lại ca WPF còn treo
 
 Chạy trên `master` sau PR #59, kèm thay đổi của đợt này (cùng commit với mục này). Người chạy: Claude Code (agent), theo yêu cầu của nhóm. Ngày 29/12/2026.
 

@@ -62,7 +62,7 @@
                         <Button Style="{StaticResource OutlineButtonSmall}" Content="Xóa tất cả" HorizontalAlignment="Right"
                                 Command="{Binding ClearCartCommand}" Visibility="{Binding HasCart, Converter={StaticResource BoolToVis}}" />
                     </Grid>
-                    <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Cart}" Visibility="{Binding HasCart, Converter={StaticResource BoolToVis}}">
+                    <DataGrid Style="{StaticResource AppDataGrid}" ItemsSource="{Binding VisibleCart}" Visibility="{Binding HasCart, Converter={StaticResource BoolToVis}}">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="Sách" Width="2*"
                                                     CellTemplate="{StaticResource BookCellPlainTemplate}"

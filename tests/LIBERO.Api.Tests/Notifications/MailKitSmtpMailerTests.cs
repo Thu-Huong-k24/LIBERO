@@ -65,6 +65,14 @@ public class MailKitSmtpMailerTests
     }
 
     [Fact]
+    public void CR_36_BuildMessage_MimeKitUnparseableAddress_ThrowsArgumentException_NotParseException()
+    {
+        var settings = new SmtpSettings { Host = "localhost", Port = 1025, SenderEmail = "no-reply@libero.local", EnableSsl = false };
+
+        Assert.Throws<ArgumentException>(() => MailKitSmtpMailer.BuildMessage(settings, Sample with { To = "\"hong@example.com" }));
+    }
+
+    [Fact]
     public async Task BE_009_Send_ServerUnreachable_ThrowsDeliveryError_NotConfigurationError_AndHidesPassword()
     {
         var port = FreeTcpPort();

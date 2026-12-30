@@ -27,21 +27,20 @@ public sealed class SystemSettings
 }
 
 /// <summary>
-/// Khoảng giá trị hợp lệ của tham số cấu hình (BR-35: chỉ bốn tham số MaxBooks, LoanDays, FineRate, ReserveHours cấu hình được).
-/// Khoảng cụ thể là giả định giao diện (xem BUSINESS_DECISIONS.md D-26), không phải số liệu trong SRS.
+/// Khoảng giá trị hợp lệ của tham số cấu hình (BR-35, khớp SRS 4.6 và SystemConfigService: MaxBooks 1–50, LoanDays 1–90, FineRate > 0, ReserveHours 1–168).
 /// </summary>
 public static class SystemSettingsRules
 {
-    public const int MaxLoansMin = 1, MaxLoansMax = 20;
-    public const int LoanDaysMin = 1, LoanDaysMax = 60;
-    public const decimal FineMin = 0, FineMax = 100000;
+    public const int MaxLoansMin = 1, MaxLoansMax = 50;
+    public const int LoanDaysMin = 1, LoanDaysMax = 90;
+    public const decimal FineMin = 1;
     public const int HoldHoursMin = 1, HoldHoursMax = 168;
 
     public static string? ValidateBusiness(SystemSettings s)
     {
         if (s.MaxActiveLoans is < MaxLoansMin or > MaxLoansMax) return $"Số sách mượn tối đa phải từ {MaxLoansMin} đến {MaxLoansMax}.";
         if (s.LoanDays is < LoanDaysMin or > LoanDaysMax) return $"Số ngày mượn phải từ {LoanDaysMin} đến {LoanDaysMax}.";
-        if (s.FinePerDay < FineMin || s.FinePerDay > FineMax) return $"Đơn giá phạt phải từ {FineMin:N0} đến {FineMax:N0} ₫/ngày.";
+        if (s.FinePerDay <= 0) return "Đơn giá phạt phải lớn hơn 0 ₫/ngày.";
         if (s.ReservationHoldHours is < HoldHoursMin or > HoldHoursMax) return $"Giờ giữ chỗ phải từ {HoldHoursMin} đến {HoldHoursMax}.";
         return null;
     }

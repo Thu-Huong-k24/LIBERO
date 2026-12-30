@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using LIBERO.Controls;
+using LIBERO.Helpers;
 using LIBERO.Models;
 using LIBERO.Services.Data;
 using LIBERO.Services.Dialogs;
@@ -31,6 +32,9 @@ public sealed class ReportsViewModel : AsyncPageViewModelBase
     private readonly IToastService _toasts;
     private FilterOption<ReportPeriod> _period = PeriodOptions[1];
     private ReportData? _data;
+    private string _searchKeyword = string.Empty;
+    private List<TopBookRow> _allTopBooks = new();
+    private List<OverdueRow> _allOverdue = new();
 
     public ReportsViewModel(IReportService reports, IReportExportService export, IFileDialogService files, IToastService toasts)
     {
@@ -40,6 +44,17 @@ public sealed class ReportsViewModel : AsyncPageViewModelBase
         _toasts = toasts;
         ExportCommand = new AsyncRelayCommand(ExportAsync, _ => _data != null && !IsLoading);
         StartLoad();
+    }
+
+    public override string SearchPlaceholder => "Lọc sách mượn nhiều hoặc quá hạn...";
+    public override bool CanSearch => true;
+    public override string InitialSearchText => _searchKeyword;
+    public override void ApplySearch(string text)
+    {
+        text ??= string.Empty;
+        if (_searchKeyword == text) return;
+        _searchKeyword = text;
+        ApplyFilter();
     }
 
     public IReadOnlyList<FilterOption<ReportPeriod>> Periods => PeriodOptions;
@@ -97,18 +112,35 @@ public sealed class ReportsViewModel : AsyncPageViewModelBase
         BorrowedValues = data.Months.Select(m => (double)m.Borrowed).ToList();
         ReturnedValues = data.Months.Select(m => (double)m.Returned).ToList();
         FineValues = data.Months.Select(m => (double)m.FinesCollected).ToList();
-        TopBooks.Clear();
-        foreach (var row in data.TopBooks) TopBooks.Add(row);
-        Overdue.Clear();
-        foreach (var row in data.Overdue) Overdue.Add(row);
+        _allTopBooks = data.TopBooks.ToList();
+        _allOverdue = data.Overdue.ToList();
+        ApplyFilter();
         foreach (var name in new[]
         {
             nameof(Labels), nameof(BorrowedValues), nameof(ReturnedValues), nameof(FineValues), nameof(BorrowedText), nameof(BorrowedTrend),
-            nameof(BorrowedDirection), nameof(OverdueText), nameof(FinesText), nameof(FinesTrend), nameof(FinesDirection), nameof(HasTopBooks), nameof(HasOverdue)
+            nameof(BorrowedDirection), nameof(OverdueText), nameof(FinesText), nameof(FinesTrend), nameof(FinesDirection)
         })
         {
             OnPropertyChanged(name);
         }
+    }
+
+    private void ApplyFilter()
+    {
+        TopBooks.Clear();
+        foreach (var row in _allTopBooks.Where(r => TextSearch.MatchesAny(_searchKeyword, r.Title, r.BookId)))
+        {
+            TopBooks.Add(row);
+        }
+
+        Overdue.Clear();
+        foreach (var row in _allOverdue.Where(r => TextSearch.MatchesAny(_searchKeyword, r.BookTitle, r.BorrowerName, r.LoanId)))
+        {
+            Overdue.Add(row);
+        }
+
+        OnPropertyChanged(nameof(HasTopBooks));
+        OnPropertyChanged(nameof(HasOverdue));
     }
 
     private static string Trend(double current, double previous)

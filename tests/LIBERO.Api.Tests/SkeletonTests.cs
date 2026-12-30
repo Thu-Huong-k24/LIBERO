@@ -1,10 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using LIBERO.Api.Jobs;
 using LIBERO.Contracts.Common;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using LIBERO.Api.Tests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace LIBERO.Api.Tests;
@@ -30,9 +33,15 @@ public class SkeletonTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public void BE_001_NFR_13_ContractsVersion_Is_2_2_0()
+    public void BE_001_NFR_13_ContractsVersion_Is_2_3_0()
     {
-        Assert.Equal("2.2.0", ContractVersion.Current);
+        Assert.Equal("2.3.0", ContractVersion.Current);
+    }
+
+    [Fact]
+    public void CR_39_ApiFactory_DisablesBackgroundCirculationJobs()
+    {
+        Assert.False(_factory.Services.GetRequiredService<IOptions<CirculationJobsOptions>>().Value.Enabled);
     }
 
     [Fact]

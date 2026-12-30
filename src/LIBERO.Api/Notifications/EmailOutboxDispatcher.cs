@@ -130,9 +130,9 @@ public sealed partial class EmailOutboxDispatcher(
                 else
                     row.NextAttemptAt = clock.GetUtcNow() + Backoff[Math.Min(row.Attempts, Backoff.Length) - 1];
             }
-            catch (ArgumentException)
+            catch (Exception ex) when (ex is ArgumentException or FormatException)
             {
-                // Địa chỉ/tiêu đề/nội dung sai: thử lại cũng không gửi được.
+                // Địa chỉ/tiêu đề/nội dung sai (kể cả MimeKit.ParseException): thử lại cũng không gửi được.
                 row.Attempts++;
                 row.LastError = "Email không hợp lệ (địa chỉ, tiêu đề hoặc nội dung), không thể gửi.";
                 await MarkFailedAsync(row, ct);

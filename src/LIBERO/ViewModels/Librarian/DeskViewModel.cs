@@ -30,7 +30,44 @@ public sealed class DeskViewModel : PageViewModelBase
         Return = new ReturnDeskViewModel(loans, dialogs, toasts, _clock);
         Queue = new ReservationQueueViewModel(reservations, dialogs, toasts, _clock);
         Queue.PropertyChanged += OnQueueChanged;
+        Queue.KeywordPushed += text =>
+        {
+            if (_selectedTab == 2)
+                PushSearchText(text);
+        };
         _selectedTab = Math.Clamp(initialTab, 0, 2);
+    }
+
+    public override bool CanSearch => true;
+
+    public override string SearchPlaceholder => _selectedTab switch
+    {
+        0 => "Lọc bản sao trong phiếu: tên sách, mã vạch...",
+        1 => "Lọc phiếu đang hiển thị: mã phiếu, sách, độc giả...",
+        _ => "Lọc đơn đặt giữ: mã đơn, độc giả, tên sách..."
+    };
+
+    public override string InitialSearchText => _selectedTab switch
+    {
+        0 => Borrow.FilterText,
+        1 => Return.FilterText,
+        _ => Queue.Keyword
+    };
+
+    public override void ApplySearch(string text)
+    {
+        switch (_selectedTab)
+        {
+            case 0:
+                Borrow.ApplyFilter(text);
+                break;
+            case 1:
+                Return.ApplyFilter(text);
+                break;
+            default:
+                Queue.SetKeyword(text, push: false);
+                break;
+        }
     }
 
     public BorrowDeskViewModel Borrow { get; }
@@ -48,6 +85,9 @@ public sealed class DeskViewModel : PageViewModelBase
             if (SetProperty(ref _selectedTab, Math.Clamp(value, 0, 2)))
             {
                 OnPropertyChanged(nameof(CurrentTab));
+                OnPropertyChanged(nameof(SearchPlaceholder));
+                OnPropertyChanged(nameof(CanSearch));
+                PushSearchText(InitialSearchText);
                 if (_selectedTab == 2)
                 {
                     Queue.Refresh();

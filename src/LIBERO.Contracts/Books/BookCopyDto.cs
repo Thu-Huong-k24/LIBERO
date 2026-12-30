@@ -12,4 +12,10 @@ public sealed class BookCopyDto
     public required CopyCondition ConditionStatus { get; init; }
 
     public required CopyStatus Status { get; init; }
+
+    /// <summary>Vị trí lưu trữ của riêng bản sao (tổng hợp từ tầng và kệ).</summary>
+    public string? ShelfLocation { get; init; }
+
+    /// <summary>Ghi chú / lý do tình trạng của bản sao.</summary>
+    public string? Notes { get; init; }
 }

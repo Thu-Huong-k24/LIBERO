@@ -56,6 +56,18 @@ public sealed class BooksController(
     public async Task<ActionResult<BookDetailDto>> Update(int id, [FromBody] UpdateBookRequest request, CancellationToken ct)
         => Ok(await books.UpdateBookAsync(id, request, ct));
 
+    /// <summary>Danh sách bản sao vật lý của một đầu sách (CONTRACT_MAPPING #56, UC-13, BR-18, BR-19, SYS-DF06).</summary>
+    [HttpGet("{id:int}/copies")]
+    [Authorize(Policy = Policies.LibrarianOnly)]
+    public async Task<ActionResult<IReadOnlyList<BookCopyDto>>> GetCopies(int id, CancellationToken ct)
+        => Ok(await catalog.GetBookCopiesAsync(id, ct));
+
+    /// <summary>Cập nhật tình trạng và/hoặc vị trí kệ, ghi chú một bản sao lẻ (CONTRACT_MAPPING #57, UC-13, BR-09, BR-18, BR-36, SYS-DF06).</summary>
+    [HttpPut("copies/{barcode}")]
+    [Authorize(Policy = Policies.LibrarianOnly)]
+    public async Task<ActionResult<BookCopyDto>> UpdateCopy(string barcode, [FromBody] UpdateBookCopyRequest request, CancellationToken ct)
+        => Ok(await books.UpdateBookCopyAsync(barcode, request, ct));
+
     /// <summary>Tải ảnh bìa đầu sách dạng multipart/form-data (CONTRACT_MAPPING #52, FR-BOOK-04, BR-22, D-08).</summary>
     [HttpPost("{id:int}/cover")]
     [Authorize(Policy = Policies.LibrarianOnly)]

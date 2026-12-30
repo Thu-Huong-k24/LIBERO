@@ -31,6 +31,7 @@ public static class ValidationLimits
     public const int CallNumberMaxLength = 30;
     public const int ShelfLocationMaxLength = 50;
     public const int BarcodeMaxLength = 50;
+    public const int CopyNotesMaxLength = 500;
 
     /// <summary>BR-24: nhận xét bắt buộc, tối đa 1.000 ký tự.</summary>
     public const int ReviewCommentMaxLength = 1000;

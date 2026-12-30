@@ -29,6 +29,7 @@ Ghi chú: hình ảnh nhúng trong workbook không được đưa vào file này
 |  | 16/12/2026 | 1.0 | All | A | Xây dựng và thực thi 40 System Test Case (Black-box) cho 4 module của hệ thống LIBERO (WPF + ASP.NET Core Web API + PostgreSQL) | SRS LIBERO, MANUAL_TEST_M1_M5.md, FINAL_FRONTEND_QA_REPORT.md |
 | 21/12/2026 | 1.1 | Module1-4, Test Report | M | Cập nhật kết quả & thêm 5 test case mới theo origin/master 8b196d0 (PR #45–#57): SYS-DF01, DF03, DF04, DF08, DF09 Closed | MANUAL_TEST_M1_M5.md, TEST_REPORT.md |  |
 | 29/12/2026 | 1.2 | Module1, Module4, Test Report | M | Chạy lại Module1 -6 và Module4 -3 trên WPF (UI Automation) và API: đạt; đóng SYS-DF02, SYS-DF05 | TEST_REPORT.md (TR-20261229-07) |  |
+| 30/12/2026 | 1.3 | Module4, Test Report | M | Sửa SYS-DF06 (thêm API bản sao lẻ #56/#57 và nối WPF); API xUnit & LogicHarness pass, chuyển [Module4 -4] sang Untested chờ chạy tay WPF | TEST_REPORT.md (TR-20261230-08) |  |
 
 **Ghi chú trên ô:**
 - `E11`: ====== ID#doco.BcDeWBoph9CJz6oulZ0QrA None    (2026-12-21 05:02:33) *A: Add   M: Modify   D: Delete
@@ -140,14 +141,14 @@ Ghi chú: hình ảnh nhúng trong workbook không được đưa vào file này
 | Test requirement | Kiểm thử quản lý đầu sách/bản sao, quản trị người dùng/RBAC, cấu hình tham số nghiệp vụ động, Audit Log, Báo cáo Dashboard và xử lý mất kết nối (UC-13, UC-14, UC-19..UC-21). |  |  |  |  |  |  |  | Fail |
 | Tester | Group 17 |  |  |  |  |  |  |  |  |
 | Pass | Fail | Untested | N/A | Number of Test cases |  |  |  |  | Untesed |
-| 10 | 2 | 0 | 0 | 12 |  |  |  |  | N/A |
+| 10 | 1 | 1 | 0 | 12 |  |  |  |  | N/A |
 | | | | | | | | | | |
 | ID | Test Case Description | Test Case Procedure | Expected Output | Inter-test case Dependence | Result | Test date | Note |  |  |
 |  | F10: Quản lý kho sách & Bản sao (UC-13, BR-19..BR-23) |  |  |  |  |  |  |  |  |
 | [Module4 -1] | Thống kê kho sách và tra cứu/chặn trùng ISBN & Barcode | 1. Mở Kho sách kiểm tra thống kê.<br>2. Thêm sách mới ISBN '978-6-049-99999-1', 2 bản 'LB-T001-1'.<br>3. Thử trùng ISBN '978-0-134-49416-6' và trùng barcode 'LB-B002-2'. | Thống kê khớp tồn kho; thêm sách mới thành công; từ chối trùng ISBN và trùng barcode. | [Module1 -2] | Pass | 16/12/2026 | Khớp M4-01..M4-06 |  |  |
 | [Module4 -2] | Sửa thông tin sách và nhập thêm bản sao nối tiếp | 1. Mở sửa sách vừa tạo -> nhập thêm 1 bản bắt đầu 'LB-T001-3' -> Lưu. | Tổng số bản của sách tăng lên 3 bản. | [Module4 -1] | Pass | 16/12/2026 | Khớp M4-04 |  |  |
 | [Module4 -3] | Kiểm tra ràng buộc định dạng ISBN, giá sách có dấu chấm và năm xuất bản khi Thêm/Sửa sách | 1. Nhập ISBN không hợp lệ 'ABC-123', Price='12.50', Year='2050'.<br>2. Bấm Lưu sách. | Hệ thống báo lỗi định dạng ISBN-10/ISBN-13 (BR-20), xử lý đúng giá thập phân và đồng bộ giới hạn năm giữa WPF và API. | [Module1 -2] | Pass | 29/12/2026 | Chạy 29/12/2026 trên WPF + API thật, điều khiển bằng UI Automation: ISBN ABC-123, giá 12.50, năm 2050 đều báo lỗi, không tạo sách; gọi API trực tiếp cũng trả 400 (SYS-DF05 Closed). |  |  |
-| [Module4 -4] | Sửa tình trạng / vị trí bản sao lẻ qua hộp thoại Quản lý bản sao ở chế độ API | 1. Mở Quản lý bản sao của một đầu sách.<br>2. Đổi tình trạng hoặc vị trí một bản sao lẻ -> Lưu. | Cập nhật tình trạng/vị trí bản sao lẻ được lưu xuống DB qua API. | [Module4 -1] | Fail | 16/12/2026 | SYS-DF06: ApiBookService.SetCopyConditionAsync/UpdateCopyAsync trả Fail cố định chưa hỗ trợ chế độ API. |  |  |
+| [Module4 -4] | Sửa tình trạng / vị trí bản sao lẻ qua hộp thoại Quản lý bản sao ở chế độ API | 1. Mở Quản lý bản sao của một đầu sách.<br>2. Đổi tình trạng hoặc vị trí một bản sao lẻ -> Lưu. | Cập nhật tình trạng/vị trí bản sao lẻ được lưu xuống DB qua API. | [Module4 -1] | Untested | 30/12/2026 | SYS-DF06 Fixed trên nhánh fix/high-low-open-defects (#56 GET /api/books/{id}/copies, #57 PUT /api/books/copies/{barcode}); API xUnit & LogicHarness pass, chờ chạy tay trực tiếp trên WPF. |  |  |
 | [Module4 -5] | Import / Export danh mục sách bằng Excel (.xlsx/.csv) trên WPF (BR-23) | 1. Ở màn Kho sách, thực hiện Import file Excel danh mục sách và Export danh sách sách ra Excel. | WPF hỗ trợ xem trước/import và xuất file Excel danh mục sách kết nối API. | [Module4 -1] | Fail | 21/12/2026 | SYS-DF07 (Open một phần): Export CSV kho sách & báo cáo đã có (FR-BOOK-07, FR-RPT-05, BookExportTests 10/10 pass ở PR #57); vẫn chưa có Import/Export Excel (.xlsx/.xls) qua API. |  |  |
 |  | F11: Quản trị người dùng, Cấu hình, Audit & Báo cáo (UC-14, UC-19..UC-21) |  |  |  |  |  |  |  |  |
 | [Module4 -6] | Admin tạo thủ thư mới, tìm kiếm và khóa/mở khóa tài khoản | 1. Admin tạo tài khoản Thủ thư mới -> đăng nhập kiểm tra mã NVxxxx.<br>2. Khóa rồi mở khóa Độc giả B.<br>3. Thử tự khóa chính Admin hoặc đổi vai trò Độc giả đang có nợ. | Tạo Thủ thư và khóa/mở khóa thành công; chặn tự khóa Admin và chặn đổi vai trò khi còn phiếu/nợ. | None | Pass | 16/12/2026 | Khớp M4-07..M4-12 |  |  |
@@ -177,9 +178,9 @@ Ghi chú: hình ảnh nhúng trong workbook không được đưa vào file này
 |  | 1 | Module1 | 14 | 0 | 0 | 0 | 14 |
 |  | 2 | Module2 | 9 | 0 | 0 | 0 | 9 |
 |  | 3 | Module3 | 10 | 0 | 0 | 0 | 10 |
-|  | 4 | Module4 | 10 | 2 | 0 | 0 | 12 |
+|  | 4 | Module4 | 10 | 1 | 1 | 0 | 12 |
 | | | | | | | | |
-|  |  | Sub total | 43 | 2 | 0 | 0 | 45 |
+|  |  | Sub total | 43 | 1 | 1 | 0 | 45 |
 | | | | | | | | |
-|  |  | Test coverage |  | 100 | % |  |  |
+|  |  | Test coverage |  | 97.77777778 | % |  |  |
 |  |  | Test successful coverage |  | 95.55555556 | % |  |  |

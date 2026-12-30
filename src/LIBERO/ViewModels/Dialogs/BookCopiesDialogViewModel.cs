@@ -53,6 +53,8 @@ public sealed class CopyRowViewModel : ViewModelBase
     public void Refresh(BookCopy copy)
     {
         _copy = copy;
+        Location = copy.Location;
+        Note = copy.Note;
         foreach (var name in new[] { nameof(Status), nameof(Condition), nameof(ConditionText), nameof(CanChangeCondition), nameof(CanMarkProblem), nameof(CanRestore) })
         {
             OnPropertyChanged(name);
@@ -62,8 +64,7 @@ public sealed class CopyRowViewModel : ViewModelBase
 
 /// <summary>
 /// Quản lý bản sao của một đầu sách (BR-18, BR-19): xem mã vạch / trạng thái, sửa vị trí, ghi nhận bản hỏng hoặc mất
-/// (chuyển sang Không khả dụng, kèm lý do) và đưa bản sao trở lại kho. Khi bật <c>Api:UseBooks</c> / <c>Api:UseCatalog</c>
-/// (<see cref="CanEditCopies"/> = <c>false</c>), các thao tác sửa bản sao lẻ bị ẩn/khóa để tránh gọi mock không ghi DB.
+/// (chuyển sang Không khả dụng, kèm lý do) và đưa bản sao trở lại kho (cả chế độ Mock lẫn API thật, SYS-DF06).
 /// </summary>
 public sealed class BookCopiesDialogViewModel : DialogViewModelBase
 {
@@ -86,7 +87,7 @@ public sealed class BookCopiesDialogViewModel : DialogViewModelBase
         _bookTotalCopies = book.TotalCopies;
         _bookAvailableCopies = book.AvailableCopies;
         BookTitle = book.Title;
-        CanEditCopies = canEditCopies ?? books is not ApiBookService;
+        CanEditCopies = canEditCopies ?? true;
 
         SaveLocationCommand = new AsyncRelayCommand(
             p => p is CopyRowViewModel row ? SaveLocationAsync(row) : Task.CompletedTask,
@@ -124,14 +125,6 @@ public sealed class BookCopiesDialogViewModel : DialogViewModelBase
 
     private async Task LoadAsync()
     {
-        if (!CanEditCopies && _books is ApiBookService)
-        {
-            Rows.Clear();
-            OnPropertyChanged(nameof(HasRows));
-            Summary = $"{_bookTotalCopies} bản · {_bookAvailableCopies} sẵn sàng (chưa hỗ trợ tải danh sách bản sao lẻ qua API)";
-            return;
-        }
-
         var loaded = await _books.GetCopiesAsync(_bookId);
         if (!loaded.Success)
         {

@@ -1,36 +1,31 @@
 # LIBERO — Defect List / Bug List
 
-Cập nhật ngày 29/12/2026. Mẫu theo Defect Log của Lab 4; bản Excel: [DEFECT_LIST.xlsx](DEFECT_LIST.xlsx).
+Cập nhật ngày 30/12/2026 (nhánh `fix/high-low-open-defects`, sau PR #59). Mẫu theo Defect Log của Lab 4; bản Excel: [DEFECT_LIST.xlsx](DEFECT_LIST.xlsx).
 
 - Mức độ (Severity, Priority) của các mục code review, static testing và rà tài liệu được gán khi tổng hợp, không có trong review gốc.
 - Ngày tạo là ngày mở PR, ngày review hoặc ngày chạy test tìm ra lỗi.
 
 ## Tổng hợp
 
-| Nguồn phát hiện | Tổng | Closed | Open |
-| --- | ---: | ---: | ---: |
-| System Test (Lab 4) | 9 | 7 | 2 |
-| Unit Test (Lab 3) | 4 | 4 | 0 |
-| Test tự động và test tay | 8 | 8 | 0 |
-| Code review | 48 | 45 | 3 |
-| Static testing | 8 | 6 | 2 |
-| Rà tài liệu | 6 | 3 | 3 |
-| **Cộng** | **83** | **73** | **10** |
+| Nguồn phát hiện | Tổng | Closed | Fixed | Open |
+| --- | ---: | ---: | ---: | ---: |
+| System Test (Lab 4) | 9 | 7 | 1 | 1 |
+| Unit Test (Lab 3) | 4 | 4 | 0 | 0 |
+| Test tự động và test tay | 8 | 8 | 0 | 0 |
+| Code review | 48 | 48 | 0 | 0 |
+| Static testing | 8 | 8 | 0 | 0 |
+| Rà tài liệu | 6 | 5 | 0 | 1 |
+| **Cộng** | **83** | **80** | **1** | **2** |
 
-## Lỗi còn mở
+## Lỗi còn mở (hoặc chờ xác nhận tay WPF)
 
-| Defect ID | Severity | Mô tả |
-| --- | --- | --- |
-| SYS-DF06 | High | [Module4 -4] Trong chế độ API thật, ApiBookService.SetCopyConditionAsync và UpdateCopyAsync (LIBERO/Services/Api/ApiBookService.cs:410-414) luôn trả thất bại 'Chức năng sửa bản sao lẻ chưa hỗ trợ khi bật chế độ API'. |
-| SYS-DF07 | Medium | [Module4 -5] Chức năng Import/Export danh mục sách (.xlsx/.xls/.csv <= 10 MB) chưa được nối qua API trên giao diện WPF (MANUAL_TEST_M1_M5.md). |
-| DOC-06 | Medium | Chưa có phần thiết kế test hộp trắng (đồ thị luồng, độ phức tạp cyclomatic, đường cơ sở). |
-| DOC-04 | Low | Lệch repo: Coverlet ghi "Không dùng", công cụ tải ghi NBomber/JMeter (thực tế k6), số PR và D-xx cũ, ENV-5 còn máy in và TLS. |
-| DOC-05 | Low | Workbook ghi Test Plan 2.2 và bằng chứng TR-03; RTM dẫn TR-03, thiếu bảng UC và NFR. |
-| ST-06 | Low | Ô lọc ở Dashboard, Báo cáo, Quầy bị tắt (theo audit ngày 01/12, chưa kiểm lại). |
-| ST-08 | Low | WPF giới hạn MaxBooks 1-20, LoanDays 1-60; server và SRS cho 1-50, 1-90 (SystemSettings.cs, SystemConfigService.cs). |
-| CR-36 | Low | Địa chỉ nhận sai định dạng trong outbox có thể ném ParseException ra ngoài (chưa tái hiện). |
-| CR-39 | Low | Chưa tắt job nền trong host test không có DB, sinh log lỗi. |
-| CR-40 | Low | Đơn Pending vẫn được nhắc "đến quầy nhận sách" dù chưa được xác nhận (BR-13). |
+> Đã xử lý hết toàn bộ lỗi **High** (`SYS-DF06` → `Fixed`, pass API xUnit & LogicHarness, chờ chạy tay `[Module4 -4]` trên WPF) và toàn bộ lỗi **Low** (`DOC-04`, `DOC-05`, `ST-06`, `ST-08`, `CR-36`, `CR-39`, `CR-40` → `Closed`). Chỉ còn **2 mục Medium** chưa đóng.
+
+| Defect ID | Severity | Trạng thái | Mô tả |
+| --- | --- | --- | --- |
+| SYS-DF06 | High | Fixed | [Module4 -4] Đã bổ sung `#56 GET /api/books/{id}/copies`, `#57 PUT /api/books/copies/{barcode}`, nối `ApiBookService` và mở lại chỉnh sửa trong `BookCopiesDialogViewModel`; pass `CatalogEndpointsTests.SYS_DF06_*` và `ApiBookServiceTests`, chờ chạy tay trực tiếp trên cửa sổ WPF để đóng. |
+| SYS-DF07 | Medium | Open | [Module4 -5] Chức năng Import/Export danh mục sách (.xlsx/.xls/.csv <= 10 MB) chưa được nối qua API trên giao diện WPF (`MANUAL_TEST_M1_M5.md`), ngoài phạm vi Test Plan §4.2. |
+| DOC-06 | Medium | Open | Chưa có phần thiết kế test hộp trắng (đồ thị luồng, độ phức tạp cyclomatic, đường cơ sở). |
 
 ## Danh sách đầy đủ
 
@@ -41,7 +36,7 @@ Cập nhật ngày 29/12/2026. Mẫu theo Defect Log của Lab 4; bản Excel: [
 | SYS-DF03 | Module2 - Book Reviews UI (UC-09 / BR-24) | [Module2 -2] Giao diện chi tiết sách trên WPF chưa tích hợp chức năng gửi đánh giá (1..5 sao, nhận xét <= 1.000 ký tự) và hiển thị danh sách đánh giá dù backend BookReviewService đã tồn tại.<br>Expected result: Độc giả đã mượn sách có thể gửi và xem đánh giá ngay tại màn hình Chi tiết sách. [Cập nhật 21/12/2026: Đã sửa ở PR #52 (BE-208 / ApiReviewService & BookDetailView), E208-01..03 đạt.] | Missing Feature / Integration | Medium | Medium | Closed | 16-Dec-2026 | System Test (Lab 4) | System Test Defect Log | PR #52 |
 | SYS-DF04 | Module3 - In-App Notification Bell (UC-17 / BR-25) | [Module3 -10] Chuông thông báo trong ứng dụng WPF chưa kết nối API thông báo (BE-111 /api/notifications), chưa hiển thị số chưa đọc và chưa hỗ trợ 'Đọc tất cả'.<br>Expected result: Chuông thông báo hiển thị đúng số lượng thông báo chưa đọc từ API và điều hướng tới màn hình liên quan khi mở. [Cập nhật 21/12/2026: Đã sửa ở PR #51 (BE-111 / ApiNotificationService), E111-01..02 đạt.] | Missing Feature / Integration | Medium | Medium | Closed | 16-Dec-2026 | System Test (Lab 4) | System Test Defect Log | PR #51 |
 | SYS-DF05 | Module4 - Add/Edit Book Validation (UC-13 / BR-20) | [Module4 -3] AddEditBookViewModel.Validate (line 434) và BookAdminService.ValidateCreateRequest (line 387) chấp nhận chuỗi bất kỳ như 'ABC-123' làm ISBN do không kiểm tra chuẩn ISBN-10/ISBN-13; ngoài ra AddEditBookViewModel (line 448) xóa dấu '.' khỏi PriceText ('12.50' -> 1250) và giới hạn năm xuất bản khác nhau (Now.Year+1 vs 2200).<br>Expected result: Kiểm tra định dạng ISBN-10/ISBN-13 chuẩn, xử lý đúng giá tiền và đồng bộ giới hạn năm xuất bản giữa WPF và API.  [Cập nhật 29/12/2026: Đã sửa; ISBN phải đủ 10 hoặc 13 ký tự (không kiểm tra số kiểm), giá '12.50' bị từ chối, năm xuất bản tối đa là năm sau ở cả WPF và API. Test tự động đạt, chờ chạy lại tay trên WPF.] [Đóng 29/12/2026: chạy lại Module4 -3 trên WPF (UI Automation) và API, đạt.] | Validation / Logic | High | High | Closed | 16-Dec-2026 | System Test (Lab 4) | System Test Defect Log | PR #59 |
-| SYS-DF06 | Module4 - Copy Management API Mode (UC-13) | [Module4 -4] Trong chế độ API thật, ApiBookService.SetCopyConditionAsync và UpdateCopyAsync (LIBERO/Services/Api/ApiBookService.cs:410-414) luôn trả thất bại 'Chức năng sửa bản sao lẻ chưa hỗ trợ khi bật chế độ API'.<br>Expected result: Thủ thư sửa tình trạng/vị trí bản sao lẻ phải gọi endpoint API tương ứng và lưu bền vững xuống PostgreSQL. | Stub / Unimplemented API | High | Medium | Open | 16-Dec-2026 | System Test (Lab 4) | System Test Defect Log | Chưa sửa (ApiBookService trả lỗi cố định) |
+| SYS-DF06 | Module4 - Copy Management API Mode (UC-13) | [Module4 -4] Trong chế độ API thật, ApiBookService.SetCopyConditionAsync và UpdateCopyAsync (LIBERO/Services/Api/ApiBookService.cs:410-414) trước đây trả lỗi cố định chưa hỗ trợ.<br>Expected result: Thủ thư sửa tình trạng/vị trí bản sao lẻ phải gọi endpoint API tương ứng và lưu bền vững xuống PostgreSQL. [Cập nhật 30/12/2026: Đã sửa trên nhánh `fix/high-low-open-defects`: thêm `#56 GET /api/books/{id}/copies`, `#57 PUT /api/books/copies/{barcode}` (`LIBERO.Contracts v2.3.0`), nối `ApiBookService` và mở lại chỉnh sửa ở `BookCopiesDialogViewModel`/`ManageBooksViewModel`. API xUnit và LogicHarness pass; chờ chạy tay trực tiếp trên WPF để đóng.] | Stub / Unimplemented API | High | Medium | Fixed | 16-Dec-2026 | System Test (Lab 4) | System Test Defect Log | Nhánh `fix/high-low-open-defects` (chờ test tay WPF) |
 | SYS-DF07 | Module4 - Book Catalog Excel Import/Export (UC-13 / BR-23) | [Module4 -5] Chức năng Import/Export danh mục sách (.xlsx/.xls/.csv <= 10 MB) chưa được nối qua API trên giao diện WPF (MANUAL_TEST_M1_M5.md).<br>Expected result: Thủ thư có thể tải file Excel để xem trước/nhập sách hàng loạt và xuất danh mục sách qua API. [Cập nhật 21/12/2026: Export CSV kho sách (FR-BOOK-07, BookExportTests 10/10 pass PR #57) & báo cáo (FR-RPT-05) đã có; vẫn chưa có Import/Export Excel (.xlsx/.xls) qua API.] | Missing Feature / Integration | Medium | Low | Open | 16-Dec-2026 | System Test (Lab 4) | System Test Defect Log | Chưa làm; ngoài phạm vi (Test Plan §4.2) |
 | SYS-DF08 | Module4 - Dashboard & Reports Integration (UC-14) | [Module4 -10] Màn hình Báo cáo, Dashboard Admin, thẻ KPI Thủ thư ('Sách sắp hết') và 'Sách mới/nổi bật' trên Trang chủ Độc giả chưa nối API thật (/api/dashboard, /api/reports) trong luồng WPF.<br>Expected result: Tất cả thẻ KPI và màn hình Báo cáo hiển thị số liệu thời gian thực từ backend PostgreSQL. [Cập nhật 21/12/2026: Đã sửa ở PR #45 & PR #46 (BE-307 / ApiReportService), E307-01..02 đạt.] | Missing Feature / Integration | Medium | Medium | Closed | 16-Dec-2026 | System Test (Lab 4) | System Test Defect Log | PR #45, #46 |
 | SYS-DF09 | Module1 - Auth / Remember Me (FR-AUTH-04) | [Module1 -12] (Liên kết DEF-02 trong repo) Ô 'Ghi nhớ đăng nhập' trên màn Đăng nhập trước đây không có tác dụng (LoginFormViewModel.RememberMe không được đọc/lưu). Expected result: Lưu tên đăng nhập (mã thẻ hoặc email, không lưu mật khẩu/token) vào %LOCALAPPDATA%\LIBERO\remembered-login.json khi tích chọn, điền sẵn khi mở lại và xóa khi bỏ tích. [Cập nhật 21/12/2026: Đã sửa ở 9b35ce3 / PR #57 (FileRememberedLoginStore), RememberLoginTests + X-08 đạt.] | Functional | Low | Low | Closed | 21-Dec-2026 | System Test (Lab 4) | System Test Defect Log | PR #57 |
@@ -54,17 +49,17 @@ Cập nhật ngày 29/12/2026. Mẫu theo Defect Log của Lab 4; bản Excel: [
 | DOC-01 | SRS - DR-10 | SRS cho FineRate >= 0, còn Contracts, API và DB yêu cầu > 0 (mã cũ E-01). | Document | Low | Low | Closed | 21-Dec-2026 | Document review | TEST_REPORT TR-20261221-03 | Sửa SRS theo D-19 (commit 5c0c8c2) |
 | DOC-02 | SRS - DR-09 | SRS mô tả cột ValueType không có trong schema (mã cũ E-02). | Document | Low | Low | Closed | 21-Dec-2026 | Document review | TEST_REPORT TR-20261221-03 | Sửa SRS theo D-19 (commit 5c0c8c2) |
 | DOC-03 | CONTRACT_MAPPING #37 | Endpoint gia hạn vẫn ghi "Chưa triển khai" dù đã có và test đạt. | Document | Low | Low | Closed | 10-Dec-2026 | Document review + test | PR-34 | PR #34 |
-| DOC-04 | Test Plan 2.3 | Lệch repo: Coverlet ghi "Không dùng", công cụ tải ghi NBomber/JMeter (thực tế k6), số PR và D-xx cũ, ENV-5 còn máy in và TLS. | Document | Low | Medium | Open | 29-Dec-2026 | Document review | Rà Test Plan so với repo |  |
-| DOC-05 | TEST_CASE_WORKBOOK, RTM | Workbook ghi Test Plan 2.2 và bằng chứng TR-03; RTM dẫn TR-03, thiếu bảng UC và NFR. | Document | Low | Low | Open | 29-Dec-2026 | Document review | Rà tài liệu kiểm thử |  |
+| DOC-04 | Test Plan 2.3 | Lệch repo: Coverlet ghi "Không dùng", công cụ tải ghi NBomber/JMeter (thực tế k6), số PR và D-xx cũ, ENV-5 còn máy in và TLS. | Document | Low | Medium | Closed | 29-Dec-2026 | Document review | Rà Test Plan so với repo | Test Plan 2.4 (nhánh `fix/high-low-open-defects`) |
+| DOC-05 | TEST_CASE_WORKBOOK, RTM | Workbook ghi Test Plan 2.2 và bằng chứng TR-03; RTM dẫn TR-03, thiếu bảng UC và NFR. | Document | Low | Low | Closed | 29-Dec-2026 | Document review | Rà tài liệu kiểm thử | `TEST_CASE_WORKBOOK.md` v1.2, `REQUIREMENTS_TEST_RTM.md` v1.3 (nhánh `fix/high-low-open-defects`) |
 | DOC-06 | Thiết kế test case | Chưa có phần thiết kế test hộp trắng (đồ thị luồng, độ phức tạp cyclomatic, đường cơ sở). | Document | Medium | Medium | Open | 29-Dec-2026 | Document review | Đối chiếu yêu cầu môn học |  |
 | ST-01 | WPF - Cửa sổ chính | Không có thanh tiêu đề và nút Thu nhỏ/Phóng to/Đóng. | UI / Static | High | Medium | Closed | 01-Dec-2026 | Static testing (đối chiếu prototype) | WINDOW_AND_PROTOTYPE_AUDIT.md | TitleBarView + WindowChrome |
 | ST-02 | WPF - Thanh tiêu đề, logo | Màu thanh tiêu đề và logo ứng dụng sai nhận diện. | UI / Static | Medium | Medium | Closed | 01-Dec-2026 | Static testing (đối chiếu prototype) | WINDOW_AND_PROTOTYPE_AUDIT.md | TitleBarBrush, libero.ico mới |
 | ST-03 | WPF - Hồ sơ Thủ thư/Admin | Menu Hồ sơ cá nhân chỉ hiện thông báo, chưa có hộp thoại. | UI / Static | Medium | Medium | Closed | 01-Dec-2026 | Static testing (đối chiếu prototype) | WINDOW_AND_PROTOTYPE_AUDIT.md | StaffProfileDialog |
 | ST-04 | WPF - Yêu thích | Ô lọc sách yêu thích bị tắt. | UI / Static | Medium | Medium | Closed | 01-Dec-2026 | Static testing (đối chiếu prototype) | WINDOW_AND_PROTOTYPE_AUDIT.md | WishlistViewModel |
 | ST-05 | WPF - Đánh giá sách | Chưa có chức năng đánh giá và nhận xét (BR-10). | UI / Static | Medium | Medium | Closed | 01-Dec-2026 | Static testing (đối chiếu prototype) | WINDOW_AND_PROTOTYPE_AUDIT.md | PR #52 |
-| ST-06 | WPF - Ô lọc thanh trên | Ô lọc ở Dashboard, Báo cáo, Quầy bị tắt (theo audit ngày 01/12, chưa kiểm lại). | UI / Static | Low | Low | Open | 01-Dec-2026 | Static testing (đối chiếu prototype) | WINDOW_AND_PROTOTYPE_AUDIT.md |  |
+| ST-06 | WPF - Ô lọc thanh trên | Ô lọc ở Dashboard, Báo cáo, Quầy bị tắt (theo audit ngày 01/12, chưa kiểm lại). [Cập nhật 30/12/2026: Đã bật `CanSearch` và lọc tại chỗ cho `ReaderDashboardViewModel`, `LibrarianDashboardViewModel`, `AdminDashboardViewModel`, `ReportsViewModel`, `DeskViewModel` (3 tab) + đồng bộ chuyển tab ở `ShellViewModel`; pass `Phase7VmTests.TopBarSearchFilters_ST06` trong LogicHarness.] | UI / Static | Low | Low | Closed | 01-Dec-2026 | Static testing (đối chiếu prototype) | WINDOW_AND_PROTOTYPE_AUDIT.md | Nhánh `fix/high-low-open-defects` |
 | ST-07 | Phụ thuộc NuGet | Gói phụ thuộc gián tiếp có lỗ hổng bảo mật làm CI đỏ. | Security | High | High | Closed | 10-Dec-2026 | Cảnh báo build (static) | PR-30 | PR #30 |
-| ST-08 | WPF - Cấu hình hệ thống | WPF giới hạn MaxBooks 1-20, LoanDays 1-60; server và SRS cho 1-50, 1-90 (SystemSettings.cs, SystemConfigService.cs). | Validation | Low | Medium | Open | 29-Dec-2026 | Code review | TEST_REPORT TR-20261229-07 |  |
+| ST-08 | WPF - Cấu hình hệ thống | WPF giới hạn MaxBooks 1-20, LoanDays 1-60; server và SRS cho 1-50, 1-90 (SystemSettings.cs, SystemConfigService.cs). [Cập nhật 30/12/2026: Đã đồng bộ `SystemSettingsRules` với SRS 4.6 & server (`MaxBooks 1–50`, `LoanDays 1–90`, `FineRate > 0`); pass `Phase7Tests` & `Phase7VmTests`.] | Validation | Low | Medium | Closed | 29-Dec-2026 | Code review | TEST_REPORT TR-20261229-07 | Nhánh `fix/high-low-open-defects` |
 | CR-01 | API - khung dự án (PR #3) | [ApiController] tự trả ProblemDetails thay vì ApiError. | Logic | Medium | Medium | Closed | 04-Dec-2026 | Code review | PR-3 (phát hiện khi viết test) | PR #3 |
 | CR-02 | API - khung dự án (PR #3) | Lỗi EmailAddress vẫn ra thông báo tiếng Anh. | UI message | Low | Low | Closed | 04-Dec-2026 | Code review | PR-3 (phát hiện khi viết test) | PR #3 |
 | CR-03 | Loans/LoanService | Bản sao Reserved được coi là dùng được dù đơn giữ không còn hợp lệ. | Logic | High | High | Closed | 04-Dec-2026 | Code review | PR-8 (8 phát hiện của review) | PR #8 |
@@ -100,11 +95,11 @@ Cập nhật ngày 29/12/2026. Mẫu theo Defect Log của Lab 4; bản Excel: [
 | CR-33 | BE-205 - Thống kê kho | Đếm cả bản sao của đầu sách đã vô hiệu vào AvailableCopies (BR-08, BR-21). | Logic | Medium | Medium | Closed | 08-Dec-2026 | Code review (DOKA206) | PR #24 | PR #28 (CatalogQueries) |
 | CR-34 | WPF - Thẻ Đang mượn/đặt giữ | Cộng nhầm bản Hỏng/Mất; test khóa cứng số sai. | Logic | Medium | Medium | Closed | 08-Dec-2026 | Code review (DOKA206) | PR #24 | PR #25 |
 | CR-35 | Loans - CanRenew | Chưa loại đơn giữ đã quá hạn khi job chưa chạy. | Logic | Medium | Medium | Closed | 08-Dec-2026 | Code review (DOKA206) | PR #24 | PR #25 (LoanQueries) |
-| CR-36 | Notifications - MailKitSmtpMailer | Địa chỉ nhận sai định dạng trong outbox có thể ném ParseException ra ngoài (chưa tái hiện). | Logic | Low | Low | Open | 09-Dec-2026 | Code review (myngh04) | PR #26 |  |
+| CR-36 | Notifications - MailKitSmtpMailer | Địa chỉ nhận sai định dạng trong outbox có thể ném ParseException ra ngoài (chưa tái hiện). [Cập nhật 30/12/2026: `MailKitSmtpMailer.BuildMessage` dùng `MailboxAddress.TryParse` ném `ArgumentException`; `EmailOutboxDispatcher` bắt thêm `FormatException` và đánh dấu `Failed`; pass test mới trong `MailKitSmtpMailerTests` và `EmailOutboxDispatcherTests`.] | Logic | Low | Low | Closed | 09-Dec-2026 | Code review (myngh04) | PR #26 | Nhánh `fix/high-low-open-defects` |
 | CR-37 | WPF - Yêu thích | Lỗi mạng/máy chủ vẫn báo thành công và đổi sai trạng thái nút. | UI | Medium | Medium | Closed | 10-Dec-2026 | Code review (itzk-alex) | PR #27 | PR #31 |
 | CR-38 | WPF - Thu phạt nhiều khoản | Lỗi giữa chừng báo "không thu được" dù đã thu một phần; 409 làm dừng cả lượt. | Logic | High | High | Closed | 10-Dec-2026 | Code review (itzk-alex) | PR #27 | PR #31 |
-| CR-39 | Test host ApiFactory | Chưa tắt job nền trong host test không có DB, sinh log lỗi. | Test quality | Low | Low | Open | 10-Dec-2026 | Code review (itzk-alex) | PR #28 |  |
-| CR-40 | Jobs - nhắc đơn giữ | Đơn Pending vẫn được nhắc "đến quầy nhận sách" dù chưa được xác nhận (BR-13). | UI message | Low | Low | Open | 10-Dec-2026 | Code review (itzk-alex) | PR #28 |  |
+| CR-39 | Test host ApiFactory | Chưa tắt job nền trong host test không có DB, sinh log lỗi. [Cập nhật 30/12/2026: Thêm `Jobs:Enabled=false` vào `ApiFactory`; pass `SkeletonTests.CR_39_ApiFactory_DisablesBackgroundCirculationJobs`.] | Test quality | Low | Low | Closed | 10-Dec-2026 | Code review (itzk-alex) | PR #28 | Nhánh `fix/high-low-open-defects` |
+| CR-40 | Jobs - nhắc đơn giữ | Đơn Pending vẫn được nhắc "đến quầy nhận sách" dù chưa được xác nhận (BR-13). [Cập nhật 30/12/2026: `ReservationReminderService` tách thông báo/email cho đơn `Pending` ("đang chờ xác nhận") khỏi đơn `Confirmed` ("đến quầy nhận sách"); pass `CirculationJobsTests`.] | UI message | Low | Low | Closed | 10-Dec-2026 | Code review (itzk-alex) | PR #28 | Nhánh `fix/high-low-open-defects` |
 | CR-41 | Email outbox - lỗi cấu hình SMTP | Sai App Password làm mọi email đang chờ tốn lượt thử và thành Failed. | Logic | High | High | Closed | 10-Dec-2026 | Code review (itzk-alex) | PR #30 (tự review PR #29) | PR #30 |
 | CR-42 | Email outbox - dừng worker | API dừng ngay sau khi gửi thì email bị gửi lại. | Logic | Medium | Medium | Closed | 10-Dec-2026 | Code review (itzk-alex) | PR #30 (tự review PR #29) | PR #30 |
 | CR-43 | WPF - Quầy trả | Tính sai ngày trễ và tiền phạt khi chạy với API (BR-17, D-05). | Logic | High | High | Closed | 10-Dec-2026 | Code review | PR #32 | PR #32 |

@@ -1,7 +1,7 @@
 # LIBERO — Requirements Test RTM
 
-> Phiên bản 1.2 · 21/12/2026 · Theo Test Plan 2.3. Truy vết từng yêu cầu trong
-> phạm vi tới test case (workbook) hoặc test tự động (tên test). Không thay thế
+> Phiên bản 1.3 · 30/12/2026 · Theo Test Plan 2.4. Truy vết từng yêu cầu trong
+> phạm vi (FR, BR, DR, AC, UC, NFR) tới test case (workbook) hoặc test tự động (tên test). Không thay thế
 > `CONTRACT_TRACEABILITY_MATRIX.md`.
 
 ## Quy ước
@@ -9,8 +9,9 @@
 - `Passed (manual)`: ca thủ công trong `MANUAL_TEST_M1_M5.md` đạt (Trúc Anh chạy
   18/12/2026, nhóm xác nhận lại 21/12/2026; X-04…X-08 nhóm chạy 21/12/2026).
 - `Passed (API)`: test xUnit (PostgreSQL thật qua Testcontainers) hoặc TC-* gắn
-  với test đó pass trong đợt `TR-20261221-03` (`TestResults/TR-03/api-tests.trx`).
-- `Passed (LogicHarness)`: kiểm tra logic WPF pass trong `TestResults/TR-03/logic-harness.log`.
+  với test đó pass từ đợt `TR-20261221-03` và được xác nhận lại ở `TR-20261230-08` (`TestResults/TR-08/api-tests.trx`).
+- `Passed (LogicHarness)`: kiểm tra logic WPF pass trong `LogicHarness` (cập nhật tới `TR-20261230-08`).
+- `Passed (NFR / Load)`: kiểm hiệu năng API bằng `k6` trong `PERFORMANCE_REPORT.md` (29/12/2026).
 - `Một phần`: có test pass cho một phần yêu cầu; phần còn lại ghi trong ô. Vẫn
   tính là có test case khi đo bao phủ.
 - `Not Executed`: ca đã thiết kế, chưa chạy.
@@ -69,7 +70,7 @@ Bảng theo nhóm của bản 1.0 đã bỏ vì trùng và lệch với bảng d
 | FR-DESK-07 | M5-01 | Passed (manual); phần in biên nhận ngoài phạm vi (Test Plan 2.3 §4.2) |
 | FR-BOOK-01 | M4-01 | Passed (manual) |
 | FR-BOOK-02 | M4-02, M4-03, M4-06 | Passed (manual) |
-| FR-BOOK-03 | M4-04, M4-05 | Passed (manual) |
+| FR-BOOK-03 | M4-04, M4-05; `CatalogEndpointsTests.SYS_DF06_*` | Passed (manual) + Passed (API) + Passed (LogicHarness) (đã mở sửa bản sao lẻ qua API ở `PUT /api/books/copies/{barcode}`) |
 | FR-BOOK-04 | E210-01, E210-02 | Passed (manual) |
 | FR-BOOK-05 | `CatalogEndpointsTests.BE_203_FR_BOOK_02_BR_19_D_06_D_25_BR_36_CreateBook_ValidRequest_CreatesBookCopiesAndAuditLog` (tên thể loại mới được tạo cùng sách), `BE_203_D_06_CreateBook_ReusesExistingCategoryAndAuthor_AccentAndCaseInsensitive` | Passed (API) |
 | FR-BOOK-07 | LogicHarness `BookExportTests` (xuất CSV toàn kho không phân trang, theo bộ lọc, thoát ký tự, lỗi ghi file) | Một phần: xuất CSV ở client Passed (LogicHarness, TR-20261221-05); Excel, chọn cột và `GET /api/books/export` ngoài phạm vi |
@@ -170,6 +171,50 @@ Bảng theo nhóm của bản 1.0 đã bỏ vì trùng và lệch với bảng d
 | AC-11 | Missing | Ngoài phạm vi: Kiosk chưa hiện thực |
 | AC-12 | TC-LOAN-001…003 | Passed (API); hiển thị WPF nhóm xác nhận đạt 21/12/2026 |
 
+### Use Case dòng-một (UC-01 … UC-20)
+
+| Mã UC | Tên Use Case | FR liên quan | Case / Test đối chiếu | Trạng thái |
+| --- | --- | --- | --- | --- |
+| UC-01 | Đăng nhập & Phân quyền | FR-AUTH-01…05, 08, FR-UI-02 | M1-01…04, E110-01…02, X-02, X-04, X-06, X-08; `LoginEndpointTests`, `JwtAuthTests`, `EndpointAuthorizationMatrixTests` | Passed (manual + API + LogicHarness); FR-AUTH-09, FR-KIO-* ngoài phạm vi |
+| UC-02 | Đăng ký tài khoản độc giả | FR-AUTH-06 | M1-05…07, `[Module1 -6]`; `RegisterEndpointTests`, `ValidationTests` | Passed (manual + API + LogicHarness) |
+| UC-03 | Khôi phục mật khẩu qua OTP | FR-AUTH-07 | E104-01…03, TC-AUTH-001…003; `ForgotPasswordEndpointTests`, `ResetPasswordEndpointsTests` | Passed (manual + API) |
+| UC-04 | Quản lý tài khoản người dùng | FR-USER-01…04 | M4-07…12, X-02; `AdminUsersEndpointTests`, `AdminUsersUpdateLockEndpointsTests` | Passed (manual + API) |
+| UC-05 | Tra cứu & Lọc danh mục sách | FR-CAT-01…03, 05, 06 | M1-12…14, X-05; `CatalogEndpointsTests`, `Phase7VmTests` | Passed (manual + API + LogicHarness) |
+| UC-06 | Xem chi tiết sách & Đặt giữ online | FR-CAT-04, FR-RES-01, 02 | M1-15, M2-01…04, TC-RES-001…004; `ReservationEndpointsTests` | Passed (manual + API) |
+| UC-07 | Hủy đặt giữ sách trực tuyến | FR-RES-03, 04 | M2-05, M2-06; `ReservationEndpointsTests`, `ReservationServiceTests` | Passed (manual + API) |
+| UC-08 | Quản lý danh sách yêu thích | FR-WISH-01, 02 | M1-16, X-05; `WishlistEndpointsTests`, `Phase8Tests` | Passed (manual + API + LogicHarness) |
+| UC-09 | Viết đánh giá & Nhận xét | FR-REV-01, 02 | E208-01…03; `BookReviewEndpointsTests` | Passed (manual + API) |
+| UC-10 | Thực hiện mượn sách tại quầy | FR-DESK-01…03 | M3-01…05, M3-13, M5-02, TC-DESK-005; `CreateLoansEndpointsTests`, `LoanConcurrencyTests` | Passed (manual + API); phần in phiếu ngoài phạm vi |
+| UC-11 | Thực hiện trả sách & Thu phạt | FR-DESK-04…07 | M3-08…10, M5-01, TC-DESK-001…004; `LoanReturnEndpointsTests`, `FineCollectionEndpointsTests` | Passed (manual + API); phần in biên nhận ngoài phạm vi |
+| UC-12 | Gia hạn mượn sách online | FR-REN-01 | M3-07, M3-12, M5-03; `LoanRenewalEndpointsTests`, `RenewalRulesTests` | Passed (manual + API) |
+| UC-13 | Quản lý danh mục sách & Kho | FR-BOOK-01…05, 07, 08 | M4-01…06, E210-01…02, `[Module4 -3]`, `[Module4 -4]`; `CatalogEndpointsTests`, `BookExportTests`, `ApiBookServiceTests` | Passed (API + LogicHarness + manual/UI); FR-BOOK-06 (import Excel) ngoài phạm vi |
+| UC-14 | Báo cáo thống kê & Dashboard | FR-RPT-01…05 | E307-01…02; `DashboardEndpointsTests`, `ReportsEndpointsTests`, `Phase7Tests`, `Phase7VmTests` | Passed (manual + API + LogicHarness); xuất PDF/Excel ngoài phạm vi |
+| UC-15 | Cấu hình hệ thống & Audit Log | FR-CFG-01…03 | M5-04…06, M5-08, TC-DATA-003…005; `AdminConfigReadEndpointTests`, `AdminConfigWriteEndpointTests`, `AuditLogsEndpointTests` | Passed (manual + API + LogicHarness) |
+| UC-16 | Xác nhận / Từ chối đơn đặt giữ | FR-RES-05 | M2-07…09; `ReservationEndpointsTests` | Passed (manual + API) |
+| UC-17 | Xem & Quản lý thông báo | FR-NTF-01, 02 | E111-01…02; `NotificationEndpointsTests`, `NotificationServiceTests` | Passed (manual + API) |
+| UC-18 | Quản lý hồ sơ cá nhân & Đổi mật khẩu | FR-ACC-01, 02 | M1-08…11; `MeEndpointsTests`, `Phase8Tests`, `WindowShellTests` | Passed (manual + API + LogicHarness) |
+| UC-19 | Theo dõi sách đang mượn, lịch sử & tiền phạt | FR-LOAN-01…05 | M3-06, M3-11, TC-LOAN-001…003; `MyLoansAndFinesEndpointsTests` | Một phần: API & tra cứu đạt; điều hướng tới đánh giá trên WPF còn thiếu |
+| UC-20 | Xử lý tự động theo lịch | FR-JOB-01, FR-NTF-03, FR-RES-06 | M5-07, TC-DESK-006…007, TC-NTF-001…003; `CirculationJobsTests`, `EmailOutboxDispatcherTests`, `MailpitDeliveryTests` | Passed (manual + API + Mailpit) |
+
+### Phi chức năng dòng-một (NFR-01 … NFR-14)
+
+| Mã NFR | Mô tả ngắn | Cách kiểm chứng / Bằng chứng | Trạng thái |
+| --- | --- | --- | --- |
+| NFR-01 | Chuyển đổi màn hình ≤ 1 giây | Điều hướng trong bộ nhớ ở WPF (`NavigationService`, `X-01`, kiểm chứng định tính trên desktop) | Passed (manual) |
+| NFR-02 | Tìm kiếm & lịch sử mượn < 2 giây | Đo tải bằng `k6` (`PERFORMANCE_REPORT.md` §4: p95 Tìm sách 17,2 ms, Lịch sử mượn 26,1 ms ở 100 client) | Passed (NFR / Load) |
+| NFR-03 | Đáp ứng đồng thời 50–100 client | Đo tải 50 & 100 VU (`PERFORMANCE_REPORT.md` §4: 0% lỗi trên 9.918 request); khóa tranh chấp `LoanConcurrencyTests`, `ReservationEndpointsTests` | Passed (NFR / Load + API) |
+| NFR-04 | 500–700 tài khoản, phân trang server | Đo tải với 725 tài khoản (`PERFORMANCE_REPORT.md`: p95 `GET /api/admin/users` 6,0 ms) + test phân trang `CatalogEndpointsTests`, `AdminUsersEndpointTests` | Passed (NFR / Load + API) |
+| NFR-05 | Băm BCrypt, mã hóa App Password SMTP, không lộ bí mật | `SkeletonTests` (BCrypt), `AdminConfigWriteEndpointTests.NFR_05_*`, `EmailOutboxDispatcherTests.NFR_05_*`, `MailKitSmtpMailerTests` | Passed (API) |
+| NFR-06 | JWT Bearer & RBAC tại server từng request | `EndpointAuthorizationMatrixTests`, `EndpointAuthorizationAllowedRoleTests`, `JwtAuthTests` | Passed (API) |
+| NFR-07 | HTTPS + chuyển hướng 308 | Ngoài phạm vi giai đoạn dev (reverse proxy TLS khi triển khai, Test Plan §4.2) | Ngoài phạm vi |
+| NFR-08 | Giao dịch DB & khóa bi quan `FOR UPDATE` | `RowLockTests`, `LoanConcurrencyTests`, `ReservationEndpointsTests`, `CatalogEndpointsTests.SYS_DF06_*` | Passed (API) |
+| NFR-09 | Độ sẵn sàng ≥ 99% giờ mở cửa | Chỉ đo sau triển khai (Test Plan §4.2) | Ngoài phạm vi |
+| NFR-10 | Sao lưu tự động hằng ngày (`BackupJob`) | Ngoài phạm vi (`BackupJob` chưa hiện thực, Test Plan §4.2) | Ngoài phạm vi |
+| NFR-11 | Tiếng Việt, thông báo lỗi rõ, truy cập & XAML | `tools/xaml_check.py` (0 lỗi), kiểm tra `FieldErrors` BR-45, `MANUAL_TEST_M1_M5.md` (X-01, X-03) | Passed (Static + API + manual) |
+| NFR-12 | Desktop WPF Windows (.NET 8), tối thiểu 1100 px, thu gọn sidebar | `WindowShellTests`, `DecorLayoutTests`, `X-06`, build Release `src/LIBERO` | Passed (LogicHarness + manual) |
+| NFR-13 | Kiến trúc 3 tầng độc lập (API .NET 10 không tham chiếu WPF) | `SkeletonTests.BE_001_NFR_13_Api_Targets_Net10_And_DoesNotReference_Wpf`, build độc lập 3 project trên CI | Passed (API + CI) |
+| NFR-14 | Tham số nghiệp vụ & SMTP cấu hình động trong DB | `AdminConfigWriteEndpointTests.BR_35_*`, `DataModelTests.DR_09_*`, M5-04…M5-06 | Passed (API + manual) |
+
 ## Tổng hợp bao phủ (Test Plan §11, §18)
 
 | Nhóm | Trong phạm vi | Có test case | Ghi chú |
@@ -178,3 +223,5 @@ Bảng theo nhóm của bản 1.0 đã bỏ vì trùng và lệch với bảng d
 | BR | 44 | 44 | BR-23 ngoài phạm vi |
 | DR | 11 | 11 | DR-02, DR-11 Một phần; DR-12 ngoài phạm vi |
 | AC | 11 | 11 | AC-11 ngoài phạm vi |
+| UC | 20 | 20 | UC-01, 10, 11, 13, 14, 19 có phần nhỏ ngoài phạm vi (Kiosk, in phiếu, import/export Excel/PDF) |
+| NFR | 11 | 11 | NFR-07, NFR-09, NFR-10 ngoài phạm vi |

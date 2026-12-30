@@ -3,7 +3,7 @@
 Hệ thống quản lý thư viện trực tuyến **LIBERO** – môn Kiểm chứng phần mềm, UIT.
 GVHD: Nguyễn Thị Thanh Trúc. Nhóm: 24520085 Bùi Hồ Trúc Anh · 24520638 Bùi Thị Thu Hương · 24520812 Đỗ Đăng Khoa · 24520675 Nguyễn Gia Huy.
 
-> Phiên bản 2.3 · 21/12/2026 · Đồng bộ với SRS v1.0 (đã hiệu chỉnh đến D-21) và repo (nhánh `fix/def02-srs-sync`, PR #57). Quy ước mã định danh (FR, BR, UC, DR, NFR, AC, SCR) theo SRS.
+> Phiên bản 2.4 · 30/12/2026 · Đồng bộ với SRS v1.0 (đã hiệu chỉnh đến D-22) và repo (nhánh `fix/high-low-open-defects`, sau PR #59). Quy ước mã định danh (FR, BR, UC, DR, NFR, AC, SCR) theo SRS.
 
 ---
 ## 1. Giới thiệu
@@ -17,21 +17,22 @@ Kế hoạch này xác định mục tiêu, phạm vi, chiến lược, môi tr�
 | Tài liệu | Phiên bản | Nội dung dùng |
 | --- | --- | --- |
 | SRS tổng hợp (LIBERO_SRS) | 1.0 (12/2026) | 72 FR, 45 BR, 20 UC, 12 DR, 14 NFR, 12 AC, 23 màn hình, ma trận truy vết (chương 12) |
-| Phụ lục B của SRS | 1.0 | Nhật ký quyết định D-01…D-18: các điểm đã được làm rõ hoặc hiệu chỉnh |
+| Phụ lục B của SRS | 1.0 | Nhật ký quyết định D-01…D-22: các điểm đã được làm rõ hoặc hiệu chỉnh |
 | Phụ lục D của SRS | 1.0 | Câu hỏi mở còn chờ nhóm xác nhận (ảnh hưởng tới kỳ vọng của một số test case) |
 | MANUAL_TEST_M1_M5.md (repo) | Hiện hành | 75 ca kiểm thử thủ công trên WPF với API thật, 4 ca X-04…X-07 cho các FR chỉ có trên WPF và ca X-08 cho ghi nhớ đăng nhập |
-| Workbook test case và RTM | `TEST_CASE_WORKBOOK.md`, `REQUIREMENTS_TEST_RTM.md` | Danh mục 80 case manual và 32 case bổ sung; RTM dòng-một cho FR, BR, DR, AC. Số liệu 261 case / 103 UTCID của bản 1.0 không có trong repo và không dùng làm căn cứ |
-| Mã nguồn và schema (repo, PR #54) | Hiện hành | Nguồn thực tế về công nghệ, schema, cấu hình xác thực, job nền, môi trường (Mailpit) |
+| Workbook test case và RTM | `TEST_CASE_WORKBOOK.md`, `REQUIREMENTS_TEST_RTM.md` | Danh mục 80 case manual và 32 case bổ sung; RTM dòng-một cho FR, BR, DR, AC, UC, NFR. Số liệu 261 case / 103 UTCID của bản 1.0 không có trong repo và không dùng làm căn cứ |
+| Mã nguồn và schema (repo, sau PR #59) | Hiện hành | Nguồn thực tế về công nghệ, schema, cấu hình xác thực, job nền, môi trường (Mailpit), endpoint quản lý bản sao (`#56`, `#57`) |
 
 ### 1.3. Kiểm soát tài liệu
 
 | Mục | Nội dung |
 | --- | --- |
-| Phiên bản | 2.3 (thay thế bản 2.2, 2.1, 2.0 và bản tháng 11/2026) |
-| Ngày | 21/12/2026 |
+| Phiên bản | 2.4 (thay thế bản 2.3, 2.2, 2.1, 2.0 và bản tháng 11/2026) |
+| Ngày | 30/12/2026 |
 | Người soạn | Nhóm LIBERO |
 | Trạng thái | Chờ GVHD xem xét |
-| Thay đổi so với bản 1.0 | Đồng bộ với SRS v1.0 và với hiện thực trong repo (PR #54); tách trạng thái thực thi khỏi kế hoạch; thêm quản lý lỗi, vai trò, lịch, rủi ro, sản phẩm bàn giao, kỹ thuật thiết kế test theo BR, ngưỡng tiêu chí kết thúc; danh sách test case cần bổ sung; Phụ lục A về sai lệch giữa SRS v1.0 và repo |
+| Thay đổi so với bản 1.0 | Đồng bộ với SRS v1.0 và với hiện thực trong repo (tới sau PR #59); tách trạng thái thực thi khỏi kế hoạch; thêm quản lý lỗi, vai trò, lịch, rủi ro, sản phẩm bàn giao, kỹ thuật thiết kế test theo BR, ngưỡng tiêu chí kết thúc; danh sách test case cần bổ sung; Phụ lục A về sai lệch giữa SRS v1.0 và repo |
+| Thay đổi ở bản 2.4 | Đồng bộ DOC-04: ghi nhận `Coverlet` (`coverlet.collector` + `tools/coverage/run-coverage.sh`) và công cụ đo tải `k6` (`tools/loadtest/`); bỏ máy in và TLS khỏi ENV-5 (đã thuộc ngoài phạm vi §4.2); cập nhật tham chiếu tới D-22, `LIBERO.Contracts v2.3.0` và các bản sửa sau PR #59 (đóng `SYS-DF02`, `SYS-DF05`, `SYS-DF06`, `CR-36`, `CR-39`, `CR-40`, `ST-06`, `ST-08`); bổ sung bảng UC và NFR trong RTM |
 | Thay đổi ở bản 2.3 | FR-BOOK-07, FR-RPT-05 trở lại phạm vi ở phần xuất CSV ở client (66 FR); FR-AUTH-04 trở lại đủ phạm vi vì đã sửa "Ghi nhớ đăng nhập" (DEF-02), thêm ca X-08; phần in phiếu/biên nhận của FR-DESK-03, FR-DESK-07 và NFR-07 (HTTPS) ra ngoài phạm vi; NFR-12 theo cửa sổ tối thiểu 1100 px; ENV-1 cần cả .NET 8 và .NET 10 SDK; Phụ lục A cập nhật sau khi SRS sửa theo D-19…D-21 |
 | Thay đổi ở bản 2.2 | Sửa lịch tác vụ nền theo mã thực tế (khớp SRS mục 9.6); ghi nhận đồng hồ giả lập (`TimeProvider`) trong test tự động; thay số liệu 103 UTCID bằng bộ test thực có (xUnit, LogicHarness); ENV-2 cần Docker; bỏ Coverlet và Excel; đưa FR-BOOK-06, FR-BOOK-07, FR-RPT-05, BR-23, NFR-10 và phần "Ghi nhớ đăng nhập" của FR-AUTH-04 ra ngoài phạm vi vì chưa hiện thực |
 
@@ -196,7 +197,7 @@ Nguyên tắc: kết quả từ mock service không được coi là bằng ch�
 | ENV-3 | ENV-2 + PostgreSQL + dữ liệu seed (schema 16 bảng) | API với CSDL thật, toàn vẹn dữ liệu, đồng thời | Script seed và reset (mục 9) |
 | ENV-3M | ENV-3 + Mailpit, bật bằng docker compose --profile mail up -d | Kiểm email OTP, thông báo, email_outbox | Docker chạy được; cấu hình SMTP trỏ tới Mailpit |
 | ENV-4 | WPF Client, có mock service khi backend chưa sẵn sàng | UI Test | Ghi rõ mỗi lần chạy dùng mock hay API thật |
-| ENV-5 | ENV-3M + SQL hỗ trợ dữ liệu thời gian (job nền theo lịch mục 9), máy in, chứng chỉ TLS, công cụ tải | Tích hợp, tác vụ nền, hiệu năng, nghiệm thu | Cần chuẩn bị; nếu không có thì các case liên quan được ghi Blocked kèm lý do |
+| ENV-5 | ENV-3M + SQL hỗ trợ dữ liệu thời gian (job nền theo lịch mục 9) + công cụ đo tải k6 (`tools/loadtest/`) | Tích hợp, tác vụ nền, hiệu năng, nghiệm thu | Cần Docker và `k6` trong PATH; máy in và TLS nằm ngoài phạm vi (§4.2) |
 
 ## 8. Công cụ
 
@@ -212,10 +213,10 @@ Các quyết định dưới đây là đề xuất của kế hoạch, nhóm x�
 | Markdown trong repo | Test case, RTM, kết quả (`TEST_CASE_WORKBOOK.md`, `REQUIREMENTS_TEST_RTM.md`, `TEST_REPORT.md`) | Dùng | Xuất ra Excel khi cần nộp |
 | GitHub Actions | Chạy build và test mỗi PR; lưu `api-tests.trx` và log LogicHarness làm artifact | Dùng | Chạy tay và lưu file trong `TestResults/` |
 | Git và GitHub | Quản lý mã nguồn, tài liệu và log PR | Dùng | – |
-| Coverlet (đo coverage) | Đo độ bao phủ mã | Không dùng (chưa thêm vào project test) | Không đặt chỉ tiêu coverage mã; dùng chỉ tiêu bao phủ yêu cầu trong RTM |
+| Coverlet (đo coverage) | Đo độ bao phủ mã | Dùng (`coverlet.collector` + `tools/coverage/run-coverage.sh` + ReportGenerator trên CI) | – |
 | Mailpit | Bắt email SMTP (môi trường chuẩn hóa của repo) | Dùng, bật bằng docker compose --profile mail up -d | Ghi nhận Blocked cho case email nếu Docker không chạy |
 | Script SQL hỗ trợ | Tạo dữ liệu thời gian (lùi DueDate, ExpirationDate) để kích hoạt job nền | Dùng | – |
-| NBomber hoặc JMeter | Tải 50–100 client (NFR-03) | Dùng khi ENV-5 sẵn sàng | Chạy mức tải nhỏ bằng script và ghi giới hạn |
+| k6 | Đo tải 50–100 client (NFR-02, NFR-03, NFR-04) qua `tools/loadtest/` | Dùng trên ENV-5 | Chạy mức tải nhỏ bằng script và ghi giới hạn |
 | FlaUI, Appium | Tự động hóa UI | Không dùng giai đoạn này | Kiểm thử UI thủ công |
 
 Cấu hình chi tiết và cách dùng từng công cụ nằm trong tài liệu Kiểm thử tự động.
@@ -324,7 +325,7 @@ Lịch theo tuần tương đối kể từ ngày Test Plan được duyệt (Tu
 
 | Rủi ro | Khả năng | Ảnh hưởng | Giảm thiểu |
 | --- | --- | --- | --- |
-| ENV-5 không kịp chuẩn bị (máy in, TLS, công cụ tải) | Cao | Case hiệu năng, nghiệm thu bị chặn | Ưu tiên API và thủ công; ghi Blocked kèm lý do; xin GVHD chấp nhận giới hạn |
+| ENV-5 không kịp chuẩn bị (Docker tải, `k6`) | Trung bình | Case hiệu năng bị chặn | Ưu tiên API và thủ công; ghi Blocked kèm lý do; dùng script `tools/loadtest/run-loadtest.sh` trên container tạm |
 | Không điều khiển được đồng hồ khi chạy tay | Trung bình | Khó kiểm tay case hạn giữ, quá hạn | Biên thời gian kiểm bằng test tự động với `TimeProvider` giả lập; chạy tay dùng SQL hỗ trợ và khởi động lại API theo bảng lịch job ở mục 9 |
 | SRS v1.0 và repo lệch nhau (refresh token, Kiosk, số bảng, import/export, BackupJob) | Cao | Case sai kỳ vọng hoặc kiểm thứ không có | Phụ lục A; thống nhất với nhóm: cập nhật SRS hoặc đưa vào backlog |
 | Chạy WPF nhầm chế độ mock (cờ `Use*` tắt) | Trung bình | UI Test không phản ánh hành vi thật | Ghi rõ mock hay thật; không dùng kết quả mock làm bằng chứng backend |
@@ -338,7 +339,7 @@ Lịch theo tuần tương đối kể từ ngày Test Plan được duyệt (Tu
 - Test Plan (tài liệu này).
 - `TEST_CASE_WORKBOOK.md`: 80 case thủ công và 32 case bổ sung ở mục 4.3, kèm trạng thái và bằng chứng.
 - `MANUAL_TEST_M1_M5.md`: kịch bản và kết quả chạy từng ca thủ công.
-- `REQUIREMENTS_TEST_RTM.md`: RTM dòng-một theo SRS v1.0 cho FR, BR, DR, AC.
+- `REQUIREMENTS_TEST_RTM.md`: RTM dòng-một theo SRS v1.0 cho FR, BR, DR, AC, UC và NFR.
 - Báo cáo thực thi xUnit (`api-tests.trx`), log LogicHarness và bằng chứng thủ công (ảnh, log).
 - Danh sách lỗi và trạng thái (mục Defect trong `TEST_REPORT.md`).
 - `TEST_REPORT.md`: kết quả từng đợt chạy.
@@ -373,6 +374,6 @@ Bảng dưới liệt kê các điểm SRS v1.0 (bản gốc) khác repo và ả
 | 7 | Test Plan 1.0: workbook 261 case / 103 UTCID / RTM | Không có trong repo; đã lập workbook và RTM mới | Số liệu 261 và 103 không dùng làm căn cứ | Không thuộc SRS |
 | 8 | Import Excel/CSV (FR-BOOK-06, BR-23), export kho Excel/CSV chọn cột (FR-BOOK-07), xuất báo cáo PDF/Excel (FR-RPT-05) | API chưa có endpoint; WPF xuất CSV ở client cho kho sách và báo cáo | FR-BOOK-06, BR-23 ngoài phạm vi; FR-BOOK-07, FR-RPT-05 kiểm phần xuất CSV (`BookExportTests`, `Phase7Tests`, `Phase7VmTests`) | Còn là yêu cầu; Phụ lục C ghi theo hiện thực (D-22) |
 | 9 | FR-AUTH-04: "Ghi nhớ đăng nhập" ghi nhớ mã người dùng | Đã nối: lưu tên đăng nhập (mã hoặc email) vào `%LOCALAPPDATA%\LIBERO\remembered-login.json`, không lưu mật khẩu | FR-AUTH-04 đủ phạm vi; test LogicHarness `RememberLoginTests`, ca X-08 | Đã sửa mã (DEF-02); SRS ghi rõ cách lưu |
-| 10 | Mục 7.4, 7.5: tiền tố /api/v1, envelope data/error, Idempotency-Key, mã lỗi ERR_* | Route /api/…, trả thẳng DTO, `ApiError` + `ApiErrorCodes` (Contracts v2.2.0), không Idempotency-Key | Kỳ vọng mã lỗi trong test case theo `ApiErrorCodes` | Đã đồng bộ (D-20) |
+| 10 | Mục 7.4, 7.5: tiền tố /api/v1, envelope data/error, Idempotency-Key, mã lỗi ERR_* | Route /api/…, trả thẳng DTO, `ApiError` + `ApiErrorCodes` (Contracts v2.3.0), không Idempotency-Key | Kỳ vọng mã lỗi trong test case theo `ApiErrorCodes` | Đã đồng bộ (D-20; Contracts v2.3.0 thêm #56, #57 cho bản sao lẻ) |
 | 11 | In phiếu mượn, in biên nhận (FR-DESK-03, FR-DESK-07) | WPF chưa có chức năng in | Phần in ngoài phạm vi (mục 4.2) | Còn là yêu cầu, chưa hiện thực |
 | 12 | NFR-12: sidebar tự thu gọn dưới 821 px; NFR-07: HTTPS + 308 | Cửa sổ tối thiểu 1100 px, sidebar thu gọn bằng nút; API dev chạy HTTP | NFR-12 kiểm theo 1100 px; NFR-07 ngoài phạm vi | Đã đồng bộ (D-21) |

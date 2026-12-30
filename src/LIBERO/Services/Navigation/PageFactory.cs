@@ -64,7 +64,7 @@ public sealed class PageFactory : IPageFactory
         IReviewService? reviews = null)
     {
         _clock = clock ?? MockClock.Instance;
-        _canEditBookCopies = canEditBookCopies ?? books is not ApiBookService;
+        _canEditBookCopies = canEditBookCopies ?? true;
         _reviews = reviews ?? new MockReviewService();
         _reports = reports;
         _reportExport = reportExport;

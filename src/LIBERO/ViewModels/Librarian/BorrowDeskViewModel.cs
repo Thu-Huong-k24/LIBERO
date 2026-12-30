@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using LIBERO.Data.Mock;
+using LIBERO.Helpers;
 using LIBERO.Models;
 using LIBERO.Services.Data;
 using LIBERO.Services.Dialogs;
@@ -25,6 +26,7 @@ public sealed class BorrowDeskViewModel : ViewModelBase
 
     private string _memberCode = string.Empty;
     private string _bookCode = string.Empty;
+    private string _filterText = string.Empty;
     private BorrowEligibility? _eligibility;
     private bool _isBusy;
 
@@ -52,6 +54,18 @@ public sealed class BorrowDeskViewModel : ViewModelBase
     }
 
     public ObservableCollection<ScannedCopy> Cart { get; } = new();
+
+    public ObservableCollection<ScannedCopy> VisibleCart { get; } = new();
+
+    public string FilterText => _filterText;
+
+    public void ApplyFilter(string? text)
+    {
+        text ??= string.Empty;
+        if (_filterText == text) return;
+        _filterText = text;
+        RefreshVisibleCart();
+    }
 
     public ICommand VerifyMemberCommand { get; }
     public ICommand AddBookCommand { get; }
@@ -327,11 +341,21 @@ public sealed class BorrowDeskViewModel : ViewModelBase
 
     private void RaiseCartChanged()
     {
+        RefreshVisibleCart();
         OnPropertyChanged(nameof(CartTitle));
         OnPropertyChanged(nameof(HasCart));
         OnPropertyChanged(nameof(CartCount));
         OnPropertyChanged(nameof(ActiveLoansText));
         OnPropertyChanged(nameof(CanConfirm));
         CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void RefreshVisibleCart()
+    {
+        VisibleCart.Clear();
+        foreach (var copy in Cart.Where(c => TextSearch.MatchesAny(_filterText, c.Title, c.Barcode, c.CallNumber, c.Book.Author, c.Book.Isbn)))
+        {
+            VisibleCart.Add(copy);
+        }
     }
 }

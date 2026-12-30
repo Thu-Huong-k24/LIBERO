@@ -6,5 +6,5 @@ namespace LIBERO.Contracts.Common;
 /// </summary>
 public static class ContractVersion
 {
-    public const string Current = "2.2.0";
+    public const string Current = "2.3.0";
 }

@@ -99,9 +99,14 @@ public sealed partial class MailKitSmtpMailer(ILogger<MailKitSmtpMailer> logger)
 
     public static MimeMessage BuildMessage(SmtpSettings settings, EmailMessage message)
     {
+        if (!MailboxAddress.TryParse(settings.SenderEmail?.Trim(), out var fromAddress))
+            throw new SmtpDeliveryException(NotConfiguredMessage) { IsConfigurationError = true };
+        if (!MailboxAddress.TryParse(message.To?.Trim(), out var toAddress))
+            throw new ArgumentException("Địa chỉ người nhận không hợp lệ.", nameof(message));
+
         var mime = new MimeMessage();
-        mime.From.Add(new MailboxAddress(settings.SenderName, settings.SenderEmail.Trim()));
-        mime.To.Add(MailboxAddress.Parse(message.To.Trim()));
+        mime.From.Add(new MailboxAddress(settings.SenderName, fromAddress.Address));
+        mime.To.Add(toAddress);
         mime.Subject = message.Subject;
         mime.Body = new TextPart(MimeKit.Text.TextFormat.Plain) { Text = message.Body };
         return mime;

@@ -92,13 +92,23 @@ public static class Phase7Tests
         Check(!Await(svc.SaveBusinessAsync(s)).Success, "lưu khi không đổi gì báo 'chưa có thay đổi'");
         s.MaxActiveLoans = 0;
         Check(!Await(svc.SaveBusinessAsync(s)).Success, "MaxBooks = 0 bị từ chối");
-        s.MaxActiveLoans = 21;
-        Check(!Await(svc.SaveBusinessAsync(s)).Success, "MaxBooks = 21 bị từ chối");
+        s.MaxActiveLoans = 51;
+        Check(!Await(svc.SaveBusinessAsync(s)).Success, "MaxBooks = 51 bị từ chối");
+        s.MaxActiveLoans = 50;
+        Check(Await(svc.SaveBusinessAsync(s)).Success, "MaxBooks = 50 hợp lệ theo SRS/API (ST-08)");
         s.MaxActiveLoans = 5; s.LoanDays = 0;
         Check(!Await(svc.SaveBusinessAsync(s)).Success, "LoanDays = 0 bị từ chối");
-        s.LoanDays = 14; s.FinePerDay = -1;
+        s.LoanDays = 91;
+        Check(!Await(svc.SaveBusinessAsync(s)).Success, "LoanDays = 91 bị từ chối");
+        s.LoanDays = 90;
+        Check(Await(svc.SaveBusinessAsync(s)).Success, "LoanDays = 90 hợp lệ theo SRS/API (ST-08)");
+        s.LoanDays = 14; s.FinePerDay = 0;
+        Check(!Await(svc.SaveBusinessAsync(s)).Success, "FineRate = 0 bị từ chối (BR-05 / D-19)");
+        s.FinePerDay = -1;
         Check(!Await(svc.SaveBusinessAsync(s)).Success, "FineRate âm bị từ chối");
-        s.FinePerDay = 5000; s.ReservationHoldHours = 0;
+        MockDataSeed.Reset();
+        s = Await(svc.GetAsync()).ValueOrThrow();
+        s.ReservationHoldHours = 0;
         Check(!Await(svc.SaveBusinessAsync(s)).Success, "ReserveHours = 0 bị từ chối");
         Eq(5, MockDataSeed.Settings.MaxActiveLoans, "cấu hình lỗi không làm đổi hệ thống");
 

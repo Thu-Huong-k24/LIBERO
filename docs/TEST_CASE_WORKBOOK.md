@@ -1,7 +1,7 @@
 # LIBERO — Workbook test case
 
-> Phiên bản 1.1 · 21/12/2026. Danh mục test case chính thức theo §4.1 và §17 của
-> `LIBERO_Test_Plan.md` (bản 2.2). Kết quả từng đợt chạy ghi ở `TEST_REPORT.md`.
+> Phiên bản 1.2 · 30/12/2026. Danh mục test case chính thức theo §4.1 và §17 của
+> `LIBERO_Test_Plan.md` (bản 2.4). Kết quả từng đợt chạy ghi ở `TEST_REPORT.md`.
 
 ## Quy ước trạng thái
 
@@ -126,8 +126,8 @@ Cột `Evidence` ghi mục nguồn trong `MANUAL_TEST_M1_M5.md`, người chạy
 
 ## Case bổ sung theo §4.3 Test Plan
 
-Kết quả đợt `TR-20261221-03` (xem `TEST_REPORT.md`). Mỗi case chỉ được ghi
-`Passed` khi test trong cột "Bằng chứng" đã chạy và pass trong TRX của đợt đó,
+Kết quả gốc ghi nhận ở đợt `TR-20261221-03` (`TestResults/TR-03/api-tests.trx`) và tiếp tục được xác nhận chạy lại trên các đợt mới hơn (`TR-20261229-07`, `TR-20261230-08`) trong `TEST_REPORT.md`. Mỗi case chỉ được ghi
+`Passed` khi test trong cột "Bằng chứng" đã chạy và pass trong TRX của đợt chạy,
 và assertion của test kiểm đúng kết quả mong đợi của case (đã đối chiếu mã test,
 không chỉ dựa vào tên). Cột "Phạm vi" nói rõ tầng đã kiểm: `API` (xUnit trên
 PostgreSQL thật qua Testcontainers), `Domain` (unit test), `DB` (ràng buộc SQL),
@@ -138,7 +138,7 @@ TC-AUTH-004/005 trước ghi BR-27 (chính sách mật khẩu), đúng là BR-41
 phút); TC-DATA-003/004 thuộc DR-09 (ValueType), TC-DATA-005 thuộc DR-10 (khoảng cấu
 hình). DR-11 (Reviews) không thuộc nhóm TC-DATA.
 
-| ID | FR / BR / AC | Tiền điều kiện và bước chính | Kết quả mong đợi | Kỹ thuật | Priority | Trạng thái | Phạm vi | Bằng chứng (test trong `TestResults/TR-03/api-tests.trx`) | Còn thiếu |
+| ID | FR / BR / AC | Tiền điều kiện và bước chính | Kết quả mong đợi | Kỹ thuật | Priority | Trạng thái | Phạm vi | Bằng chứng (test trong `api-tests.trx`, xác nhận từ TR-03 tới hiện hành) | Còn thiếu |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | TC-DESK-001 | BR-05, AC-08 | Trả sách đúng ngày `DueDate`. | `OverdueDays=0`, không có phạt. | BVA | High | Passed | API, Domain | `LoanReturnEndpointsTests.BE_303_FR_DESK_05_BR_09_AC_08_ReturnGoodOnDueDate_NoFine_RestoresCopyAndStock`; `LoanRulesTests.FR_DESK_05_BR_05_AC_08_ReturnOnDueDate_ZeroOverdueDays_NoFine` | WPF: nhóm xác nhận đạt khi chạy tay 21/12/2026 |
 | TC-DESK-002 | BR-05, AC-08 | Trả sau `DueDate` đúng một ngày lịch. | Phạt = `FineRate × 1` cho mỗi bản. | BVA | High | Passed | Domain, API | `LoanRulesTests.FR_DESK_05_BR_05_AC_08_ReturnOneCalendarDayLate_IsExactlyOneFineRate`; `LoanReturnServiceTests.AC_06_BR_05_D_05_OverdueBoundary_VietnamCalendar_NoFineSameVnDay_OneDayFineNextVnDay` | WPF: nhóm xác nhận đạt khi chạy tay 21/12/2026 |

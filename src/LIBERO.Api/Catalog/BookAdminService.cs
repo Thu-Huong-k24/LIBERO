@@ -23,6 +23,7 @@ public interface IBookAdminService
     Task<BookDetailDto> CreateBookAsync(CreateBookRequest request, CancellationToken ct = default);
     Task<BookDetailDto> UpdateBookAsync(int bookId, UpdateBookRequest request, CancellationToken ct = default);
     Task<BookDetailDto> UploadCoverAsync(int bookId, IFormFile? file, CancellationToken ct = default);
+    Task<BookCopyDto> UpdateBookCopyAsync(string barcode, UpdateBookCopyRequest request, CancellationToken ct = default);
 }
 
 /// <summary>Thủ thư thêm/sửa đầu sách, nhập bản sao và tải ảnh bìa (BE-203, BE-210, CONTRACT_MAPPING #16, #17, #52, BR-19…BR-23, BR-36).</summary>
@@ -351,6 +352,151 @@ public sealed class BookAdminService(
 
         coverStorage.TryDeleteByUrl(previousCoverUrl);
         return ToBookDetailDto(book, contractAuthorId, authorName, contractCategoryId, categoryName);
+    }
+
+    public async Task<BookCopyDto> UpdateBookCopyAsync(string barcode, UpdateBookCopyRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var (trimmedBarcode, normalizedLocation, normalizedNotes) = ValidateUpdateCopyRequest(barcode, request);
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+        var barcodePattern = TextNormalizer.EscapeLikePattern(trimmedBarcode);
+        var copyId = await db.BookCopies.AsNoTracking()
+            .Where(c => c.Barcode == trimmedBarcode || EF.Functions.ILike(c.Barcode, barcodePattern, "\\"))
+            .OrderBy(c => c.Barcode == trimmedBarcode ? 0 : 1)
+            .ThenBy(c => c.BookCopyId)
+            .Select(c => (long?)c.BookCopyId)
+            .FirstOrDefaultAsync(ct)
+            ?? throw ApiException.NotFound("Không tìm thấy bản sao với mã vạch này.");
+
+        // BR-38: khóa bản sao trước, rồi mới khóa đầu sách.
+        var copy = (await db.LockBookCopiesAsync([copyId], ct)).Single();
+        var book = (await db.LockBooksAsync([copy.BookId], ct)).Single();
+
+        var beforeSnapshot = new
+        {
+            conditionStatus = copy.ConditionStatus.ToString(),
+            status = copy.Status.ToString(),
+            floorLabel = copy.FloorLabel,
+            shelfLabel = copy.ShelfLabel,
+            notes = copy.Notes,
+            availableCopies = book.AvailableCopies
+        };
+
+        var changed = false;
+        if (request.ConditionStatus is { } nextCondition)
+        {
+            if (copy.Status is CopyStatus.Borrowed or CopyStatus.Reserved)
+            {
+                throw ApiException.Conflict(
+                    ApiErrorCodes.CopyNotAvailable,
+                    copy.Status == CopyStatus.Borrowed
+                        ? "Bản sao đang được mượn. Hãy xử lý khi độc giả trả sách."
+                        : "Bản sao đang giữ cho đơn đặt giữ. Hãy hủy/từ chối đơn trước.");
+            }
+
+            var nextStatus = nextCondition is CopyCondition.Damaged or CopyCondition.Lost
+                ? CopyStatus.Withdrawn
+                : CopyStatus.Available;
+
+            if (copy.Status == CopyStatus.Available && nextStatus != CopyStatus.Available)
+                book.AvailableCopies--;
+            else if (copy.Status != CopyStatus.Available && nextStatus == CopyStatus.Available)
+                book.AvailableCopies++;
+
+            if (copy.ConditionStatus != nextCondition || copy.Status != nextStatus)
+                changed = true;
+
+            copy.ConditionStatus = nextCondition;
+            copy.Status = nextStatus;
+        }
+
+        if (request.ShelfLocation is not null)
+        {
+            var (floorLabel, shelfLabel) = ParseShelfLocation(normalizedLocation);
+            if (copy.FloorLabel != floorLabel || copy.ShelfLabel != shelfLabel)
+                changed = true;
+            copy.FloorLabel = floorLabel;
+            copy.ShelfLabel = shelfLabel;
+        }
+
+        if (request.Notes is not null)
+        {
+            if (copy.Notes != normalizedNotes)
+                changed = true;
+            copy.Notes = normalizedNotes;
+        }
+
+        if (changed)
+        {
+            book.UpdatedAt = time.GetUtcNow();
+            // BR-36: ghi Audit cập nhật bản sao trong cùng transaction.
+            audit.Add(new AuditEntry(
+                AuditActions.CopyUpdated,
+                EntityType: "BookCopy",
+                EntityId: copy.Barcode,
+                Details: new
+                {
+                    before = beforeSnapshot,
+                    after = new
+                    {
+                        conditionStatus = copy.ConditionStatus.ToString(),
+                        status = copy.Status.ToString(),
+                        floorLabel = copy.FloorLabel,
+                        shelfLabel = copy.ShelfLabel,
+                        notes = copy.Notes,
+                        availableCopies = book.AvailableCopies
+                    },
+                    note = request.ConditionStatus is { } cond
+                        ? (cond is CopyCondition.Damaged or CopyCondition.Lost ? $"Ghi nhận bản sao {cond}." : "Khôi phục bản sao về kho.")
+                        : "Cập nhật vị trí/ghi chú bản sao."
+                }));
+
+            await db.SaveChangesAsync(ct);
+        }
+
+        await tx.CommitAsync(ct);
+        return CatalogQueries.ToBookCopyDto(copy, book.ShelfLocation);
+    }
+
+    private static (string Barcode, string? ShelfLocation, string? Notes) ValidateUpdateCopyRequest(
+        string barcode, UpdateBookCopyRequest request)
+    {
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        var trimmedBarcode = barcode?.Trim() ?? string.Empty;
+        if (trimmedBarcode.Length == 0)
+            errors["Barcode"] = ["Nhập mã vạch bản sao."];
+
+        if (request.ConditionStatus is null && request.ShelfLocation is null)
+            errors["Request"] = ["Cần cung cấp tình trạng hoặc vị trí lưu trữ để cập nhật."];
+
+        if (request.ConditionStatus is { } cond)
+        {
+            if (!Enum.IsDefined(cond))
+                errors[nameof(UpdateBookCopyRequest.ConditionStatus)] = ["Tình trạng bản sao không hợp lệ."];
+            else if (cond is CopyCondition.Damaged or CopyCondition.Lost && string.IsNullOrWhiteSpace(request.Notes))
+                errors[nameof(UpdateBookCopyRequest.Notes)] = ["Nhập lý do khi ghi nhận bản sao hỏng hoặc mất."];
+        }
+
+        string? normalizedLocation = null;
+        if (request.ShelfLocation is not null)
+        {
+            normalizedLocation = request.ShelfLocation.Trim();
+            if (normalizedLocation.Length == 0)
+                errors[nameof(UpdateBookCopyRequest.ShelfLocation)] = ["Nhập vị trí lưu trữ."];
+            else if (normalizedLocation.Length > ValidationLimits.ShelfLocationMaxLength)
+                errors[nameof(UpdateBookCopyRequest.ShelfLocation)] = [$"Tối đa {ValidationLimits.ShelfLocationMaxLength} ký tự."];
+        }
+
+        var normalizedNotes = NormalizeOptional(request.Notes);
+        if (normalizedNotes is { Length: > ValidationLimits.CopyNotesMaxLength })
+            errors[nameof(UpdateBookCopyRequest.Notes)] = [$"Tối đa {ValidationLimits.CopyNotesMaxLength} ký tự."];
+
+        if (errors.Count > 0)
+            throw ApiException.Validation(errors);
+
+        return (trimmedBarcode, normalizedLocation, normalizedNotes);
     }
     private sealed record ValidatedBookWriteBase(
         string Title,

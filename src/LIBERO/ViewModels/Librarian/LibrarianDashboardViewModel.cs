@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows.Input;
 using LIBERO.Controls;
 using LIBERO.Data.Mock;
+using LIBERO.Helpers;
 using LIBERO.Models;
 using LIBERO.Services.Data;
 using LIBERO.Services.Navigation;
@@ -29,6 +30,9 @@ public sealed class LibrarianDashboardViewModel : AsyncPageViewModelBase
     private readonly ISessionContext _session;
     private readonly INavigationService _navigation;
 
+    private string _searchKeyword = string.Empty;
+    private List<ReservationRowViewModel> _allPendingRows = new();
+    private List<Book> _allLowStockBooks = new();
     private int _borrowedToday;
     private int _returnedToday;
     private int _pending;
@@ -70,6 +74,17 @@ public sealed class LibrarianDashboardViewModel : AsyncPageViewModelBase
         });
 
         StartLoad();
+    }
+
+    public override string SearchPlaceholder => "Lọc đơn chờ xác nhận hoặc sách sắp hết...";
+    public override bool CanSearch => true;
+    public override string InitialSearchText => _searchKeyword;
+    public override void ApplySearch(string text)
+    {
+        text ??= string.Empty;
+        if (_searchKeyword == text) return;
+        _searchKeyword = text;
+        ApplyFilter();
     }
 
     public ObservableCollection<ReservationRowViewModel> PendingRows { get; } = new();
@@ -128,17 +143,9 @@ public sealed class LibrarianDashboardViewModel : AsyncPageViewModelBase
             .ToList();
         _pending = pending.Count;
 
-        PendingRows.Clear();
-        foreach (var row in pending.Take(5))
-        {
-            PendingRows.Add(row);
-        }
-
-        LowStockBooks.Clear();
-        foreach (var book in lowStockTask.Result.ValueOrThrow())
-        {
-            LowStockBooks.Add(book);
-        }
+        _allPendingRows = pending;
+        _allLowStockBooks = lowStockTask.Result.ValueOrThrow().ToList();
+        ApplyFilter();
 
         OnPropertyChanged(nameof(HeroText));
         OnPropertyChanged(nameof(BorrowedTodayText));
@@ -147,6 +154,25 @@ public sealed class LibrarianDashboardViewModel : AsyncPageViewModelBase
         OnPropertyChanged(nameof(OverdueText));
         OnPropertyChanged(nameof(PendingTone));
         OnPropertyChanged(nameof(OverdueTone));
+    }
+
+    private void ApplyFilter()
+    {
+        var pendingSource = string.IsNullOrWhiteSpace(_searchKeyword)
+            ? _allPendingRows.Take(5)
+            : _allPendingRows.Where(r => TextSearch.MatchesAny(_searchKeyword, r.Id, r.UserName, r.Title, r.Book.Author, r.Book.Isbn));
+        PendingRows.Clear();
+        foreach (var row in pendingSource)
+        {
+            PendingRows.Add(row);
+        }
+
+        LowStockBooks.Clear();
+        foreach (var book in _allLowStockBooks.Where(b => TextSearch.MatchesAny(_searchKeyword, b.Title, b.Author, b.Isbn, b.CallNumber, b.Category)))
+        {
+            LowStockBooks.Add(book);
+        }
+
         OnPropertyChanged(nameof(HasPending));
         OnPropertyChanged(nameof(HasLowStock));
     }
